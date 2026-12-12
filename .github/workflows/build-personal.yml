@@ -15,9 +15,17 @@ on:
         description: "Android ABI（仅 arm64-v8a 最快，留空编全部）"
         type: string
         default: "arm64-v8a"
+      publish_release:
+        description: "编译完成后自动发布到 GitHub Releases"
+        type: boolean
+        default: true
+      release_tag:
+        description: "Release 标签名（留空自动生成 personal-日期时间，例如 v1.0.0）"
+        type: string
+        default: ""
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   server-go:
@@ -44,7 +52,7 @@ jobs:
           path: dist/piulink-rendezvous-linux-amd64
 
   windows-build:
-    name: Windows (Host + Client + Tunnel)
+    name: Windows Installer (Suite EXE + Host/Client MSI)
     if: ${{ inputs.build_windows != false }}
     runs-on: windows-latest
     steps:
@@ -55,25 +63,47 @@ jobs:
       - name: Test Rust tunnel crate
         shell: pwsh
         run: cargo test --manifest-path engines/rust/tunnel/Cargo.toml
-      - name: Build Windows Host (Release)
+      - name: Build Windows Client MSI (includes Rust Client + Player + CLI)
         shell: pwsh
         run: |
-          dotnet publish apps/windows-host/src/PiuLink.Host/PiuLink.Host.csproj `
-            -c Release -r win-x64 --self-contained false `
-            -o dist/windows-host
-      - name: Build Windows Client Rust (Release)
+          dotnet build apps/windows-client/installers/PiuLink.Client.Setup/PiuLink.Client.Setup.wixproj -c Release -p:NuGetAudit=false
+      - name: Build Windows Host MSI (Self-Contained)
         shell: pwsh
         run: |
-          cargo build --release --manifest-path apps/windows-client/rust-client/Cargo.toml
-          New-Item -ItemType Directory -Force -Path dist/windows-client | Out-Null
-          Copy-Item apps/windows-client/rust-client/target/release/piulink-windows-client.exe dist/windows-client/PiuLink.Client.Rust.exe
-          Copy-Item apps/windows-client/rust-client/target/release/piulink.exe dist/windows-client/piulink.exe
+          dotnet build apps/windows-host/installers/PiuLink.Host.Setup/PiuLink.Host.Setup.wixproj `
+            -c Release `
+            -p:PiuLinkPublicPreview=1 `
+            -p:PiuLinkSelfContained=true `
+            -p:NuGetAudit=false
+      - name: Build Unified Windows Suite EXE (PiuLink-Setup.exe)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $hostMsi = (Get-ChildItem apps/windows-host/installers/PiuLink.Host.Setup/bin -Recurse -Filter '*.msi' | Select-Object -First 1).FullName
+          $clientMsi = (Get-ChildItem apps/windows-client/installers/PiuLink.Client.Setup/bin -Recurse -Filter '*.msi' | Select-Object -First 1).FullName
+          if (-not $hostMsi -or -not $clientMsi) { throw "Missing Host MSI ($hostMsi) or Client MSI ($clientMsi)" }
+          $version = ([xml](Get-Content apps/windows-host/src/PiuLink.Host/PiuLink.Host.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          $stage = Join-Path $env:RUNNER_TEMP 'piulink-suite-build'
+          New-Item -ItemType Directory -Force -Path $stage, dist/windows-release | Out-Null
+          $cmake = (Get-Command cmake.exe -CommandType Application).Source
+          dotnet build apps/windows-suite/PiuLink.Windows.wixproj -c Release -o dist/windows-suite `
+            "-p:IntermediateOutputPath=$stage\obj\" `
+            "-p:ResumeBuildDir=$stage\native" `
+            "-p:CMakeExe=$cmake" `
+            "-p:SuiteVersion=$version" `
+            "-p:HostMsi=$hostMsi" `
+            "-p:ClientMsi=$clientMsi" `
+            "-p:RustHost=0" `
+            -p:NuGetAudit=false
+          $suiteExe = (Get-ChildItem dist/windows-suite -Filter '*.exe' | Select-Object -First 1).FullName
+          Copy-Item $suiteExe dist/windows-release/PiuLink-Setup.exe
+          Copy-Item $hostMsi dist/windows-release/PiuLink-Host-win-x64.msi
+          Copy-Item $clientMsi dist/windows-release/PiuLink-Client-win-x64.msi
+          Get-ChildItem dist/windows-release
       - uses: actions/upload-artifact@v4
         with:
-          name: piulink-windows-x64
-          path: |
-            dist/windows-host
-            dist/windows-client
+          name: piulink-windows-installer
+          path: dist/windows-release/*
 
   android-build:
     name: Android APK (nonRootDebug)
@@ -107,3 +137,43 @@ jobs:
         with:
           name: piulink-android-apk
           path: piulink-android/app/build/outputs/apk/nonRoot/debug/*.apk
+
+  publish-release:
+    name: Publish to GitHub Release
+    if: ${{ inputs.publish_release != false && !cancelled() && (needs.server-go.result == 'success' || needs.windows-build.result == 'success' || needs.android-build.result == 'success') }}
+    needs: [server-go, windows-build, android-build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+
+      - name: Package release assets
+        run: |
+          mkdir -p release-assets
+          if [ -d release-artifacts/piulink-windows-installer ]; then
+            cp release-artifacts/piulink-windows-installer/* release-assets/
+          fi
+          if [ -d release-artifacts/piulink-android-apk ]; then
+            cp release-artifacts/piulink-android-apk/*.apk release-assets/
+          fi
+          if [ -f release-artifacts/piulink-rendezvous-linux-amd64/piulink-rendezvous-linux-amd64 ]; then
+            cp release-artifacts/piulink-rendezvous-linux-amd64/piulink-rendezvous-linux-amd64 release-assets/
+          fi
+          ls -lh release-assets
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CUSTOM_TAG: ${{ inputs.release_tag }}
+        run: |
+          TAG="${CUSTOM_TAG:-personal-$(date -u +%Y%m%d-%H%M)}"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" release-assets/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "PiuLink Personal $TAG" \
+              --notes "自动构建产物（支持 9 位设备 ID + 双模式密码 + 云端令牌中继）：包含 Windows Host/Client、Android APK 与 Linux 服务端二进制。"
+          fi
