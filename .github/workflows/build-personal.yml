@@ -70,8 +70,10 @@ jobs:
       - name: Build Windows Host MSI (Self-Contained)
         shell: pwsh
         run: |
+          $dotnetExe = (Get-Command dotnet -CommandType Application).Source
           dotnet build apps/windows-host/installers/PiuLink.Host.Setup/PiuLink.Host.Setup.wixproj `
             -c Release `
+            "-p:DotNetExecutable=$dotnetExe" `
             -p:PiuLinkPublicPreview=1 `
             -p:PiuLinkSelfContained=true `
             -p:NuGetAudit=false
