@@ -82,10 +82,11 @@ impl Conn for RelayConn {
                 // 2. 缓冲区不足时丢弃该超长帧并返回错误
                 let mut discard = vec![0u8; frame_len];
                 reader.read_exact(&mut discard).await?;
-                return Err(webrtc_util::Error::Io(io::Error::new(
+                return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
                     "relay frame exceeds receive buffer",
-                )));
+                )
+                .into());
             }
             // 3. 读取完整帧载荷并返回
             reader.read_exact(&mut buf[..frame_len]).await?;
@@ -103,10 +104,11 @@ impl Conn for RelayConn {
     /// 返回：已发送的载荷字节数
     async fn send(&self, buf: &[u8]) -> webrtc_util::Result<usize> {
         if buf.len() > RELAY_MAX_FRAME_BYTES {
-            return Err(webrtc_util::Error::Io(io::Error::new(
+            return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "relay frame exceeds 65535 bytes",
-            )));
+            )
+            .into());
         }
         // 1. 组装 2 字节长度头与载荷
         let mut framed = Vec::with_capacity(2 + buf.len());
