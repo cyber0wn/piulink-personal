@@ -52,13 +52,13 @@ internal partial class InviteQrWindow : Window
     private void CopyDeviceId_Click(object sender, RoutedEventArgs e)
     {
         if (string.IsNullOrEmpty(_deviceId)) return;
-        Clipboard.SetText(_deviceId);
+        System.Windows.Clipboard.SetText(_deviceId);
         ShowFeedback("✓ 已复制 9 位设备 ID");
     }
 
     private void CopyTempPassword_Click(object sender, RoutedEventArgs e)
     {
-        Clipboard.SetText(InvitePreferences.TempPassword);
+        System.Windows.Clipboard.SetText(InvitePreferences.TempPassword);
         ShowFeedback("✓ 已复制临时密码");
     }
 
