@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stream_layout_title">串流介面配置</string>
+    <string name="stream_layout_summary">快速鍵、鍵盤與兩側按鈕的外觀及位置</string>
+    <string name="stream_layout_hint">外觀及位置請到「設定 → 觸控 → 串流介面配置」調整。</string>
+    <string name="layout_hide_bar">展開鍵盤時收起快速鍵列</string>
+    <string name="layout_function_row">顯示功能鍵列（F1–F12）</string>
+    <string name="layout_lock_mods">鎖定組合鍵，再點一次取消</string>
+    <string name="layout_reverse_dock">將螢幕按鈕排在鍵盤上方</string>
+    <string name="layout_total_height">含間距總高度約 %1$d dp</string>
+    <string name="layout_default">預設值</string>
+    <string name="session_actions">連線操作</string>
+    <string-array name="layout_regions">
+        <item>底部快速鍵</item>
+        <item>內建電腦鍵盤</item>
+        <item>左側選單入口</item>
+        <item>右側功能按鈕</item>
+        <item>本機游標</item>
+    </string-array>
+    <string-array name="layout_values">
+        <item>欄寬上限</item>
+        <item>單排鍵高</item>
+        <item>雙排每列鍵高</item>
+        <item>單排字級</item>
+        <item>雙排字級</item>
+        <item>按鍵四周留白</item>
+        <item>距底邊</item>
+        <item>鍵盤寬度</item>
+        <item>鍵盤每列鍵高</item>
+        <item>鍵盤按鍵留白</item>
+        <item>鍵盤字級上限</item>
+        <item>入口寬度</item>
+        <item>入口高度</item>
+        <item>入口垂直位置</item>
+        <item>距側邊</item>
+        <item>按鈕寬度</item>
+        <item>每個按鈕高度</item>
+        <item>按鈕垂直位置</item>
+        <item>距側邊</item>
+        <item>本機游標大小</item>
+    </string-array>
+    <string name="preview_keyboard">預覽展開電腦鍵盤</string>
+    <string name="preview_space">底部約佔 %1$d dp · 螢幕高度的 %2$d%%</string>
+    <string name="preview_undo">復原本頁修改</string>
+    <string name="invite_finding">正在尋找邀請中的電腦…</string>
+    <string name="invite_authorizing">正在等待授權。如果電腦顯示要求，請擁有者確認。</string>
+    <string name="invite_preparing">已獲授權，正在準備桌面…</string>
+    <string name="desktop_retry">進入桌面</string>
+    <string name="stream_mic_toggle">遠端麥克風</string>
+    <string name="preview_expand">放大配置預覽</string>
+</resources>

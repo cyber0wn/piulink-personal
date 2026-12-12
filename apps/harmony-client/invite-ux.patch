@@ -1,0 +1,48 @@
+diff --git a/entry/src/main/ets/pages/AddPcPageV2.ets b/entry/src/main/ets/pages/AddPcPageV2.ets
+index 607f571..afd34be 100644
+--- a/entry/src/main/ets/pages/AddPcPageV2.ets
++++ b/entry/src/main/ets/pages/AddPcPageV2.ets
+@@ -14,7 +14,7 @@ import { common } from '@kit.AbilityKit';
+ import { AppNav } from '../common/AppNav';
+ import { ComputerManager } from '../service/ComputerManager';
+ import { AppColors, AppSizes, AppSpacing, AppAnimation, AppShadows } from '../common/Theme';
+-import { DEFAULT_HTTP_PORT, MIN_CUSTOM_PORT, MAX_CUSTOM_PORT } from '../common/NetworkConstants';
++import { DEFAULT_HTTP_PORT, LEGACY_HTTP_PORT, MIN_CUSTOM_PORT, MAX_CUSTOM_PORT } from '../common/NetworkConstants';
+ import { parseAddressAndPort } from '../utils/NetHelper';
+ import { ToastQueue } from '../utils/ToastQueue';
+ 
+@@ -513,6 +513,7 @@ struct AddPcPageV2 {
+         this.TipChip($r('app.media.ic_globe'), 'IPv4 / IPv6')
+         this.TipChip($r('app.media.ic_plug'), '自定义端口')
+         this.TipChip($r('app.media.ic_note_pencil'), `[::1]:${this.getEffectivePort()}`)
++        this.TipChip($r('app.media.ic_globe'), 'PiuLink 邀请')
+       }
+       .width('100%')
+     }
+@@ -622,12 +623,21 @@ struct AddPcPageV2 {
+       if (invite) {
+         address = '';
+         const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
++        const probePorts: number[] = [this.getEffectivePort()];
++        if (!probePorts.includes(DEFAULT_HTTP_PORT)) probePorts.push(DEFAULT_HTTP_PORT);
++        if (!probePorts.includes(LEGACY_HTTP_PORT)) probePorts.push(LEGACY_HTTP_PORT);
+         for (const hint of invite.hints) {
+-          const candidate = hint.includes(':') ? '[' + hint + ']' : hint;
+-          try {
+-            const info = await new NvHttp(candidate, null, ctx).getServerInfo();
+-            if (info.uniqueId.toLowerCase() === invite.uuid) { address = candidate; break; }
+-          } catch { continue; }
++          const endpoint = parseAddressAndPort(hint);
++          const base = endpoint.host.includes(':') ? '[' + endpoint.host + ']' : endpoint.host;
++          const ports = endpoint.port ? [endpoint.port] : probePorts;
++          for (const port of ports) {
++            const candidate = `${base}:${port}`;
++            try {
++              const info = await new NvHttp(candidate, null, ctx).getServerInfo();
++              if (info.uniqueId.toLowerCase() === invite.uuid) { address = candidate; break; }
++            } catch { continue; }
++          }
++          if (address) break;
+         }
+         if (!address) throw new Error('当前网络无法通过邀请中的局域网地址找到主机。可输入可达的 IP 地址直连。');
+       }

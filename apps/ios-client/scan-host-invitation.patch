@@ -1,0 +1,124 @@
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -14,2 +14,3 @@
+ #import "../PLDeviceAccess.h"
++#import "../PLInviteScanner.h"
+ #import "../PLAndroidTheme.h"
+@@ -726,4 +727,58 @@
++- (void)discoverEnteredHost:(NSString *)hostAddress {
++    [self showLoadingFrame:^{
++        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
++            [self->_discMan discoverHost:hostAddress withCallback:^(TemporaryHost* host, NSString* error){
++                if (host != nil) {
++                    dispatch_async(dispatch_get_main_queue(), ^{
++                        [self hideLoadingFrame:^{
++                            @synchronized(hostList) {
++                                [hostList addObject:host];
++                            }
++#if !TARGET_OS_TV
++                            self->_plHostToReveal = [host.uuid copy];
++#endif
++                            [self updateHosts];
++#if !TARGET_OS_TV
++                            if (self->_plHome.hidden) [self showHostSelectionView];
++#endif
++                        }];
++                    });
++                } else {
++                    // This is a direct host connection. An unrelated internet probe can delay
++                    // the actual host error, especially on private networks.
++                    dispatch_async(dispatch_get_main_queue(), ^{
++#if !TARGET_OS_TV
++                        PLConnectionFailed(@"host", 0);
++#endif
++                        UIAlertController* hostNotFoundAlert = [UIAlertController alertControllerWithTitle:PLClientText(@"Couldn’t reach the host", @"无法连接主机") message:error preferredStyle:UIAlertControllerStyleAlert];
++                        [hostNotFoundAlert addAction:[UIAlertAction actionWithTitle:PLClientText(@"OK", @"确定") style:UIAlertActionStyleDefault handler:nil]];
++                        [self hideLoadingFrame:^{
++                            [[self activeViewController] presentViewController:hostNotFoundAlert animated:YES completion:nil];
++                        }];
++                    });
++                }
++            }];
++        });
++    }];
++}
++
++#if !TARGET_OS_TV
++- (void)scanHostInvitation {
++    __weak typeof(self) weakSelf = self;
++    PLInviteScanner *scanner = [[PLInviteScanner alloc] initWithResult:^(NSString *invitation, BOOL paste) {
++        if (paste) [weakSelf addHostClicked];
++        else if (invitation) [weakSelf discoverEnteredHost:invitation];
++    }];
++    [[self activeViewController] presentViewController:scanner animated:YES completion:nil];
++}
++#endif
++
+ - (void) addHostClicked {
+     Log(LOG_D, @"Clicked add host");
+-    UIAlertController* alertController = [UIAlertController alertControllerWithTitle:PLClientText(@"Add Host", @"添加电脑") message:PLClientText(@"Paste the Host or presentation invitation link, IP address or host name. Confirm the first pairing on the Host.", @"粘贴主机邀请或演示链接，或输入 IP 地址或主机名。首次配对需要在主机上确认。") preferredStyle:UIAlertControllerStyleAlert];
++#if TARGET_OS_TV
++    NSString *message = PLClientText(@"Paste the Host or presentation invitation link, IP address or host name. Confirm the first pairing on the Host.", @"粘贴主机邀请或演示链接，或输入 IP 地址或主机名。首次配对需要在主机上确认。");
++#else
++    NSString *message = PLClientText(@"Scan a QR code, paste an invitation, or enter the host address.", @"扫描二维码、粘贴邀请，或输入主机地址。");
++#endif
++    UIAlertController* alertController = [UIAlertController alertControllerWithTitle:PLClientText(@"Add Host", @"添加电脑") message:message preferredStyle:UIAlertControllerStyleAlert];
+     [alertController addAction:[UIAlertAction actionWithTitle:PLClientText(@"Cancel", @"取消") style:UIAlertActionStyleCancel handler:nil]];
+@@ -744,37 +799,3 @@
+         }
+-        [self showLoadingFrame:^{
+-            dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
+-                [self->_discMan discoverHost:hostAddress withCallback:^(TemporaryHost* host, NSString* error){
+-                    if (host != nil) {
+-                        dispatch_async(dispatch_get_main_queue(), ^{
+-                            [self hideLoadingFrame:^{
+-                                @synchronized(hostList) {
+-                                    [hostList addObject:host];
+-                                }
+-#if !TARGET_OS_TV
+-                                self->_plHostToReveal = [host.uuid copy];
+-#endif
+-                                [self updateHosts];
+-#if !TARGET_OS_TV
+-                                if (self->_plHome.hidden) [self showHostSelectionView];
+-#endif
+-                            }];
+-                        });
+-                    } else {
+-                        // This is a direct host connection. An unrelated internet probe can delay
+-                        // the actual host error, especially on private networks.
+-                        dispatch_async(dispatch_get_main_queue(), ^{
+-#if !TARGET_OS_TV
+-                            PLConnectionFailed(@"host", 0);
+-#endif
+-                            UIAlertController* hostNotFoundAlert = [UIAlertController alertControllerWithTitle:PLClientText(@"Couldn’t reach the host", @"无法连接主机") message:error preferredStyle:UIAlertControllerStyleAlert];
+-                            [hostNotFoundAlert addAction:[UIAlertAction actionWithTitle:PLClientText(@"OK", @"确定") style:UIAlertActionStyleDefault handler:nil]];
+-                            [self hideLoadingFrame:^{
+-                                [[self activeViewController] presentViewController:hostNotFoundAlert animated:YES completion:nil];
+-                            }];
+-                        });
+-                    }
+-                }];
+-            });
+-        }];
++        [self discoverEnteredHost:hostAddress];
+     }];
+@@ -784,2 +805,13 @@
+ #if !TARGET_OS_TV
++        UIButton *scanButton = [UIButton buttonWithType:UIButtonTypeSystem];
++        scanButton.frame = CGRectMake(0, 0, 44, 36);
++        [scanButton setImage:[UIImage systemImageNamed:@"qrcode.viewfinder"] forState:UIControlStateNormal];
++        scanButton.accessibilityIdentifier = @"piulink.invite.scan.open";
++        scanButton.accessibilityLabel = PLClientText(@"Scan Invitation QR", @"扫描邀请二维码");
++        [scanButton addAction:[UIAction actionWithHandler:^(UIAction *action) {
++            UIAlertController *form = weakAlert;
++            [form dismissViewControllerAnimated:YES completion:^{ [self scanHostInvitation]; }];
++        }] forControlEvents:UIControlEventTouchUpInside];
++        field.rightView = scanButton;
++        field.rightViewMode = UITextFieldViewModeAlways;
+         __weak UIAlertAction *weakSubmit = submit;
+--- a/Limelight/Limelight-Info.plist
++++ b/Limelight/Limelight-Info.plist
+@@ -58,0 +59,2 @@
++	<key>NSCameraUsageDescription</key>
++	<string>PiuLink uses the camera to scan PiuLink Host invitation QR codes.</string>

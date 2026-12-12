@@ -1,0 +1,656 @@
+diff --git a/entry/src/main/ets/common/NetworkConstants.ets b/entry/src/main/ets/common/NetworkConstants.ets
+index 6b98163..4dd70b5 100644
+--- a/entry/src/main/ets/common/NetworkConstants.ets
++++ b/entry/src/main/ets/common/NetworkConstants.ets
+@@ -8,16 +8,91 @@
+  * (at your option) any later version.
+  */
+ 
++import { PreferencesUtil } from '../utils/PreferencesUtil';
++
+ /**
+  * 网络相关常量
+- * Sunshine/GFE 默认端口及网络限制
++ * PiuLink Host 默认端口及网络限制
+  */
+ 
+-/** Sunshine/GFE 默认 HTTP 端口 */
+-export const DEFAULT_HTTP_PORT = 47989;
++/** PiuLink Host 默认 HTTP 端口 */
++export const DEFAULT_HTTP_PORT = 48989;
++
++/** PiuLink Host 默认 HTTPS 端口 */
++export const DEFAULT_HTTPS_PORT = 48984;
++
++/** 旧版 Sunshine / GameStream 默认 HTTP 端口 */
++export const LEGACY_HTTP_PORT = 47989;
+ 
+-/** Sunshine/GFE 默认 HTTPS 端口 */
+-export const DEFAULT_HTTPS_PORT = 47984;
++/** 高级自定义默认端口范围（需保留 +21 RTSP 端口） */
++export const MIN_CUSTOM_PORT = 1024;
++export const MAX_CUSTOM_PORT = 65514;
+ 
+ /** 有效端口号上限 */
+ export const MAX_PORT = 65535;
++
++/** 自定义默认与发现端口持久化键 */
++export const CUSTOM_HTTP_PORT_KEY = 'settings_custom_http_port';
++export const CUSTOM_HTTP_PORT_STORAGE_KEY = 'customHttpPort';
++
++/**
++ * 校验自定义默认端口是否在有效范围（1024–65514）
++ */
++export function isValidCustomPort(port: number | null | undefined): boolean {
++  return typeof port === 'number' &&
++    Number.isInteger(port) &&
++    port >= MIN_CUSTOM_PORT &&
++    port <= MAX_CUSTOM_PORT;
++}
++
++/**
++ * 初始化自定义默认端口到 AppStorage（应用启动 / 备份恢复时调用）
++ */
++export async function initCustomHttpPort(): Promise<void> {
++  let value = 0;
++  try {
++    const saved = await PreferencesUtil.get<number>(CUSTOM_HTTP_PORT_KEY, 0);
++    value = isValidCustomPort(saved) ? saved : 0;
++  } catch (_) {
++    value = 0;
++  }
++  if (typeof AppStorage !== 'undefined') {
++    AppStorage.setOrCreate<number>(CUSTOM_HTTP_PORT_STORAGE_KEY, value);
++  }
++}
++
++/**
++ * 获取已启用的高级自定义默认端口；未启用时返回 null
++ */
++export function getCustomHttpPort(): number | null {
++  if (typeof AppStorage === 'undefined') {
++    return null;
++  }
++  const stored = AppStorage.get<number>(CUSTOM_HTTP_PORT_STORAGE_KEY);
++  return isValidCustomPort(stored) ? (stored as number) : null;
++}
++
++/**
++ * 设置或清除高级自定义默认端口（传入 null 恢复默认 48989）
++ */
++export async function setCustomHttpPort(port: number | null): Promise<void> {
++  const normalized = port !== null && isValidCustomPort(port) ? port : 0;
++  if (port !== null && normalized === 0) {
++    throw new Error(`端口号必须在 ${MIN_CUSTOM_PORT}-${MAX_CUSTOM_PORT} 之间`);
++  }
++  if (typeof AppStorage !== 'undefined') {
++    AppStorage.setOrCreate<number>(CUSTOM_HTTP_PORT_STORAGE_KEY, normalized);
++  }
++  try {
++    await PreferencesUtil.put(CUSTOM_HTTP_PORT_KEY, normalized);
++  } catch (_) {
++    // 持久化失败不回滚内存态：保持运行期与 UI 反馈一致
++  }
++}
++
++/**
++ * 获取当前生效的默认 HTTP 端口（开启自定义时返回自定义端口，否则返回 48989）
++ */
++export function getEffectiveDefaultHttpPort(): number {
++  return getCustomHttpPort() ?? DEFAULT_HTTP_PORT;
++}
+diff --git a/entry/src/main/ets/entryability/EntryAbility.ets b/entry/src/main/ets/entryability/EntryAbility.ets
+index 94b00ad..4780d03 100644
+--- a/entry/src/main/ets/entryability/EntryAbility.ets
++++ b/entry/src/main/ets/entryability/EntryAbility.ets
+@@ -13,6 +13,7 @@ import { window, display } from '@kit.ArkUI';
+ import { PreferencesUtil } from '../utils/PreferencesUtil';
+ import { AppStateService } from '../service/AppStateService';
+ import { UiSettings } from '../service/SettingsService';
++import { initCustomHttpPort } from '../common/NetworkConstants';
+ import { RcpSessionPool } from '../utils/RcpSessionPool';
+ import { NetworkErrorClassifierSelfCheck } from '../utils/NetworkErrorClassifierSelfCheck';
+ import { UI } from '../common/UI';
+@@ -35,6 +36,9 @@ export default class EntryAbility extends UIAbility {
+     // 预加载 UI 偏好到 AppStorage（供 @StorageLink('smallIconMode') 使用）
+     UiSettings.init();
+ 
++    // 预加载自定义默认端口到 AppStorage（供 @StorageProp('customHttpPort') 与连接链路使用）
++    initCustomHttpPort();
++
+     // 将当前颜色模式写入 AppStorage，供全局 @StorageProp('colorMode') 使用
+     AppStorage.setOrCreate('colorMode', this.context.config.colorMode);
+     Logger.info(TAG, 'AppStorage colorMode set to:', this.context.config.colorMode);
+diff --git a/entry/src/main/ets/model/ComputerInfo.ets b/entry/src/main/ets/model/ComputerInfo.ets
+index aec4371..545bfe2 100644
+--- a/entry/src/main/ets/model/ComputerInfo.ets
++++ b/entry/src/main/ets/model/ComputerInfo.ets
+@@ -52,7 +52,7 @@ export interface AddressHolder {
+  */
+ export interface NvHttpHost extends AddressHolder {
+   serverCert: string;
+-  /** 自定义 HTTP 端口（默认 47989） */
++  /** 自定义 HTTP 端口（默认 48989） */
+   httpPort?: number;
+   /** 缓存的 HTTPS 端口（轮询/连接时从 serverinfo 获取） */
+   httpsPort?: number;
+@@ -136,7 +136,7 @@ export function getAddressNetworkLabel(address: string | undefined): string {
+ }
+ 
+ /**
+- * 展示用地址：自定义 HTTP 端口时附加 :port，默认端口（47989）不附加
++ * 展示用地址：自定义 HTTP 端口时附加 :port，默认端口（48989）不附加
+  * 端口实际存储在 httpPort 字段，地址字段只存主机名，直接展示会让用户
+  * 以为自定义端口没生效
+  */
+diff --git a/entry/src/main/ets/pages/AddPcPageV2.ets b/entry/src/main/ets/pages/AddPcPageV2.ets
+index 283f58c..607f571 100644
+--- a/entry/src/main/ets/pages/AddPcPageV2.ets
++++ b/entry/src/main/ets/pages/AddPcPageV2.ets
+@@ -14,6 +14,7 @@ import { common } from '@kit.AbilityKit';
+ import { AppNav } from '../common/AppNav';
+ import { ComputerManager } from '../service/ComputerManager';
+ import { AppColors, AppSizes, AppSpacing, AppAnimation, AppShadows } from '../common/Theme';
++import { DEFAULT_HTTP_PORT, MIN_CUSTOM_PORT, MAX_CUSTOM_PORT } from '../common/NetworkConstants';
+ import { parseAddressAndPort } from '../utils/NetHelper';
+ import { ToastQueue } from '../utils/ToastQueue';
+ 
+@@ -23,6 +24,7 @@ import { ToastQueue } from '../utils/ToastQueue';
+ @Component
+ struct AddPcPageV2 {
+   @StorageProp('topSafeHeight') topSafeHeight: number = 56;  // 动态状态栏安全区高度
++  @StorageProp('customHttpPort') customHttpPort: number = 0;
+   @State ipAddress: string = '';
+   @State isAdding: boolean = false;
+   @State errorMessage: string = '';
+@@ -404,7 +406,9 @@ struct AddPcPageV2 {
+ 
+         // 端口提示
+         if (!this.errorMessage && this.ipAddress.length === 0) {
+-          Text('支持 IPv4、IPv6 和自定义端口（如 :47989）')
++          Text(this.getEffectivePort() !== DEFAULT_HTTP_PORT
++            ? `裸 IP 优先使用本机默认端口 :${this.getEffectivePort()}，也支持直接附加 :端口`
++            : `支持 IPv4、IPv6 和自定义端口（如 :${DEFAULT_HTTP_PORT}）`)
+             .fontSize(11)
+             .fontColor(AppColors.TextTertiary)
+             .margin({ top: AppSpacing.XSmall })
+@@ -508,7 +512,7 @@ struct AddPcPageV2 {
+         this.TipChip($r('app.media.ic_lock_key_open'), '开放防火墙')
+         this.TipChip($r('app.media.ic_globe'), 'IPv4 / IPv6')
+         this.TipChip($r('app.media.ic_plug'), '自定义端口')
+-        this.TipChip($r('app.media.ic_note_pencil'), '[::1]:47989')
++        this.TipChip($r('app.media.ic_note_pencil'), `[::1]:${this.getEffectivePort()}`)
+       }
+       .width('100%')
+     }
+@@ -537,6 +541,12 @@ struct AddPcPageV2 {
+     .margin({ right: AppSpacing.Small, bottom: AppSpacing.Small })
+   }
+ 
++  private getEffectivePort(): number {
++    return this.customHttpPort >= MIN_CUSTOM_PORT && this.customHttpPort <= MAX_CUSTOM_PORT
++      ? this.customHttpPort
++      : DEFAULT_HTTP_PORT;
++  }
++
+   private validateInput(): void {
+     const value = this.ipAddress.trim();
+     
+diff --git a/entry/src/main/ets/pages/SettingsPageV2.ets b/entry/src/main/ets/pages/SettingsPageV2.ets
+index a182d68..e597181 100644
+--- a/entry/src/main/ets/pages/SettingsPageV2.ets
++++ b/entry/src/main/ets/pages/SettingsPageV2.ets
+@@ -51,6 +51,13 @@ import { METERED_BANDWIDTH_PROBE_MAX_BYTES } from '../service/network/BandwidthP
+ import { GYRO_SENSITIVITY_MIN, GYRO_SENSITIVITY_MAX } from '../service/input/GyroAssistService';
+ import { Logger } from '../common/Logger';
+ import { StringUtil } from '../utils/StringUtil';
++import {
++  DEFAULT_HTTP_PORT,
++  MIN_CUSTOM_PORT,
++  MAX_CUSTOM_PORT,
++  isValidCustomPort,
++  setCustomHttpPort
++} from '../common/NetworkConstants';
+ 
+ /**
+  * 选择器选项接口
+@@ -255,6 +262,8 @@ struct SettingsPageV2 {
+   @State enableSops: boolean = true;
+   @State screenCombinationMode: string = '主机默认';
+   @State lockScreenAfterDisconnect: boolean = false;
++  @State customPortEnabled: boolean = false;
++  @State customHttpPortValue: number = DEFAULT_HTTP_PORT;
+   
+   // 高级设置
+   @State decoderBufferCount: number = 0;
+@@ -646,6 +655,17 @@ struct SettingsPageV2 {
+       this.enableSops = await this.loadBoolean(SettingsKeys.ENABLE_SOPS, true);
+       this.screenCombinationMode = await PreferencesUtil.get<string>(SettingsKeys.SCREEN_COMBINATION_MODE, '主机默认');
+       this.lockScreenAfterDisconnect = await this.loadBoolean(SettingsKeys.LOCK_SCREEN_AFTER_DISCONNECT, false);
++      const savedCustomPort = await PreferencesUtil.get<number>(SettingsKeys.CUSTOM_HTTP_PORT, 0);
++      const draftCustomPort = await PreferencesUtil.get<number>(SettingsKeys.CUSTOM_HTTP_PORT_DRAFT, DEFAULT_HTTP_PORT);
++      if (isValidCustomPort(savedCustomPort)) {
++        this.customPortEnabled = true;
++        this.customHttpPortValue = savedCustomPort;
++        await setCustomHttpPort(savedCustomPort);
++      } else {
++        this.customPortEnabled = false;
++        this.customHttpPortValue = isValidCustomPort(draftCustomPort) ? draftCustomPort : DEFAULT_HTTP_PORT;
++        await setCustomHttpPort(null);
++      }
+       
+       // 高级设置
+       this.decoderBufferCount = await PreferencesUtil.get<number>(SettingsKeys.DECODER_BUFFER_COUNT, 0);
+@@ -2172,6 +2192,26 @@ struct SettingsPageV2 {
+                   this.enableStun = !this.enableStun;
+                   this.saveSetting(SettingsKeys.ENABLE_STUN, this.enableStun);
+                 }
++              },
++              {
++                title: '默认与发现端口（高级）',
++                subtitle: this.customPortEnabled
++                  ? `已启用自定义端口 ${this.customHttpPortValue}（未开启时默认 ${DEFAULT_HTTP_PORT}）`
++                  : `未开启（默认使用 ${DEFAULT_HTTP_PORT}；扫描与裸 IP 连接优先采用此配置）`,
++                type: 'toggle',
++                value: this.customPortEnabled,
++                action: () => {
++                  this.toggleCustomHttpPort();
++                }
++              },
++              {
++                title: '自定义默认端口',
++                subtitle: `当前目标端口 ${this.customHttpPortValue}（${MIN_CUSTOM_PORT}–${MAX_CUSTOM_PORT}）`,
++                type: 'action',
++                visible: this.customPortEnabled,
++                action: () => {
++                  this.showCustomHttpPortInput();
++                }
+               }
+             ]
+           })
+@@ -4539,6 +4579,60 @@ struct SettingsPageV2 {
+     };
+     this.showTextInputDialog = true;
+   }
++
++  private async toggleCustomHttpPort(): Promise<void> {
++    if (this.customPortEnabled) {
++      this.customPortEnabled = false;
++      await setCustomHttpPort(null);
++      SettingsBackupService.scheduleAutoSave();
++      this.showToast(`已恢复默认端口 ${DEFAULT_HTTP_PORT}`);
++    } else {
++      const targetPort = isValidCustomPort(this.customHttpPortValue)
++        ? this.customHttpPortValue
++        : DEFAULT_HTTP_PORT;
++      this.customHttpPortValue = targetPort;
++      this.customPortEnabled = true;
++      await setCustomHttpPort(targetPort);
++      this.saveSetting(SettingsKeys.CUSTOM_HTTP_PORT_DRAFT, targetPort);
++      this.showToast(`已启用自定义默认端口 ${targetPort}`);
++    }
++  }
++
++  private showCustomHttpPortInput(): void {
++    this.textInputTitle = '自定义默认与发现端口';
++    this.textInputPlaceholder = `输入端口 (${MIN_CUSTOM_PORT}-${MAX_CUSTOM_PORT}，默认 ${DEFAULT_HTTP_PORT})`;
++    this.textInputValue = this.customHttpPortValue.toString();
++    this.textInputDismissCallback = null;
++    this.textInputCallback = (value: string) => {
++      this.applyCustomHttpPort(value);
++    };
++    this.bottomSheetType = 'text';
++    this.showTextInputDialog = true;
++  }
++
++  private async applyCustomHttpPort(value: string): Promise<void> {
++    const trimmed = value.trim();
++    if (!trimmed) {
++      this.customPortEnabled = false;
++      this.customHttpPortValue = DEFAULT_HTTP_PORT;
++      await setCustomHttpPort(null);
++      SettingsBackupService.scheduleAutoSave();
++      this.showToast(`已恢复默认端口 ${DEFAULT_HTTP_PORT}`);
++      return;
++    }
++
++    const parsed = parseInt(trimmed, 10);
++    if (!/^\d+$/.test(trimmed) || !isValidCustomPort(parsed)) {
++      this.showToast(`端口必须在 ${MIN_CUSTOM_PORT}-${MAX_CUSTOM_PORT} 之间`);
++      return;
++    }
++
++    this.customHttpPortValue = parsed;
++    this.customPortEnabled = true;
++    await setCustomHttpPort(parsed);
++    this.saveSetting(SettingsKeys.CUSTOM_HTTP_PORT_DRAFT, parsed);
++    this.showToast(`已设置默认与发现端口为 ${parsed}`);
++  }
+ }
+ 
+ /**
+diff --git a/entry/src/main/ets/service/ComputerManager.ets b/entry/src/main/ets/service/ComputerManager.ets
+index 9e8c245..3c032fe 100644
+--- a/entry/src/main/ets/service/ComputerManager.ets
++++ b/entry/src/main/ets/service/ComputerManager.ets
+@@ -10,6 +10,7 @@
+ 
+ import { ComputerInfo, ComputerState, PairState, ComputerInfoBuilder, selectBestAddress } from '../model/ComputerInfo';
+ import { NvHttp, ServerInfo } from './streaming/NvHttp';
++import { initCustomHttpPort, LEGACY_HTTP_PORT } from '../common/NetworkConstants';
+ import { PairingManager, PairState as PMPairState } from './network/PairingManager';
+ import { MdnsDiscovery, DiscoveredComputer } from './network/MdnsDiscovery';
+ import { ComputerPersistence } from './ComputerPersistence';
+@@ -150,8 +151,9 @@ export class ComputerManager {
+     this.context = context;
+     this.mdnsDiscovery = new MdnsDiscovery(context);
+     
+-    // 初始化 PreferencesUtil
++    // 初始化 PreferencesUtil 并同步自定义默认端口到 AppStorage
+     PreferencesUtil.init(context);
++    await initCustomHttpPort();
+ 
+     // 设置 mDNS 发现回调
+     this.mdnsDiscovery.setOnComputerFoundListener((discovered: DiscoveredComputer) => {
+@@ -206,7 +208,7 @@ export class ComputerManager {
+       try {
+         await this.addComputerInternal(discovered.address, {
+           discoveredName: discovered.name,
+-          httpPort: discovered.port,
++          httpPort: discovered.port ?? NvHttp.DEFAULT_HTTP_PORT,
+           discoveredIpv6: discovered.ipv6Address
+         });
+       } catch (err) {
+@@ -243,6 +245,8 @@ export class ComputerManager {
+     }
+     if (discovered.port && discovered.port !== NvHttp.DEFAULT_HTTP_PORT) {
+       existing.httpPort = discovered.port;
++    } else if (discovered.port === NvHttp.DEFAULT_HTTP_PORT && existing.httpPort === LEGACY_HTTP_PORT) {
++      existing.httpPort = discovered.port;
+     }
+   }
+ 
+@@ -526,9 +530,9 @@ export class ComputerManager {
+    * 手动添加电脑
+    * @param addressInput 用户输入的地址，支持以下格式：
+    *   - "192.168.1.100" - IPv4 地址，使用默认端口
+-   *   - "192.168.1.100:47989" - IPv4 地址 + 自定义端口
++   *   - "192.168.1.100:48989" - IPv4 地址 + 自定义端口
+    *   - "::1" 或 "[::1]" - IPv6 地址，使用默认端口
+-   *   - "[::1]:47989" - IPv6 地址 + 自定义端口
++   *   - "[::1]:48989" - IPv6 地址 + 自定义端口
+    *   - "mydomain.com" - 域名，会被保存为 manualAddress
+    *
+    * 对 AAAA-only 域名的兜底：用户反馈"手输 IPv6 字面量可连接、用域名超时"
+@@ -1324,7 +1328,7 @@ export class ComputerManager {
+     await WakeOnLan.sendWolToAddresses(
+       computer.macAddress,
+       collectKnownAddresses(computer),
+-      computer.httpPort || NvHttp.DEFAULT_HTTP_PORT
++      computer.httpPort || NvHttp.DEFAULT_HTTP_PORT
+     );
+   }
+ 
+diff --git a/entry/src/main/ets/service/SettingsBackupService.ets b/entry/src/main/ets/service/SettingsBackupService.ets
+index ee3a316..1d78c13 100644
+--- a/entry/src/main/ets/service/SettingsBackupService.ets
++++ b/entry/src/main/ets/service/SettingsBackupService.ets
+@@ -29,6 +29,7 @@ import { promptAction } from '@kit.ArkUI';
+ import { CryptoService } from './CryptoService';
+ import { NvHttp } from './streaming/NvHttp';
+ import { ComputerManager } from './ComputerManager';
++import { initCustomHttpPort } from '../common/NetworkConstants';
+ import { ToastQueue } from '../utils/ToastQueue';
+ import { StringUtil } from '../utils/StringUtil';
+ import { Logger } from '../common/Logger';
+@@ -506,7 +507,10 @@ export class SettingsBackupService {
+       // 1. 清除 NvHttp 的 uniqueId 静态缓存，下次请求从文件重读
+       NvHttp.clearCachedUniqueId();
+ 
+-      // 2. 重新加载 ComputerManager 的电脑列表
++      // 2. 重新同步自定义默认端口到 AppStorage
++      await initCustomHttpPort();
++
++      // 3. 重新加载 ComputerManager 的电脑列表
+       const mgr = ComputerManager.getInstance();
+       await mgr.reloadFromPersistence();
+ 
+diff --git a/entry/src/main/ets/service/SettingsService.ets b/entry/src/main/ets/service/SettingsService.ets
+index b21fe30..90c2d48 100644
+--- a/entry/src/main/ets/service/SettingsService.ets
++++ b/entry/src/main/ets/service/SettingsService.ets
+@@ -144,6 +144,8 @@ export class SettingsKeys {
+   static readonly ENABLE_SOPS: string = 'settings_enable_sops';
+   static readonly SCREEN_COMBINATION_MODE: string = 'settings_screen_combination_mode';
+   static readonly LOCK_SCREEN_AFTER_DISCONNECT: string = 'settings_lock_screen_after_disconnect';
++  static readonly CUSTOM_HTTP_PORT: string = 'settings_custom_http_port';
++  static readonly CUSTOM_HTTP_PORT_DRAFT: string = 'settings_custom_http_port_draft';
+ 
+   // 高级设置
+   static readonly DECODER_BUFFER_COUNT: string = 'settings_decoder_buffer_count';
+diff --git a/entry/src/main/ets/service/network/MdnsDiscovery.ets b/entry/src/main/ets/service/network/MdnsDiscovery.ets
+index 04f4158..0a43280 100644
+--- a/entry/src/main/ets/service/network/MdnsDiscovery.ets
++++ b/entry/src/main/ets/service/network/MdnsDiscovery.ets
+@@ -143,7 +143,7 @@ export class MdnsDiscovery {
+     }
+ 
+     const host = resolvedInfo.host;
+-    const port = host.port ?? NvHttp.DEFAULT_HTTP_PORT;
++    const port = host.port || NvHttp.getEffectiveDefaultHttpPort();
+ 
+     Logger.info('MdnsDiscovery', `MdnsDiscovery: 发现服务器 ${resolvedInfo.serviceName} @ ${host.address} (family=${host.family})`);
+ 
+@@ -184,7 +184,7 @@ export class MdnsDiscovery {
+ 
+       if (resolvedService.host?.address) {
+         // 优先使用 host.port（参考 moonlight-ohos 实现）
+-        const port = resolvedService.host?.port || resolvedService.port || NvHttp.DEFAULT_HTTP_PORT;
++        const port = resolvedService.host?.port || resolvedService.port || NvHttp.getEffectiveDefaultHttpPort();
+         
+         const computer: DiscoveredComputer = {
+           name: resolvedService.serviceName,
+diff --git a/entry/src/main/ets/service/network/PairingManager.ets b/entry/src/main/ets/service/network/PairingManager.ets
+index 0832ac5..18ad865 100644
+--- a/entry/src/main/ets/service/network/PairingManager.ets
++++ b/entry/src/main/ets/service/network/PairingManager.ets
+@@ -82,8 +82,11 @@ export class PairingManager {
+     // 解析地址中可能包含的端口号
+     const parsed = parseAddressAndPort(address);
+     this.address = parsed.host;
+-    // 端口优先级与 NvHttp 保持一致：address 中显式端口 > 调用方传入端口 > 默认端口。
+-    const port = parsed.port || httpPort || PairingManager.DEFAULT_HTTP_PORT;
++    // 端口优先级与 NvHttp 保持一致：address 中显式端口 > 调用方传入端口 > 当前生效默认端口。
++    const defaultPort = typeof NvHttp.getEffectiveDefaultHttpPort === 'function'
++      ? NvHttp.getEffectiveDefaultHttpPort()
++      : PairingManager.DEFAULT_HTTP_PORT;
++    const port = parsed.port || httpPort || defaultPort;
+     // IPv6 地址在 URL 中需要方括号包裹，否则冒号会与端口分隔符冲突
+     const formattedHost = formatAddressForUrl(this.address);
+     this.formattedHost = formattedHost;
+diff --git a/entry/src/main/ets/service/streaming/NvHttp.ets b/entry/src/main/ets/service/streaming/NvHttp.ets
+index b914012..49c9062 100644
+--- a/entry/src/main/ets/service/streaming/NvHttp.ets
++++ b/entry/src/main/ets/service/streaming/NvHttp.ets
+@@ -18,7 +18,7 @@ import { BinaryHttpSession, HttpClient, HttpResponse } from '../../utils/HttpCli
+ import { XmlUtil } from '../../utils/XmlUtil';
+ import { StringUtil } from '../../utils/StringUtil';
+ import { CryptoUtil } from '../../utils/CryptoUtil';
+-import { DEFAULT_HTTP_PORT, DEFAULT_HTTPS_PORT } from '../../common/NetworkConstants';
++import { DEFAULT_HTTP_PORT, DEFAULT_HTTPS_PORT, getEffectiveDefaultHttpPort } from '../../common/NetworkConstants';
+ import { parseAddressAndPort, formatAddressForUrl } from '../../utils/NetHelper';
+ import { selectBestAddress, NvHttpHost } from '../../model/ComputerInfo';
+ import { Logger } from '../../common/Logger';
+@@ -313,6 +313,13 @@ export class NvHttp {
+   // 端口常量（来源于 NetworkConstants）
+   static readonly DEFAULT_HTTPS_PORT = DEFAULT_HTTPS_PORT;
+   static readonly DEFAULT_HTTP_PORT = DEFAULT_HTTP_PORT;
++
++  /** 获取当前生效的默认 HTTP 端口（含高级自定义端口） */
++  static getEffectiveDefaultHttpPort(): number {
++    return typeof getEffectiveDefaultHttpPort === 'function'
++      ? getEffectiveDefaultHttpPort()
++      : NvHttp.DEFAULT_HTTP_PORT;
++  }
+   // 超时时间（对齐 Android 版 NvHTTP 的 SHORT_CONNECTION_TIMEOUT/LONG_CONNECTION_TIMEOUT/READ_TIMEOUT）
+   // 注意：rcp 的连接复用由 RcpSessionPool 开启（同 host 第二次起免 TCP+TLS handshake），
+   // 但冷启动 / session 被淘汰后重建时 connect 阶段仍比 Android OkHttp 慢 1.5~3 RTT，
+@@ -366,7 +373,7 @@ export class NvHttp {
+    * 这避免了切换网络（如 LAN→公网/frp）时使用 stale 的 httpsPort 导致 getAppList 超时。
+    */
+   static fromAddress(address: string, computer: NvHttpHost, context?: common.UIAbilityContext): NvHttp {
+-    const httpFallback = computer.httpPort || NvHttp.DEFAULT_HTTP_PORT;
++    const httpFallback = computer.httpPort || NvHttp.DEFAULT_HTTP_PORT;
+     const targetPort = NvHttp.resolveHttpPort(address, httpFallback);
+     const activePort = computer.address ? NvHttp.resolveHttpPort(computer.address, httpFallback) : 0;
+     const portMatches = activePort > 0 && activePort === targetPort;
+@@ -385,10 +392,10 @@ export class NvHttp {
+     const parsed = parseAddressAndPort(address);
+     this.address = parsed.host;
+     this.serverCert = serverCert;
+-    // 端口优先级：address 中显式端口 > 显式传入 httpPort > 默认
++    // 端口优先级：address 中显式端口 > 显式传入 httpPort > 当前生效默认端口
+     // address 端口优先：避免 fromComputer(computer) 中 selectBestAddress 返回 'host:30000'
+-    //   被陈旧的 computer.httpPort（如 LAN 47989）覆盖的 bug
+-    this.httpPort = parsed.port || httpPort || NvHttp.DEFAULT_HTTP_PORT;
++    //   被陈旧的 computer.httpPort（如 LAN 48989）覆盖的 bug
++    this.httpPort = parsed.port || httpPort || NvHttp.getEffectiveDefaultHttpPort();
+     // 使用缓存的 HTTPS 端口（轮询阶段从 serverinfo 获取）
+     this.httpsPort = httpsPort || 0;
+     if (context) {
+@@ -1597,7 +1604,7 @@ export class NvHttp {
+       maxLumaPixelsHEVC: XmlUtil.getIntValue(xml, 'MaxLumaPixelsHEVC', 0),
+       serverCapabilities: XmlUtil.getValue(xml, 'ServerCapabilities'),
+       httpsPort: XmlUtil.getIntValue(xml, 'HttpsPort', NvHttp.DEFAULT_HTTPS_PORT),
+-      externalPort: XmlUtil.getIntValue(xml, 'ExternalPort', NvHttp.DEFAULT_HTTP_PORT),
++      externalPort: XmlUtil.getIntValue(xml, 'ExternalPort', NvHttp.getEffectiveDefaultHttpPort()),
+       localAddress: XmlUtil.getValue(xml, 'LocalIP'),
+       externalAddress: XmlUtil.getValue(xml, 'ExternalIP')
+     };
+diff --git a/entry/src/main/ets/utils/HostWebUiUtil.ets b/entry/src/main/ets/utils/HostWebUiUtil.ets
+index c55dd70..a1db8be 100644
+--- a/entry/src/main/ets/utils/HostWebUiUtil.ets
++++ b/entry/src/main/ets/utils/HostWebUiUtil.ets
+@@ -8,14 +8,15 @@
+  * (at your option) any later version.
+  */
+ 
++import { DEFAULT_HTTP_PORT, getEffectiveDefaultHttpPort } from '../common/NetworkConstants';
+ import { NvHttpHost, selectBestAddress } from '../model/ComputerInfo';
+ import { formatAddressForUrl, parseAddressAndPort } from './NetHelper';
+ 
+ /**
+- * Sunshine Web UI 默认使用 HTTPS 47990；如果用户使用了自定义
+- * GameStream HTTP 端口，则按 Sunshine 相邻端口规则推导 Web UI 端口。
++ * PiuLink / Sunshine Web UI 默认使用 HTTP 基准端口 + 1（默认 48990）；
++ * 如果用户使用了自定义端口，则按相邻端口规则推导 Web UI 端口。
+  */
+-export const DEFAULT_HOST_WEBUI_PORT = 47990;
++export const DEFAULT_HOST_WEBUI_PORT = DEFAULT_HTTP_PORT + 1;
+ 
+ export function buildHostWebUiUrl(computer: NvHttpHost): string {
+   const selectedAddress = selectBestAddress(computer);
+@@ -24,7 +25,7 @@ export function buildHostWebUiUrl(computer: NvHttpHost): string {
+     return '';
+   }
+ 
+-  const configuredHttpPort = parsed.port || computer.httpPort;
+-  const webUiPort = configuredHttpPort ? configuredHttpPort + 1 : DEFAULT_HOST_WEBUI_PORT;
++  const configuredHttpPort = parsed.port || computer.httpPort || getEffectiveDefaultHttpPort();
++  const webUiPort = configuredHttpPort + 1;
+   return `https://${formatAddressForUrl(parsed.host)}:${webUiPort}`;
+ }
+diff --git a/entry/src/main/ets/utils/NetHelper.ets b/entry/src/main/ets/utils/NetHelper.ets
+index 0af5aad..292334e 100644
+--- a/entry/src/main/ets/utils/NetHelper.ets
++++ b/entry/src/main/ets/utils/NetHelper.ets
+@@ -386,8 +386,8 @@ export function isIPv6Global(address: string): boolean {
+ 
+ /**
+  * 从地址字符串中去除端口号
+- * 支持: "192.168.1.1:47989" -> "192.168.1.1"
+- *       "[fe80::1]:47989"   -> "fe80::1"
++ * 支持: "192.168.1.1:48989" -> "192.168.1.1"
++ *       "[fe80::1]:48989"   -> "fe80::1"
+  *       "fe80::1%eth0"      -> "fe80::1"
+  */
+ function stripPort(addressStr: string): string {
+@@ -440,10 +440,10 @@ export interface AddressPort {
+  *
+  * 支持格式：
+  *   - "192.168.1.1"          → { host: "192.168.1.1" }
+- *   - "192.168.1.1:47989"    → { host: "192.168.1.1", port: 47989 }
++ *   - "192.168.1.1:48989"    → { host: "192.168.1.1", port: 48989 }
+  *   - "::1"                  → { host: "::1" }
+- *   - "[::1]:47989"          → { host: "::1", port: 47989 }
+- *   - "hostname:47989"       → { host: "hostname", port: 47989 }
++ *   - "[::1]:48989"          → { host: "::1", port: 48989 }
++ *   - "hostname:48989"       → { host: "hostname", port: 48989 }
+  */
+ export function parseAddressAndPort(input: string): AddressPort {
+   const trimmed = input.trim();
+diff --git a/entry/src/main/ets/utils/NetworkErrorClassifierSelfCheck.ets b/entry/src/main/ets/utils/NetworkErrorClassifierSelfCheck.ets
+index ae2ba41..daf4ed5 100644
+--- a/entry/src/main/ets/utils/NetworkErrorClassifierSelfCheck.ets
++++ b/entry/src/main/ets/utils/NetworkErrorClassifierSelfCheck.ets
+@@ -187,9 +187,9 @@ export class NetworkErrorClassifierSelfCheck {
+       { name: 'isPrivateIPv4 172.31/12 upper', actual: isPrivateIPv4('172.31.255.254'), expected: true, reason: 'RFC1918 172.31 终点' },
+       { name: 'isPrivateIPv4 172.32 outside', actual: isPrivateIPv4('172.32.0.1'), expected: false, reason: '172.32 已是公网段' },
+       { name: 'isPrivateIPv4 192.168/16', actual: isPrivateIPv4('192.168.50.2'), expected: true, reason: 'RFC1918 192.168/16' },
+-      { name: 'isLanAddress IPv4 with port', actual: isLanAddress('192.168.1.10:47989'), expected: true, reason: '解析 IPv4:port 后识别 LAN' },
++      { name: 'isLanAddress IPv4 with port', actual: isLanAddress('192.168.1.10:48989'), expected: true, reason: '解析 IPv4:port 后识别 LAN' },
+       { name: 'isLanAddress IPv4 link-local', actual: isLanAddress('169.254.1.10'), expected: true, reason: 'IPv4 link-local 视为 LAN' },
+-      { name: 'isLanAddress bracket IPv6 link-local', actual: isLanAddress('[fe80::1%wlan0]:47989'), expected: true, reason: 'IPv6 link-local 带 scope/port' },
++      { name: 'isLanAddress bracket IPv6 link-local', actual: isLanAddress('[fe80::1%wlan0]:48989'), expected: true, reason: 'IPv6 link-local 带 scope/port' },
+       { name: 'isLanAddress IPv6 ULA', actual: isLanAddress('fd00::1234'), expected: true, reason: 'IPv6 ULA 视为 LAN' },
+       { name: 'isPublicAddress IPv4 WAN', actual: isPublicAddress('8.8.8.8'), expected: true, reason: '公网 IPv4' },
+       { name: 'isPublicAddress private IPv4', actual: isPublicAddress('192.168.1.10'), expected: false, reason: '私网 IPv4 不应算 WAN' },
+@@ -229,9 +229,9 @@ export class NetworkErrorClassifierSelfCheck {
+ 
+     const parseCases: AddressParseCase[] = [
+       { input: '192.168.1.10', expectedHost: '192.168.1.10', reason: '纯 IPv4' },
+-      { input: '192.168.1.10:47989', expectedHost: '192.168.1.10', expectedPort: 47989, reason: 'IPv4:port' },
+-      { input: 'sunshine.local:47989', expectedHost: 'sunshine.local', expectedPort: 47989, reason: 'hostname:port' },
+-      { input: '[::1]:47989', expectedHost: '::1', expectedPort: 47989, reason: '[IPv6]:port' },
++      { input: '192.168.1.10:48989', expectedHost: '192.168.1.10', expectedPort: 48989, reason: 'IPv4:port' },
++      { input: 'sunshine.local:48989', expectedHost: 'sunshine.local', expectedPort: 48989, reason: 'hostname:port' },
++      { input: '[::1]:48989', expectedHost: '::1', expectedPort: 48989, reason: '[IPv6]:port' },
+       { input: '::1', expectedHost: '::1', reason: '裸 IPv6 不拆端口' },
+       { input: 'sunshine.local:99999', expectedHost: 'sunshine.local:99999', reason: '非法端口保留为 host 原文' },
+     ];
+@@ -438,7 +438,7 @@ export class NetworkErrorClassifierSelfCheck {
+           remoteAddress: '',
+           manualAddress: '',
+           serverCert: '',
+-          httpPort: 47989,
++          httpPort: NvHttp.DEFAULT_HTTP_PORT,
+         }),
+         expected: '192.168.1.5',
+         reason: '默认端口不显示，避免噪音',
+diff --git a/entry/src/main/ets/viewmodel/PcListActions.ets b/entry/src/main/ets/viewmodel/PcListActions.ets
+index 9b24118..0793307 100644
+--- a/entry/src/main/ets/viewmodel/PcListActions.ets
++++ b/entry/src/main/ets/viewmodel/PcListActions.ets
+@@ -615,6 +615,11 @@ export class PcListActions {
+     }
+     if (addressLines.length === 0) { addressLines.push(`地址: 未知`); }
+ 
++    const effectiveHttpPort = info.httpPort || NvHttp.getEffectiveDefaultHttpPort();
++    const effectiveHttpsPort = info.httpsPort || (effectiveHttpPort === NvHttp.DEFAULT_HTTP_PORT
++      ? NvHttp.DEFAULT_HTTPS_PORT
++      : effectiveHttpPort - 5);
++
+     const details = [
+       `名称: ${computer.name}`,
+       `状态: ${stateText}`,
+@@ -624,8 +629,8 @@ export class PcListActions {
+       `UUID: ${computer.uuid}`,
+       ...addressLines,
+       `MAC 地址: ${computer.macAddress || '未知'}`,
+-      `HTTPS 端口: ${info.httpsPort || NvHttp.DEFAULT_HTTPS_PORT}`,
+-      `HTTP 端口: ${info.httpPort || NvHttp.DEFAULT_HTTP_PORT}`,
++      `HTTPS 端口: ${effectiveHttpsPort}`,
++      `HTTP 端口: ${effectiveHttpPort}`,
+     ].join('\n');
+ 
+     this.ui.showInfoDialog({ title: computer.name, content: details });

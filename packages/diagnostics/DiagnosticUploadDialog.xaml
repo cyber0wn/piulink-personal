@@ -1,0 +1,31 @@
+<Window x:Class="PiuLink.Diagnostics.DiagnosticUploadDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="上传诊断日志" Width="530" SizeToContent="Height" ResizeMode="NoResize"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        Background="{StaticResource BackgroundBrush}" Foreground="{StaticResource TextBrush}">
+  <StackPanel Margin="24">
+    <TextBlock Text="描述遇到的问题" FontSize="22" FontWeight="SemiBold" />
+    <TextBlock Margin="0,8,0,10" TextWrapping="Wrap"
+               Text="这段描述会随连接和崩溃日志摘要一起发送，帮助 PiuLink 定位问题。" />
+    <Label x:Name="DescriptionLabel" Content="问题描述（可选）" Target="{Binding ElementName=Description}" Padding="0"
+           Foreground="{StaticResource TextBrush}" FontWeight="SemiBold" />
+    <TextBlock Margin="0,4,0,10" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}">
+      用了什么设备和功能？例如 Android 平板上的 P2P 邀请。<LineBreak />
+      当时做了什么？例如切到移动网络后打开邀请。<LineBreak />
+      遇到了什么？例如一直显示连接中，最后提示打洞失败。
+    </TextBlock>
+    <TextBox x:Name="Description" Height="115" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+             AutomationProperties.LabeledBy="{Binding ElementName=DescriptionLabel}" />
+    <Grid Margin="0,8,0,0">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <TextBlock Text="请勿填写密码、配对码或私人邀请链接。" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
+      <TextBlock x:Name="Count" Grid.Column="1" Margin="12,0,0,0" Foreground="{StaticResource MutedBrush}" />
+    </Grid>
+    <TextBlock x:Name="UploadError" Visibility="Collapsed" Margin="0,10,0,0" TextWrapping="Wrap" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+      <Button x:Name="CancelUpload" Content="取消" IsCancel="True" MinWidth="74" Margin="0,0,8,0" />
+      <Button x:Name="Submit" Content="上传" MinWidth="82" Click="Submit_Click" />
+    </StackPanel>
+  </StackPanel>
+</Window>

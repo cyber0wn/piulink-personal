@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stream_section_display">顯示與畫質</string>
+    <string name="stream_section_input">輸入</string>
+    <string name="stream_section_session">串流工作階段</string>
+    <string name="stream_bitrate_applying">正在套用</string>
+    <string name="stream_bitrate_value">%1$.1f Mbps</string>
+    <string name="stream_bitrate_apply">套用</string>
+    <string name="stream_bitrate_restore">還原</string>
+    <string name="stream_bitrate_failed">受控端未確認位元率設定。</string>
+</resources>

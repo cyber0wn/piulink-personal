@@ -1,0 +1,127 @@
+--- a/Limelight/Stream/StreamConfiguration.h
++++ b/Limelight/Stream/StreamConfiguration.h
+@@ -16,0 +17 @@
++@property (nonatomic, copy) NSString *windowsPhysicalModePreferenceKey;
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -901,0 +902,4 @@
++    if (app.host.uuid.length) {
++        _streamConfig.windowsPhysicalModePreferenceKey =
++            [@"PiuLink.WindowsPhysicalMode." stringByAppendingString:app.host.uuid.lowercaseString];
++    }
+--- a/Limelight/ViewControllers/StreamFrameViewController.m
++++ b/Limelight/ViewControllers/StreamFrameViewController.m
+@@ -82,0 +83 @@
++    BOOL _triedSavedWindowsPhysicalMode;
+@@ -620,0 +622,17 @@
++static PLWindowsSuperScreenState *PLRestoreWindowsPhysicalMode(PLLiveMacDisplays *session,
++        PLWindowsSuperScreenState *state, NSDictionary *saved) {
++    NSDictionary *desktop = state.physicalDesktop;
++    NSString *key = desktop[@"key"];
++    NSDictionary *mode = saved[@"mode"];
++    if (!(key.length && [key isEqual:saved[@"output"]] && [mode isKindOfClass:NSDictionary.class] &&
++        [desktop[@"modes"] containsObject:mode])) return state;
++    if ([desktop[@"current"] isEqual:mode] && state.width == [mode[@"width"] integerValue] &&
++        state.height == [mode[@"height"] integerValue]) return state;
++    return [session resizeWindowsPhysicalDisplay:key mode:mode error:NULL] ?: state;
++}
++
++- (NSDictionary *)savedWindowsPhysicalMode {
++    NSString *key = self.streamConfig.windowsPhysicalModePreferenceKey;
++    return key.length ? [NSUserDefaults.standardUserDefaults dictionaryForKey:key] : nil;
++}
++
+@@ -624,0 +643,2 @@
++    NSDictionary *saved = _triedSavedWindowsPhysicalMode ? nil : [self savedWindowsPhysicalMode];
++    if (saved) _triedSavedWindowsPhysicalMode = YES;
+@@ -627 +647,2 @@
+-        PLWindowsSuperScreenState *windows = [session windowsSuperScreen:NULL];
++        PLWindowsSuperScreenState *detected = [session windowsSuperScreen:NULL];
++        PLWindowsSuperScreenState *windows = saved ? PLRestoreWindowsPhysicalMode(session, detected, saved) : detected;
+@@ -635,0 +657 @@
++            if (windows != detected) PLRequestIdrFrame();
+@@ -672 +694 @@
+-    if (!session || !_windowsSuperScreen || !_streamMenuReady || !_streamMenuOpen ||
++    if (!session || !_windowsSuperScreen.superScreenAvailable || !_streamMenuReady || !_streamMenuOpen ||
+@@ -674,0 +697 @@
++    NSDictionary *saved = enable ? nil : [self savedWindowsPhysicalMode];
+@@ -680,0 +704 @@
++        if (confirmed && saved) current = PLRestoreWindowsPhysicalMode(session, current, saved);
+@@ -705 +729 @@
+-    if (!state) return nil;
++    if (!state.superScreenAvailable) return nil;
+@@ -716,0 +741,68 @@
++    return button;
++}
++
++- (void)resizeWindowsPhysicalDisplay:(NSString *)output mode:(NSDictionary *)mode {
++    PLLiveMacDisplays *session = _streamMan.liveMacDisplays;
++    NSString *preference = self.streamConfig.windowsPhysicalModePreferenceKey;
++    if (!session || !preference.length || !_streamMenuReady || !_streamMenuOpen ||
++        _liveMacReadPending || _liveMacSwitchPending) return;
++    _liveMacSwitchPending = YES;
++    [self updateStreamMenuPage];
++    __weak typeof(self) weakSelf = self;
++    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
++        PLWindowsSuperScreenState *confirmed = [session resizeWindowsPhysicalDisplay:output mode:mode error:NULL];
++        PLWindowsSuperScreenState *current = confirmed ?: [session windowsSuperScreen:NULL];
++        dispatch_async(dispatch_get_main_queue(), ^{
++            StreamFrameViewController *owner = weakSelf;
++            if (!owner) return;
++            owner->_liveMacSwitchPending = NO;
++            if (!owner->_streamMenuReady || session != owner->_streamMan.liveMacDisplays) return;
++            owner->_windowsSuperScreen = current;
++            if (confirmed) {
++                [NSUserDefaults.standardUserDefaults setObject:@{@"output": output, @"mode": mode}
++                                                        forKey:preference];
++                PLRequestIdrFrame();
++            }
++            if (owner->_streamMenuOpen && owner->_streamMenuTab == 0) [owner updateStreamMenuPage];
++            if (confirmed || !owner->_streamMenuOpen || owner.presentedViewController ||
++                !owner.viewIfLoaded.window) return;
++            UIAlertController *alert = [UIAlertController alertControllerWithTitle:
++                PLClientText(@"Could not change the physical display resolution", @"无法更改实体屏幕分辨率")
++                message:PLClientText(@"The previous saved mode will be kept.", @"将保留之前保存的显示模式。")
++                preferredStyle:UIAlertControllerStyleAlert];
++            [alert addAction:[UIAlertAction actionWithTitle:PLClientText(@"OK", @"确定")
++                style:UIAlertActionStyleCancel handler:nil]];
++            [owner presentViewController:alert animated:YES completion:nil];
++        });
++    });
++}
++
++- (UIButton *)windowsPhysicalDisplayButton {
++    NSDictionary *desktop = _windowsSuperScreen.physicalDesktop;
++    NSString *output = desktop[@"key"];
++    if (!output.length || !self.streamConfig.windowsPhysicalModePreferenceKey.length) return nil;
++    NSDictionary *current = desktop[@"current"];
++    NSInteger rate = [current[@"fps"] integerValue];
++    NSInteger limit = VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC) ? 8192 : 4096;
++    NSMutableArray<UIAction *> *items = [NSMutableArray new];
++    __weak typeof(self) weakSelf = self;
++    for (NSDictionary *mode in desktop[@"modes"]) {
++        NSInteger width = [mode[@"width"] integerValue], height = [mode[@"height"] integerValue];
++        if ([mode[@"fps"] integerValue] != rate || width > limit || height > limit) continue;
++        UIAction *option = [UIAction actionWithTitle:[NSString stringWithFormat:@"%ld × %ld", (long)width, (long)height]
++            image:nil identifier:nil handler:^(__kindof UIAction *action) {
++                [weakSelf resizeWindowsPhysicalDisplay:output mode:mode];
++            }];
++        option.state = [mode isEqual:current] ? UIMenuElementStateOn : UIMenuElementStateOff;
++        [items addObject:option];
++    }
++    if (!items.count) return nil;
++    UIButton *button = [self streamMenuButton:PLClientText(@"Physical display resolution", @"实体屏幕分辨率")
++        symbol:@"display" action:NULL];
++    button.accessibilityIdentifier = @"piulink.stream.windows-physical-resolution";
++    UIButtonConfiguration *configuration = button.configuration;
++    configuration.subtitle = [NSString stringWithFormat:@"%@ × %@ · %ld Hz", current[@"width"], current[@"height"], (long)rate];
++    button.configuration = configuration;
++    button.menu = [UIMenu menuWithChildren:items];
++    button.showsMenuAsPrimaryAction = YES;
++    button.enabled = !_liveMacReadPending && !_liveMacSwitchPending;
+@@ -767,0 +860,2 @@
++            UIButton *physicalDisplay = [self windowsPhysicalDisplayButton];
++            if (physicalDisplay) [_streamMenuContent addArrangedSubview:physicalDisplay];
+@@ -1567,0 +1662,2 @@
++    if (_streamMenuReady && !_triedSavedWindowsPhysicalMode && [self savedWindowsPhysicalMode])
++        [self readLiveMacOutputs];

@@ -1,0 +1,126 @@
+--- a/Limelight/Stream/StreamManager.h
++++ b/Limelight/Stream/StreamManager.h
+@@ -11,0 +12,3 @@
++#if !TARGET_OS_TV
++@class PLLiveMacDisplays;
++#endif
+@@ -12,0 +16,4 @@
++
++#if !TARGET_OS_TV
++@property (atomic, strong, readonly) PLLiveMacDisplays *liveMacDisplays;
++#endif
+--- a/Limelight/Stream/StreamManager.m
++++ b/Limelight/Stream/StreamManager.m
+@@ -25,0 +26,6 @@
++
++#if !TARGET_OS_TV
++@interface StreamManager ()
++@property (atomic, strong, readwrite) PLLiveMacDisplays *liveMacDisplays;
++@end
++#endif
+@@ -102,0 +109 @@
++    PLLiveMacDisplays *verifiedLiveDisplays = nil;
+@@ -143,0 +151,5 @@
++        if (serverInfoResp.authenticated && [appversion isEqualToString:@"7.1.431.-1"] &&
++            [serverState hasPrefix:@"SUNSHINE_"] && [[serverInfoResp getStringTag:@"PiuLinkDeviceAccess"] isEqualToString:@"1"]) {
++            verifiedLiveDisplays = [[PLLiveMacDisplays alloc] initWithAddress:address port:companionPort pin:pin
++                certificate:certificate key:key session:request];
++        }
+@@ -170,0 +183,5 @@
++    if (verifiedLiveDisplays && PLSharedRustVerifiedRoute(serverInfoResp.authenticated,
++        [Utils addressPortStringToAddress:_config.host], [Utils addressPortStringToPort:_config.host],
++        _config.httpsPort, sessionUrl)) {
++        self.liveMacDisplays = verifiedLiveDisplays;
++    }
+@@ -201,0 +219,3 @@
++#if !TARGET_OS_TV
++    self.liveMacDisplays = nil;
++#endif
+--- a/Limelight/ViewControllers/StreamFrameViewController.m
++++ b/Limelight/ViewControllers/StreamFrameViewController.m
+@@ -17,0 +18 @@
++#import "../PLMobileBridge.h"
+@@ -72,0 +74,2 @@
++    NSArray<PLLiveMacOutput *> *_liveMacOutputs;
++    BOOL _liveMacReadPending, _liveMacSwitchPending;
+@@ -584,0 +588,75 @@
++- (void)readLiveMacOutputs {
++    PLLiveMacDisplays *session = _streamMan.liveMacDisplays;
++    if (!session || _liveMacReadPending || _liveMacSwitchPending) return;
++    _liveMacReadPending = YES;
++    _liveMacOutputs = nil;
++    __weak typeof(self) weakSelf = self;
++    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
++        NSArray<PLLiveMacOutput *> *outputs = [session read:NULL];
++        dispatch_async(dispatch_get_main_queue(), ^{
++            StreamFrameViewController *owner = weakSelf;
++            if (!owner) return;
++            owner->_liveMacReadPending = NO;
++            if (!owner->_streamMenuReady || session != owner->_streamMan.liveMacDisplays) return;
++            owner->_liveMacOutputs = outputs;
++            if (owner->_streamMenuOpen && owner->_streamMenuTab == 0) [owner updateStreamMenuPage];
++        });
++    });
++}
++
++- (void)switchLiveMacOutput:(PLLiveMacOutput *)target from:(PLLiveMacOutput *)current {
++    PLLiveMacDisplays *session = _streamMan.liveMacDisplays;
++    if (!session || !_streamMenuReady || !_streamMenuOpen || _liveMacReadPending || _liveMacSwitchPending) return;
++    _liveMacSwitchPending = YES;
++    [self updateStreamMenuPage];
++    __weak typeof(self) weakSelf = self;
++    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
++        NSArray<PLLiveMacOutput *> *outputs = [session capture:target.key from:current.key error:NULL];
++        dispatch_async(dispatch_get_main_queue(), ^{
++            StreamFrameViewController *owner = weakSelf;
++            if (!owner) return;
++            owner->_liveMacSwitchPending = NO;
++            if (!owner->_streamMenuReady || session != owner->_streamMan.liveMacDisplays) return;
++            owner->_liveMacOutputs = outputs;
++            if (owner->_streamMenuOpen && owner->_streamMenuTab == 0) [owner updateStreamMenuPage];
++            if (!outputs && owner->_streamMenuOpen && owner.viewIfLoaded.window && !owner.presentedViewController) {
++                UIAlertController *alert = [UIAlertController alertControllerWithTitle:
++                    PLClientText(@"Could not switch host display", @"无法切换主机屏幕")
++                    message:PLClientText(@"Open the screen menu again to refresh the host displays.",
++                                         @"请重新打开屏幕菜单以刷新主机屏幕。")
++                    preferredStyle:UIAlertControllerStyleAlert];
++                [alert addAction:[UIAlertAction actionWithTitle:PLClientText(@"OK", @"确定")
++                    style:UIAlertActionStyleCancel handler:nil]];
++                [owner presentViewController:alert animated:YES completion:nil];
++            }
++        });
++    });
++}
++
++- (UIButton *)liveMacDisplayButton {
++    if (_liveMacOutputs.count < 2 || !_streamMan.liveMacDisplays) return nil;
++    PLLiveMacOutput *current = nil;
++    for (PLLiveMacOutput *output in _liveMacOutputs) if (output.isCurrent) current = output;
++    if (!current) return nil;
++    NSString *title = _liveMacSwitchPending ? PLClientText(@"Switching host display…", @"正在切换主机屏幕…") :
++        [NSString stringWithFormat:@"%@ · %@", PLClientText(@"Host display", @"主机屏幕"), current.name];
++    UIButton *button = [self streamMenuButton:title symbol:@"display" action:NULL];
++    button.accessibilityIdentifier = @"piulink.stream.host-display";
++    button.enabled = !_liveMacReadPending && !_liveMacSwitchPending;
++    __weak typeof(self) weakSelf = self;
++    NSMutableArray<UIAction *> *choices = [NSMutableArray array];
++    for (PLLiveMacOutput *output in _liveMacOutputs) {
++        UIAction *choice = [UIAction actionWithTitle:output.name image:nil identifier:nil handler:^(UIAction *item) {
++            [weakSelf switchLiveMacOutput:output from:current];
++        }];
++        if (output.isCurrent) {
++            choice.state = UIMenuElementStateOn;
++            choice.attributes = UIMenuElementAttributesDisabled;
++        }
++        [choices addObject:choice];
++    }
++    button.menu = [UIMenu menuWithChildren:choices];
++    button.showsMenuAsPrimaryAction = YES;
++    return button;
++}
++
+@@ -606,0 +685,2 @@
++            UIButton *hostDisplay = [self liveMacDisplayButton];
++            if (hostDisplay) [_streamMenuContent addArrangedSubview:hostDisplay];
+@@ -650,0 +731 @@
++    [self readLiveMacOutputs];

@@ -1,0 +1,18 @@
+[Unit]
+Description=Synchronize PiuLink update catalog
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=piulink-mirror
+Group=piulink-mirror
+ExecStart=/usr/bin/python3 /usr/local/lib/piulink-update-mirror/sync.py
+TimeoutStartSec=30s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/srv/piulink-update-catalog
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=022

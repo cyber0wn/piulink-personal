@@ -1,0 +1,140 @@
+--- a/entry/src/main/ets/pages/SettingsPageV2.ets
++++ b/entry/src/main/ets/pages/SettingsPageV2.ets
+@@ -169,5 +169,5 @@
+   @State remoteFps: string = '';
+   @State remoteBitrate: number = -1;
+-  private customResolutionForRemote: boolean = false;
++  private customResolutionTarget: string = 'list';
+   private customFpsForRemote: boolean = false;
+   @State bandwidthProbeEnabled: boolean = false;
+@@ -1067,9 +1067,8 @@
+             const h = this.customResHeight.trim();
+             if (w.length > 0 && h.length > 0) {
+-              this.addCustomResolution(`${w}x${h}`);
++              this.showTextInputDialog = !this.addCustomResolution(`${w}x${h}`);
+             } else {
+               this.showToast('请输入宽度和高度');
+             }
+-            this.showTextInputDialog = false;
+           })
+       }
+@@ -1117,5 +1116,5 @@
+             items: [
+               {
+-                title: '分辨率',
++                title: '视频分辨率',
+                 subtitle: this.resolution === 'native'
+                   ? `本机 (${this.nativeWidth}×${this.nativeHeight})`
+@@ -1165,5 +1164,5 @@
+               },
+               {
+-                title: '远程分辨率',
++                title: '外网视频分辨率',
+                 isRemoteChild: true,
+                 subtitle: this.remoteResolution === '' ? '跟随全局 · ' + this.formatResolution(this.resolution) :
+@@ -1270,6 +1269,6 @@
+               },
+               {
+-                title: '主机分辨率缩放',
+-                subtitle: '按所选串流分辨率调整主机渲染分辨率',
++                title: '视频尺寸缩放',
++                subtitle: '按比例调整下次连接请求的视频尺寸',
+                 type: 'slider',
+                 value: this.hostScale,
+@@ -3277,5 +3276,4 @@
+ 
+   private showResolutionPicker(remote: boolean = false): void {
+-    this.customResolutionForRemote = remote;
+     // 预设分辨率（对齐Android）
+     const presetOptions: PickerOption[] = [
+@@ -3348,6 +3346,6 @@
+     
+     const config: PickerConfig = {
+-      title: remote ? '选择远程分辨率' : '选择分辨率',
+-      subtitle: '选择适合您显示器的分辨率',
++      title: remote ? '选择外网视频分辨率' : '选择视频分辨率',
++      subtitle: '下次连接时使用此视频尺寸，电脑桌面分辨率保持原设置',
+       selectedValue: remote ? this.remoteResolution : this.resolution,
+       options: allOptions,
+@@ -3356,5 +3354,5 @@
+         if (value === 'custom_input') {
+           // 延迟打开输入框，等待 picker dialog 关闭动画完成
+-          this.customResolutionForRemote = remote;
++          this.customResolutionTarget = remote ? 'remote' : 'global';
+           setTimeout(() => this.showAddResolutionInput(), 200);
+         } else if (value === 'manage_custom') {
+@@ -3378,4 +3376,5 @@
+    */
+   private showCustomResolutionDialog(): void {
++    this.customResolutionTarget = 'list';
+     // 将已有的自定义分辨率显示为可删除的选项
+     const existingOptions: PickerOption[] = this.customResolutions.map(res => {
+@@ -3473,10 +3472,10 @@
+    * 添加自定义分辨率
+    */
+-  private addCustomResolution(resolution: string): void {
++  private addCustomResolution(resolution: string): boolean {
+     // 验证格式
+     const match = resolution.match(/^(\d+)x(\d+)$/);
+     if (!match) {
+       this.showToast('分辨率格式无效，应为: 宽度x高度');
+-      return;
++      return false;
+     }
+ 
+@@ -3487,9 +3486,9 @@
+     if (width < 320 || width > 7680) {
+       this.showToast('宽度必须在 320-7680 之间');
+-      return;
++      return false;
+     }
+     if (height < 240 || height > 4320) {
+       this.showToast('高度必须在 240-4320 之间');
+-      return;
++      return false;
+     }
+     
+@@ -3499,29 +3498,20 @@
+       const correctedHeight = height % 2 !== 0 ? height + 1 : height;
+       this.showToast(`宽高必须为偶数，建议使用: ${correctedWidth}x${correctedHeight}`, 3000);
+-      return;
+-    }
+-
+-    // 检查是否已存在
+-    if (this.customResolutions.includes(resolution)) {
+-      if (this.customResolutionForRemote) {
+-        this.remoteResolution = resolution;
+-        this.saveSetting(SettingsKeys.REMOTE_RESOLUTION, resolution);
+-        this.customResolutionForRemote = false;
+-        this.showToast(`已选择远程分辨率: ${resolution}`);
+-      } else {
+-        this.showToast('该分辨率已存在');
+-      }
+-      return;
+-    }
+-
+-    // 添加并保存
+-    this.customResolutions = [...this.customResolutions, resolution];
+-    this.saveCustomResolutions();
+-    if (this.customResolutionForRemote) {
++      return false;
++    }
++
++    if (!this.customResolutions.includes(resolution)) {
++      this.customResolutions = [...this.customResolutions, resolution];
++      this.saveCustomResolutions();
++    }
++    if (this.customResolutionTarget === 'remote') {
+       this.remoteResolution = resolution;
+       this.saveSetting(SettingsKeys.REMOTE_RESOLUTION, resolution);
+-      this.customResolutionForRemote = false;
+-    }
+-    this.showToast(`已添加: ${resolution}`);
++    } else if (this.customResolutionTarget === 'global') {
++      this.resolution = resolution;
++      this.saveSetting(SettingsKeys.RESOLUTION, resolution);
++    }
++    this.customResolutionTarget = 'list';
++    return true;
+   }
+ 

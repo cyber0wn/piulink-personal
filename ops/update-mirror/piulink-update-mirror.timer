@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh the PiuLink update catalog and CDN links
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=5min
+Unit=piulink-update-mirror.service
+
+[Install]
+WantedBy=timers.target

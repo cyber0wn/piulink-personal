@@ -1,0 +1,138 @@
+diff --git a/Limelight/AppDelegate.m b/Limelight/AppDelegate.m
+--- a/Limelight/AppDelegate.m
++++ b/Limelight/AppDelegate.m
+@@ -9,6 +9,10 @@
+ #import "AppDelegate.h"
+ #if !TARGET_OS_TV
+ #import "PLDiagnostics.h"
++
++@interface PLSceneDelegate : UIResponder <UIWindowSceneDelegate>
++@property (strong, nonatomic) UIWindow *window;
++@end
+ #endif
+ 
+ @implementation AppDelegate
+@@ -28,18 +32,20 @@
+ - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
+ #if !TARGET_OS_TV
+     PLStartDiagnostics();
+-    UIApplicationShortcutItem* shortcut = [launchOptions valueForKey:UIApplicationLaunchOptionsShortcutItemKey];
+-    if (shortcut != nil) {
+-        _pcUuidToLoad = (NSString*)[shortcut.userInfo objectForKey:@"UUID"];
+-    }
+ #endif
+     return YES;
+ }
+ 
+ #if !TARGET_OS_TV
+-- (void)application:(UIApplication *)application performActionForShortcutItem:(UIApplicationShortcutItem *)shortcutItem completionHandler:(void (^)(BOOL succeeded))completionHandler {
+-    _pcUuidToLoad = (NSString*)[shortcutItem.userInfo objectForKey:@"UUID"];
+-    _shortcutCompletionHandler = completionHandler;
++- (UISceneConfiguration *)application:(UIApplication *)application
++ configurationForConnectingSceneSession:(UISceneSession *)session
++                              options:(UISceneConnectionOptions *)options {
++    UISceneConfiguration *configuration = [[UISceneConfiguration alloc] initWithName:@"Main"
++                                                                         sessionRole:session.role];
++    NSString *storyboard = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad ? @"iPad" : @"iPhone";
++    configuration.storyboard = [UIStoryboard storyboardWithName:storyboard bundle:nil];
++    self.pcUuidToLoad = options.shortcutItem.userInfo[@"UUID"];
++    return configuration;
+ }
+ #endif
+ 
+@@ -216,3 +222,27 @@
+ }
+ 
+ @end
++
++#if !TARGET_OS_TV
++@implementation PLSceneDelegate
++
++- (void)windowScene:(UIWindowScene *)windowScene
++performActionForShortcutItem:(UIApplicationShortcutItem *)shortcutItem
++  completionHandler:(void (^)(BOOL succeeded))completionHandler {
++    NSString *hostUUID = shortcutItem.userInfo[@"UUID"];
++    if (hostUUID.length == 0) {
++        completionHandler(NO);
++        return;
++    }
++
++    AppDelegate *delegate = (AppDelegate *)UIApplication.sharedApplication.delegate;
++    if (delegate.shortcutCompletionHandler) {
++        delegate.shortcutCompletionHandler(NO);
++    }
++    delegate.pcUuidToLoad = hostUUID;
++    delegate.shortcutCompletionHandler = completionHandler;
++    [NSNotificationCenter.defaultCenter postNotificationName:@"PLHostShortcutRequested" object:delegate];
++}
++
++@end
++#endif
+diff --git a/Limelight/Limelight-Info.plist b/Limelight/Limelight-Info.plist
+--- a/Limelight/Limelight-Info.plist
++++ b/Limelight/Limelight-Info.plist
+@@ -62,10 +62,23 @@
+ 	<true/>
+ 	<key>UILaunchStoryboardName</key>
+ 	<string>Launch Screen</string>
+-	<key>UIMainStoryboardFile</key>
+-	<string>iPhone</string>
+-	<key>UIMainStoryboardFile~ipad</key>
+-	<string>iPad</string>
++	<key>UIApplicationSceneManifest</key>
++	<dict>
++		<key>UIApplicationSupportsMultipleScenes</key>
++		<false/>
++		<key>UISceneConfigurations</key>
++		<dict>
++			<key>UIWindowSceneSessionRoleApplication</key>
++			<array>
++				<dict>
++					<key>UISceneConfigurationName</key>
++					<string>Main</string>
++					<key>UISceneDelegateClassName</key>
++					<string>PLSceneDelegate</string>
++				</dict>
++			</array>
++		</dict>
++	</dict>
+ 	<key>UIRequiredDeviceCapabilities</key>
+ 	<array>
+ 		<string>armv7</string>
+diff --git a/Limelight/ViewControllers/MainFrameViewController.m b/Limelight/ViewControllers/MainFrameViewController.m
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -1133,7 +1133,7 @@
+     }
+ }
+ 
+--(void)handlePendingShortcutAction
++-(void)handlePendingShortcutAction:(NSNotification *)notification
+ {
+     // Check if we have a pending shortcut action
+     AppDelegate* delegate = (AppDelegate*)[UIApplication sharedApplication].delegate;
+@@ -1170,7 +1170,7 @@
+     [self beginForegroundRefresh];
+     
+     // Check for a pending shortcut action when returning to foreground
+-    [self handlePendingShortcutAction];
++    [self handlePendingShortcutAction:nil];
+ }
+ 
+ -(void)handleEnterBackground
+@@ -1195,8 +1195,13 @@
+     [self.navigationController.navigationBar setShadowImage:fakeImage];
+     [self.navigationController.navigationBar setBackgroundImage:fakeImage forBarPosition:UIBarPositionAny barMetrics:UIBarMetricsDefault];
+     
+-    // Check for a pending shortcut action when appearing
+-    [self handlePendingShortcutAction];
++    [self handlePendingShortcutAction:nil];
++#if !TARGET_OS_TV
++    [NSNotificationCenter.defaultCenter addObserver:self
++                                           selector:@selector(handlePendingShortcutAction:)
++                                               name:@"PLHostShortcutRequested"
++                                             object:UIApplication.sharedApplication.delegate];
++#endif
+     
+     [[NSNotificationCenter defaultCenter] addObserver: self
+                                              selector: @selector(handleReturnToForeground)

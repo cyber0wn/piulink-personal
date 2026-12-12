@@ -1,0 +1,72 @@
+--- a/Limelight/ViewControllers/StreamFrameViewController.m
++++ b/Limelight/ViewControllers/StreamFrameViewController.m
+@@ -862 +862,2 @@
+-    _pictureInPicture.canStartPictureInPictureAutomaticallyFromInline = PLPictureInPictureOnBackground();
++    // A manual request registers this source only for the lifetime of the request and floating window.
++    _pictureInPicture.canStartPictureInPictureAutomaticallyFromInline = manual || PLPictureInPictureOnBackground();
+@@ -866,0 +868 @@
++    [self closeStreamMenu];
+@@ -867,0 +870,5 @@
++    AVPictureInPictureController *controller = _pictureInPicture;
++    if (!controller) {
++        [self showPictureInPictureError];
++        return;
++    }
+@@ -869,2 +876,12 @@
+-    [self closeStreamMenu];
+-    [self startPictureInPictureWhenReady:_pictureInPicture attemptsRemaining:15];
++    NSLog(@"PiuLink requested manual picture in picture");
++    // Let AVKit observe the attached layer and the closed menu before requesting the transition.
++    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
++        [self startPictureInPictureWhenReady:controller attemptsRemaining:15];
++    });
++    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 4 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
++        if (self->_pictureInPicture == controller && self->_pictureInPictureStarting &&
++            !controller.isPictureInPictureActive) {
++            NSLog(@"PiuLink picture in picture start timed out");
++            [self settlePictureInPictureStartFailure:controller];
++        }
++    });
+@@ -875 +892 @@
+-    if (controller != _pictureInPicture || !_pictureInPictureStarting) return;
++    if (controller != _pictureInPicture || !_pictureInPictureStarting || controller.isPictureInPictureActive) return;
+@@ -876,0 +894 @@
++        NSLog(@"PiuLink starting manual picture in picture through AVKit");
+@@ -880,4 +898,3 @@
+-    if (!controller || attempts == 0) {
+-        _pictureInPictureStarting = NO;
+-        [self discardManualPictureInPictureController:controller];
+-        [self showPictureInPictureError];
++    if (attempts == 0) {
++        NSLog(@"PiuLink picture in picture source did not become ready");
++        [self settlePictureInPictureStartFailure:controller];
+@@ -891,0 +909,12 @@
++- (void)settlePictureInPictureStartFailure:(AVPictureInPictureController *)controller {
++    _pictureInPictureStarting = NO;
++    _streamView.userInteractionEnabled = YES;
++    [_streamMan.pictureInPictureRenderer setPictureInPictureActive:NO];
++    [self discardManualPictureInPictureController:controller];
++    if (self.viewIfLoaded.window.windowScene.activationState == UISceneActivationStateBackground) {
++        [self returnToMainFrame];
++    } else {
++        [self showPictureInPictureError];
++    }
++}
++
+@@ -893,2 +922,2 @@
+-    if (PLPictureInPictureOnBackground()) return;
+-    // A full-screen source can enter PiP even with the inline-auto flag disabled.
++    if (controller != _pictureInPicture || PLPictureInPictureOnBackground()) return;
++    // The system can float full-screen video even when the inline-auto flag is off.
+@@ -936,3 +964,0 @@
+-    _pictureInPictureStarting = NO;
+-    _streamView.userInteractionEnabled = YES;
+-    [_streamMan.pictureInPictureRenderer setPictureInPictureActive:NO];
+@@ -940,6 +966 @@
+-    [self discardManualPictureInPictureController:controller];
+-    if (self.viewIfLoaded.window.windowScene.activationState == UISceneActivationStateBackground) {
+-        [self returnToMainFrame];
+-    } else {
+-        [self showPictureInPictureError];
+-    }
++    [self settlePictureInPictureStartFailure:controller];

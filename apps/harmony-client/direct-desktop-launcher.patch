@@ -1,0 +1,169 @@
+diff --git a/entry/src/main/ets/pages/PcListPageV2.ets b/entry/src/main/ets/pages/PcListPageV2.ets
+index ce696e3..517da9b 100644
+--- a/entry/src/main/ets/pages/PcListPageV2.ets
++++ b/entry/src/main/ets/pages/PcListPageV2.ets
+@@ -990,7 +990,7 @@ struct PcListPageV2 {
+         });
+         this.syncViewModelFromManager();
+         ToastQueue.show({ message: `已成功配对 ${serverName}！` });
+-        AppNav.push('AppListPageV2', { computerId: computer.uuid } as AppListPageParams);
++        this.actions!.handleQuickStreamById(computer.uuid);
+       } else if (result.state === PMPairState.PIN_WRONG) {
+         ToastQueue.show({ message: '二维码已过期，请在 Sunshine 重新生成', duration: 3000 });
+       } else if (result.state === PMPairState.ALREADY_IN_PROGRESS) {
+@@ -1034,7 +1034,7 @@ struct PcListPageV2 {
+       onPair: (c) => this.actions!.pairWithComputer(c),
+       onResumeGame: (c) => this.actions!.resumeGame(c),
+       onQuitGame: (c) => this.actions!.quitGame(c),
+-      onAppList: (c) => AppNav.push('AppListPageV2', { computerId: c.uuid } as AppListPageParams),
++      onAppList: (c) => { this.actions!.showQuickAppLauncher(c); },
+       onHostWebUi: (c) => AppNav.push('HostWebUiPage', { computerId: c.uuid } as HostWebUiPageParams),
+       onUnpair: (c) => this.actions!.unpairComputer(c),
+       onSleep: (c) => this.actions!.sleepComputer(c),
+diff --git a/entry/src/main/ets/viewmodel/PcListActions.ets b/entry/src/main/ets/viewmodel/PcListActions.ets
+index 1737955..25b4f42 100644
+--- a/entry/src/main/ets/viewmodel/PcListActions.ets
++++ b/entry/src/main/ets/viewmodel/PcListActions.ets
+@@ -75,7 +75,7 @@ export class PcListActions {
+       return; // 调用方负责显示菜单
+     }
+     if (computer.isPaired) {
+-      AppNav.push('AppListPageV2', { computerId: computer.uuid } as AppListPageParams);
++      this.handleQuickStream(computer);
+       return;
+     }
+     this.pairWithComputer(computer);
+@@ -113,12 +113,15 @@ export class PcListActions {
+         ToastQueue.show({ message: '没有可用的应用' });
+         return;
+       }
+-      const firstApp = apps[0];
++      const desktopApp = apps.find(a => {
++        const name = (a.name || '').trim().toLowerCase();
++        return name === 'desktop' || name === '桌面' || name === 'full desktop' || name === '远程桌面';
++      }) || apps[0];
+       AppNav.push('StreamPage', {
+         computerId: computer.uuid,
+-        appId: firstApp.id,
+-        appName: firstApp.name,
+-        cmdList: serializeCmdList(firstApp.cmdList),
++        appId: desktopApp.id,
++        appName: desktopApp.name,
++        cmdList: serializeCmdList(desktopApp.cmdList),
+         resume: false
+       } as StreamPageParams);
+     } catch (err) {
+@@ -126,6 +129,104 @@ export class PcListActions {
+     }
+   }
+ 
++  /** 按主机 UUID 直接进入桌面（供扫码配对等持有 ComputerInfo 的路径复用） */
++  async handleQuickStreamById(computerId: string): Promise<void> {
++    try {
++      ToastQueue.show({ message: '正在准备串流...', duration: 1000 });
++      const computerInfo = this.computerManager.getComputer(computerId);
++      if (!computerInfo || computerInfo.pairState !== PairState.PAIRED) {
++        ToastQueue.show({ message: '设备未配对' });
++        return;
++      }
++      const context = UI.get().getHostContext() as common.UIAbilityContext;
++      const nvHttp = NvHttp.fromComputer(computerInfo, context);
++      const apps = await nvHttp.getAppList();
++      if (computerInfo.runningGameId > 0) {
++        const runningApp = apps.find(a => a.id === computerInfo.runningGameId);
++        const cmdList = runningApp?.cmdList;
++        AppNav.push('StreamPage', {
++          computerId: computerInfo.uuid,
++          appId: computerInfo.runningGameId,
++          appName: runningApp?.name || '正在运行',
++          cmdList: serializeCmdList(cmdList),
++          resume: true
++        } as StreamPageParams);
++        return;
++      }
++      if (apps.length === 0) {
++        ToastQueue.show({ message: '没有可用的应用' });
++        return;
++      }
++      const desktopApp = apps.find(a => {
++        const name = (a.name || '').trim().toLowerCase();
++        return name === 'desktop' || name === '桌面' || name === 'full desktop' || name === '远程桌面';
++      }) || apps[0];
++      AppNav.push('StreamPage', {
++        computerId: computerInfo.uuid,
++        appId: desktopApp.id,
++        appName: desktopApp.name,
++        cmdList: serializeCmdList(desktopApp.cmdList),
++        resume: false
++      } as StreamPageParams);
++    } catch (err) {
++      ToastQueue.show({ message: `启动失败: ${(err as Error).message}` });
++    }
++  }
++
++  /** 轻量启动抽屉：替代独立应用列表页，桌面优先并按需选择其他应用 */
++  async showQuickAppLauncher(computer: ObservableComputer): Promise<void> {
++    if (!computer.isOnline || !computer.isPaired) {
++      ToastQueue.show({ message: '设备未就绪' });
++      return;
++    }
++    try {
++      const computerInfo = this.computerManager.getComputer(computer.uuid);
++      if (!computerInfo || computerInfo.pairState !== PairState.PAIRED) {
++        ToastQueue.show({ message: '设备未配对' });
++        return;
++      }
++      const context = UI.get().getHostContext() as common.UIAbilityContext;
++      const nvHttp = NvHttp.fromComputer(computerInfo, context);
++      const apps = await nvHttp.getAppList();
++      if (apps.length === 0) {
++        ToastQueue.show({ message: '没有可用的启动目标' });
++        return;
++      }
++      const isDesktop = (name: string): boolean => {
++        const n = (name || '').trim().toLowerCase();
++        return n === 'desktop' || n === '桌面' || n === 'full desktop' || n === '远程桌面';
++      };
++      const ordered = [...apps.filter(a => isDesktop(a.name)), ...apps.filter(a => !isDesktop(a.name))];
++      const sheets: SheetInfo[] = [];
++      for (const app of ordered) {
++        const item: SheetInfo = {
++          title: isDesktop(app.name)
++            ? '完整桌面（推荐）'
++            : (app.id === computer.runningGameId ? `${app.name}（正在运行 · 恢复）` : app.name),
++          action: () => {
++            AppNav.push('StreamPage', {
++              computerId: computer.uuid,
++              appId: app.id,
++              appName: app.name,
++              cmdList: serializeCmdList(app.cmdList),
++              resume: app.id === computer.runningGameId
++            } as StreamPageParams);
++          }
++        };
++        sheets.push(item);
++      }
++      ActionSheet.show({
++        title: `${computer.name || '选择启动目标'}`,
++        message: '直接进入完整桌面，或选择主机已发布的其他应用',
++        autoCancel: true,
++        confirm: { value: '取消', action: () => {} },
++        sheets: sheets
++      });
++    } catch (err) {
++      ToastQueue.show({ message: `无法读取启动目标: ${(err as Error).message}` });
++    }
++  }
++
+   /** 配对 */
+   async pairWithComputer(computer: ObservableComputer): Promise<void> {
+     if (!computer.isOnline) {
+@@ -175,7 +276,7 @@ export class PcListActions {
+         });
+         this.ui.syncViewModel();
+         ToastQueue.show({ message: '配对成功！' });
+-        AppNav.push('AppListPageV2', { computerId: computer.uuid } as AppListPageParams);
++        this.handleQuickStream(computer);
+       } else if (result.state === PMPairState.PIN_WRONG) {
+         ToastQueue.show({ message: 'PIN 码错误，请重试' });
+       } else if (result.state === PMPairState.ALREADY_IN_PROGRESS) {

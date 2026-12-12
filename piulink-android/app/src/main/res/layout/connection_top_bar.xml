@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/connectionTopBar"
+    android:layout_width="match_parent"
+    android:layout_height="64dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="16dp"
+    android:paddingEnd="20dp">
+
+    <ImageButton
+        android:id="@+id/addPcBackButton"
+        android:layout_width="@dimen/piulink_touch_target"
+        android:layout_height="@dimen/piulink_touch_target"
+        android:background="@drawable/bg_icon_button"
+        android:contentDescription="@string/navigate_back"
+        android:padding="14dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_back"
+        android:tint="@color/piulink_text_primary" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:fontFamily="sans-serif-medium"
+        android:letterSpacing="-0.01"
+        android:text="@string/piulink_home_title"
+        android:textColor="@color/piulink_text_primary"
+        android:textSize="18sp" />
+</LinearLayout>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stream_touch_mode">触控方式</string>
+    <string name="stream_touch_mode_value">触控方式 · %1$s</string>
+    <string name="stream_touch_trackpad">触控板模式</string>
+    <string name="stream_touch_direct">直接点击</string>
+    <string name="stream_touch_trackpad_choice">触控板模式（双指滚动）</string>
+    <string name="stream_touch_direct_choice">直接点击（双指缩放）</string>
+    <string name="stream_advanced_settings">高级设置</string>
+    <string name="stream_advanced_expanded">已展开</string>
+    <string name="stream_advanced_collapsed">已收起</string>
+    <string name="stream_network_warnings">连接质量提醒</string>
+</resources>

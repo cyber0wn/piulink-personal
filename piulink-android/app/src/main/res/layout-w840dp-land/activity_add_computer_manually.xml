@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/addPcRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/piulink_background"
+    android:baselineAligned="false"
+    android:orientation="horizontal">
+
+    <ScrollView
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="0.45"
+        android:background="@color/piulink_rail"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <include layout="@layout/connection_top_bar" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="36dp"
+                android:paddingTop="28dp"
+                android:paddingEnd="32dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="@string/connection_this_device"
+                    android:textColor="@color/piulink_text_secondary"
+                    android:textSize="13.5sp" />
+
+                <TextView
+                    android:id="@+id/connectionLocalModel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:letterSpacing="-0.015"
+                    android:textColor="@color/piulink_text_primary"
+                    android:textSize="34sp" />
+            </LinearLayout>
+
+            <ImageView
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginStart="32dp"
+                android:layout_marginTop="16dp"
+                android:layout_marginEnd="32dp"
+                android:layout_marginBottom="8dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_lunar_preview_frame"
+                android:clipToOutline="true"
+                android:foreground="@drawable/bg_lunar_preview_rim"
+                android:importantForAccessibility="no"
+                android:minHeight="102dp"
+                android:scaleType="centerCrop"
+                android:src="@drawable/lunar_horizon" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="32dp"
+                android:paddingTop="14dp"
+                android:paddingEnd="32dp"
+                android:paddingBottom="28dp">
+
+                <include layout="@layout/connection_shortcuts" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+
+    <View
+        android:layout_width="1dp"
+        android:layout_height="match_parent"
+        android:background="@color/piulink_divider" />
+
+    <ScrollView
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="0.55"
+        android:clipToPadding="false"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingTop="24dp"
+            android:paddingBottom="24dp">
+
+            <com.limelight.piulink.FormColumn
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:orientation="vertical"
+                android:paddingStart="32dp"
+                android:paddingEnd="32dp">
+
+                <include layout="@layout/connection_access_form" />
+            </com.limelight.piulink.FormColumn>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

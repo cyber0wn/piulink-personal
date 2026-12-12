@@ -1,0 +1,18 @@
+name: Verify public Windows and Android downloads
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Check both sites and download the published packages
+        run: |
+          npm install --prefix "$RUNNER_TEMP/piulink-qa" --ignore-scripts --no-audit --no-fund playwright-core@1.65.1
+          cp .github/scripts/check-public-downloads.mjs "$RUNNER_TEMP/piulink-qa/"
+          node "$RUNNER_TEMP/piulink-qa/check-public-downloads.mjs"

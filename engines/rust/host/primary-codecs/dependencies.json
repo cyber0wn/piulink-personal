@@ -1,0 +1,32 @@
+[
+  {
+    "pkg": "x264-1!164.3095-h8ffe710_2",
+    "dll": "libx264-164.dll",
+    "sha256": "ccb07d26b510956c612e02bf45e9b58859f237335c918e077887c3a8868f3e33",
+    "source": "https://code.videolan.org/videolan/x264/-/archive/baee400fa9ced6f5481a728138fed6e867b0ff7f/x264-baee400fa9ced6f5481a728138fed6e867b0ff7f.tar.gz",
+    "archive": "x264.tar.gz",
+    "sourceSha256": "436a2be54d8bc0cb05dd33ecbbcb7df9c3b57362714fcdaa3a5991189a33319b"
+  },
+  {
+    "pkg": "x265-3.5-h2d74725_3",
+    "dll": "libx265.dll",
+    "sha256": "4c6f21890da82d90180aaf40f09cf0b8f0abbcab8ef13055c6dcfa79d3b7473d",
+    "source": "https://bitbucket.org/multicoreware/x265_git/downloads/x265_3.5.tar.gz",
+    "archive": "x265.tar.gz",
+    "sourceSha256": "e70a3335cacacbba0b3a20ec6fecd6783932288ebc8163ad74bcc9606477cae8"
+  },
+  {
+    "pkg": "svt-av1-4.0.1-hac47afa_0",
+    "dll": "SvtAv1Enc.dll",
+    "sha256": "16fcbe129aca8462076b97bd52db6d935f58c4f29c88be86fb07724686d9f1c5",
+    "source": "https://gitlab.com/AOMediaCodec/SVT-AV1/-/archive/v4.0.1/SVT-AV1-v4.0.1.tar.gz",
+    "sourceSha256": "9c0f9a4327334c40a76d2f39940d8a1b2dd8b1358375a11c4715d516b90a65cb"
+  },
+  {
+    "pkg": "libopus-1.6.1-h6a83c73_0",
+    "dll": "opus.dll",
+    "sha256": "995e23c399522546397f9059f10365702dec3ceadbaf34b8ecd4c5e977822603",
+    "source": "https://github.com/xiph/opus/archive/v1.6.1.tar.gz",
+    "sourceSha256": "bf0b97ec7a65890b8db90ef94c4d6c18de12584c3085031953a10986f5917745"
+  }
+]

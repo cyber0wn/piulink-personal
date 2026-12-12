@@ -1,0 +1,189 @@
+diff --git a/Limelight/ViewControllers/MainFrameViewController.m b/Limelight/ViewControllers/MainFrameViewController.m
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -58,6 +58,7 @@
+     NSString *_grantAddress;
+     NSTimeInterval _grantTime;
+     BOOL _awaitingAccess;
++    BOOL _plLoadingHostDisplays;
+     UIView *_plHome;
+     UIStackView *_plHostCards, *_plHomeLayout, *_plHomeTabs;
+     UIView *_plTabSpacer;
+@@ -723,6 +724,11 @@
+     _streamConfig.appID = app.id;
+     _streamConfig.appName = app.name;
+     _streamConfig.serverCert = app.host.serverCert;
++#if !TARGET_OS_TV
++    if (app.host.uuid.length) {
++        _streamConfig.hostDisplayID = [NSUserDefaults.standardUserDefaults stringForKey:[self plDisplayKeyForHost:app.host]];
++    }
++#endif
+     
+     DataManager* dataMan = [[DataManager alloc] init];
+     TemporarySettings* streamSettings = [dataMan getSettings];
+@@ -1334,6 +1340,85 @@
+     [[self activeViewController] presentViewController:history animated:YES completion:nil];
+ }
+ 
++- (NSString *)plDisplayKeyForHost:(TemporaryHost *)host {
++    return [@"PiuLink.HostDisplay." stringByAppendingString:host.uuid.lowercaseString];
++}
++
++- (BOOL)plCanChooseDisplayForHost:(TemporaryHost *)host {
++    return host.state == StateOnline && host.pairState == PairStatePaired &&
++        host.uuid.length && host.activeAddress.length && host.serverCert.length &&
++        [PLDeviceAccess requiredForHost:host];
++}
++
++- (void)plShowHostDisplays {
++    TemporaryHost *host = _selectedHost;
++    if (_plLoadingHostDisplays || ![self plCanChooseDisplayForHost:host]) return;
++    _plLoadingHostDisplays = YES;
++    NSString *route = [host.activeAddress copy];
++    NSData *serverCertificate = host.serverCert;
++    __weak typeof(self) weakSelf = self;
++    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
++        NSError *error = nil;
++        NSString *pin = MobileCertificatePin(serverCertificate, &error);
++        NSString *address = [Utils addressPortStringToAddress:route];
++        MobileDisplayInventory *inventory = pin
++            ? MobileReadDisplayInventory(address, pin, [CryptoManager readCertFromFile], [CryptoManager readKeyFromFile], &error)
++            : nil;
++        dispatch_async(dispatch_get_main_queue(), ^{
++            MainFrameViewController *owner = weakSelf;
++            if (!owner) return;
++            owner->_plLoadingHostDisplays = NO;
++            if (owner->_selectedHost != host || ![route isEqualToString:host.activeAddress] ||
++                ![serverCertificate isEqualToData:host.serverCert] || !owner.viewIfLoaded.window) return;
++            UIViewController *presenter = [owner activeViewController];
++            if ([presenter isKindOfClass:UIAlertController.class]) return;
++            if (!inventory || error) {
++                UIAlertController *notice = [UIAlertController alertControllerWithTitle:
++                    PLClientText(@"Host displays", @"主机屏幕")
++                    message:PLClientText(@"The host did not return display information. Check the connection and try again.",
++                                         @"主机未返回屏幕信息，请检查连接后重试。")
++                    preferredStyle:UIAlertControllerStyleAlert];
++                [notice addAction:[UIAlertAction actionWithTitle:PLClientText(@"OK", @"好")
++                                                          style:UIAlertActionStyleCancel handler:nil]];
++                [presenter presentViewController:notice animated:YES completion:nil];
++                return;
++            }
++            NSString *key = [owner plDisplayKeyForHost:host];
++            NSUserDefaults *preferences = NSUserDefaults.standardUserDefaults;
++            NSString *saved = [preferences stringForKey:key];
++            NSString *message = [inventory count] == 0
++                ? PLClientText(@"The host has no active displays available to choose.", @"主机当前没有可选的活动屏幕。")
++                : PLClientText(@"Your choice applies to new streams. Resuming keeps the host’s current display.",
++                               @"此选择用于新的串流。恢复串流时沿用主机当前的屏幕。");
++            UIAlertController *chooser = [UIAlertController alertControllerWithTitle:
++                PLClientText(@"Host displays", @"主机屏幕") message:message preferredStyle:UIAlertControllerStyleActionSheet];
++            NSString *defaultTitle = PLClientText(@"Use host default", @"使用主机默认");
++            [chooser addAction:[UIAlertAction actionWithTitle:saved.length ? defaultTitle :
++                [defaultTitle stringByAppendingString:@" ✓"] style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
++                [preferences removeObjectForKey:key];
++            }]];
++            for (NSInteger i = 0; i < [inventory count]; i++) {
++                MobileHostDisplay *display = [inventory displayAt:i];
++                NSString *deviceID = display.deviceID;
++                NSString *dimensions = [NSString stringWithFormat:@"%ld × %ld", (long)display.width, (long)display.height];
++                if (display.refreshRate > 0) {
++                    dimensions = [dimensions stringByAppendingFormat:@" · %.2f Hz", display.refreshRate];
++                }
++                NSString *title = [NSString stringWithFormat:@"%@ · %@%@%@", display.name, dimensions,
++                    display.isVirtual ? PLClientText(@" · Virtual", @" · 虚拟") : @"",
++                    [saved isEqualToString:deviceID] ? @" ✓" : @""];
++                [chooser addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
++                    [preferences setObject:deviceID forKey:key];
++                }]];
++            }
++            [chooser addAction:[UIAlertAction actionWithTitle:PLClientText(@"Cancel", @"取消")
++                                                      style:UIAlertActionStyleCancel handler:nil]];
++            chooser.popoverPresentationController.barButtonItem = owner->_plMore;
++            [presenter presentViewController:chooser animated:YES completion:nil];
++        });
++    });
++}
++
+ - (void)plUpdateLibraryMenu {
+     __weak typeof(self) weakSelf = self;
+     NSMutableArray<UIMenuElement *> *items = [NSMutableArray array];
+@@ -1353,6 +1438,12 @@
+             item.state = [(_plLibraryFilter ?: @"all") isEqualToString:filter] ? UIMenuElementStateOn : UIMenuElementStateOff;
+             [items addObject:item];
+         }
++    }
++    if ([self plCanChooseDisplayForHost:_selectedHost]) {
++        [items addObject:[UIAction actionWithTitle:PLClientText(@"Choose display", @"选择屏幕")
++            image:[UIImage systemImageNamed:@"display"] identifier:nil handler:^(UIAction *action) {
++            [weakSelf plShowHostDisplays];
++        }]];
+     }
+     [items addObject:[UIAction actionWithTitle:PLClientText(@"Diagnostics", @"日志") image:[UIImage systemImageNamed:@"doc.text"]
+         identifier:nil handler:^(UIAction *action) { [weakSelf uploadDiagnosticReport]; }]];
+diff --git a/Limelight/Stream/StreamConfiguration.h b/Limelight/Stream/StreamConfiguration.h
+--- a/Limelight/Stream/StreamConfiguration.h
++++ b/Limelight/Stream/StreamConfiguration.h
+@@ -11,6 +11,7 @@
+ @property NSString* host;
+ @property (copy) NSString *accessPermit;
+ @property (copy) NSString *preparedRequest;
++@property (copy) NSString *hostDisplayID;
+ @property unsigned short httpsPort;
+ @property NSString* appVersion;
+ @property NSString* gfeVersion;
+diff --git a/Limelight/Stream/StreamManager.m b/Limelight/Stream/StreamManager.m
+--- a/Limelight/Stream/StreamManager.m
++++ b/Limelight/Stream/StreamManager.m
+@@ -82,6 +82,7 @@
+     // Populate the config's version fields from serverinfo
+     _config.appVersion = appversion;
+     _config.gfeVersion = gfeVersion;
++    BOOL resuming = [serverState hasSuffix:@"_SERVER_BUSY"];
+     
+ #if !TARGET_OS_TV
+     void (^releaseDesktop)(void) = nil;
+@@ -92,10 +93,32 @@
+         NSString *address = [Utils addressPortStringToAddress:_config.host];
+         NSData *certificate = [CryptoManager readCertFromFile];
+         NSData *key = [CryptoManager readKeyFromFile];
+-        BOOL ready = !error && _config.accessPermit.length && MobilePrepareDesktop(address, pin, certificate,
+-            key, _config.accessPermit, request, &error);
++        NSString *displayID = _config.hostDisplayID ?: @"";
++        BOOL exclusive = NO;
++        NSString *displayFailure = nil;
++        if (!error && _config.accessPermit.length && (resuming || displayID.length)) {
++            MobileDisplayInventory *inventory = MobileReadDisplayInventory(address, pin, certificate, key, &error);
++            if (!inventory) {
++                displayFailure = @"无法核对主机屏幕。请检查连接后重试。";
++            } else if (resuming) {
++                displayID = inventory.selectedDeviceID ?: @"";
++                exclusive = inventory.exclusive;
++                if (exclusive && !displayID.length) {
++                    displayFailure = @"无法确认原串流使用的屏幕，请在主机上检查后重试。";
++                }
++            } else if (![inventory hasActiveDisplay:displayID]) {
++                displayFailure = @"之前选择的屏幕当前不可用。请在主机应用库的“选择屏幕”中重新选择。";
++            }
++        }
++        BOOL ready = !error && !displayFailure && _config.accessPermit.length &&
++            MobilePrepareDesktopOnDisplay(address, pin, certificate, key, _config.accessPermit, request,
++                                          displayID, exclusive, &error);
+         _config.accessPermit = nil;
+-        if (!ready) { [_callbacks launchFailed:@"主机未确认本次桌面请求，请返回后重新连接。"]; return; }
++        if (!ready) {
++            if (error) Log(LOG_W, @"Protected desktop preparation failed: %@", error.localizedDescription);
++            [_callbacks launchFailed:displayFailure ?: @"主机未确认本次桌面请求，请返回后重新连接。"];
++            return;
++        }
+         _config.preparedRequest = request;
+         releaseDesktop = ^{
+             if (!MobileAbortDesktop(address, pin, certificate, key, request, NULL)) {
+@@ -106,7 +129,7 @@
+ #endif
+     // resumeApp and launchApp handle calling launchFailed
+     NSString* sessionUrl;
+-    BOOL started = [serverState hasSuffix:@"_SERVER_BUSY"]
++    BOOL started = resuming
+         ? [self resumeApp:hMan receiveSessionUrl:&sessionUrl]
+         : [self launchApp:hMan receiveSessionUrl:&sessionUrl];
+     if (!started) {

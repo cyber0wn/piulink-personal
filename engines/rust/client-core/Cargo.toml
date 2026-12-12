@@ -1,0 +1,25 @@
+[package]
+name = "piulink-client-core"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+name = "piulink_client_core"
+path = "src/lib.rs"
+
+[dependencies]
+rand = "0.8"
+rcgen = "0.14"
+roxmltree = { version = "0.21", default-features = false }
+rsa = { version = "0.9", features = ["sha2"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-pemfile = "2"
+sha2 = "0.10"
+subtle = "2"
+time = { version = "0.3", features = ["formatting", "parsing"] }
+zeroize = "1"
+
+[dev-dependencies]
+x509-parser = "0.18"

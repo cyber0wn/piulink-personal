@@ -1,0 +1,76 @@
+--- a/Limelight/Stream/StreamManager.m
++++ b/Limelight/Stream/StreamManager.m
+@@ -58,14 +58,2 @@
+-#if !TARGET_OS_TV
+-    BOOL verifiedServerInfo = NO;
+-    if ([self canUseSharedRustClient]) {
+-        [hMan executeRequestSynchronously:[HttpRequest requestForResponse:serverInfoResp
+-            withUrlRequest:[hMan newServerInfoRequest:false]]];
+-        verifiedServerInfo = [serverInfoResp isStatusOk];
+-        if (!verifiedServerInfo) serverInfoResp = [[ServerInfoResponse alloc] init];
+-    }
+-    if (!verifiedServerInfo)
+-#endif
+-    {
+-        [hMan executeRequestSynchronously:[HttpRequest requestForResponse:serverInfoResp withUrlRequest:[hMan newServerInfoRequest:false]
+-                                           fallbackError:401 fallbackRequest:[hMan newHttpServerInfoRequest]]];
+-    }
++    [hMan executeRequestSynchronously:[HttpRequest requestForResponse:serverInfoResp
++        withUrlRequest:[hMan newServerInfoRequest:false] fallbackError:401 fallbackRequest:[hMan newHttpServerInfoRequest]]];
+@@ -188,7 +176,7 @@
+-    _config.useSharedRustClient = PLSharedRustVerifiedRoute(verifiedServerInfo,
+-        [Utils addressPortStringToAddress:_config.host], [Utils addressPortStringToPort:_config.host],
+-        _config.httpsPort, sessionUrl) &&
+-        [appversion isEqualToString:@"7.1.431.-1"] && [serverState hasPrefix:@"SUNSHINE_"] &&
+-        [serverInfoResp getStringTag:@"PiuLinkDeviceAccess"] != nil &&
+-        _config.serverCert.length > 0 &&
+-        (([[serverInfoResp getStringTag:@"ServerCodecModeSupport"] intValue] & SCM_H264) != 0);
++    NSString *legacyReason = [self sharedRustFallbackReasonForServerInfo:serverInfoResp sessionURL:sessionUrl];
++    _config.useSharedRustClient = legacyReason == nil;
++    if (_config.useSharedRustClient) {
++        Log(LOG_I, @"Stream engine selected: shared Rust");
++    } else {
++        Log(LOG_I, @"Stream engine selected: legacy (%@)", legacyReason);
++    }
+@@ -207,7 +195,24 @@
+-- (BOOL)canUseSharedRustClient {
+-    if (![NSUserDefaults.standardUserDefaults boolForKey:PLSharedRustClientPreference] ||
+-        !_config.serverCert.length || _config.supportedVideoFormats != VIDEO_FORMAT_H264 ||
+-        _config.audioConfiguration != AUDIO_CONFIGURATION_STEREO || [Utils isActiveNetworkVPN]) return NO;
+-
+-    return PLSharedRustDirectRoute([Utils addressPortStringToAddress:_config.host],
+-        [Utils addressPortStringToPort:_config.host], _config.httpsPort);
++- (NSString *)sharedRustFallbackReasonForServerInfo:(ServerInfoResponse *)info sessionURL:(NSString *)sessionURL {
++    if (!PLSharedRustClientEnabled(NSUserDefaults.standardUserDefaults)) return @"disabled in Settings";
++    if (!_config.serverCert.length) return @"missing host certificate";
++    if (!PLSharedRustMediaEligible(_config.supportedVideoFormats, _config.audioConfiguration)) {
++        return @"unsupported video or audio settings";
++    }
++    if ([Utils isActiveNetworkVPN]) return @"VPN active";
++    NSString *address = [Utils addressPortStringToAddress:_config.host];
++    NSUInteger httpPort = [Utils addressPortStringToPort:_config.host];
++    if (!PLSharedRustDirectRoute(address, httpPort, _config.httpsPort)) return @"unsupported LAN endpoint";
++    if (!info.authenticated) return @"host information not certificate-verified";
++    if (!PLSharedRustVerifiedRoute(info.authenticated, address, httpPort, _config.httpsPort, sessionURL)) {
++        return @"unsupported encrypted RTSP route";
++    }
++    if (![_config.appVersion isEqualToString:@"7.1.431.-1"] ||
++        ![[info getStringTag:@"state"] hasPrefix:@"SUNSHINE_"] ||
++        [info getStringTag:@"PiuLinkDeviceAccess"] == nil) {
++        return @"unsupported host protocol";
++    }
++    if (!PLSharedRustHostSupportsSelectedVideo(_config.supportedVideoFormats,
++        [[info getStringTag:@"ServerCodecModeSupport"] intValue])) {
++        return @"video format unavailable on host";
++    }
++    return nil;
+--- a/Limelight/ViewControllers/SettingsViewController.m
++++ b/Limelight/ViewControllers/SettingsViewController.m
+@@ -346 +346 @@
+-    sharedEngine.on = [NSUserDefaults.standardUserDefaults boolForKey:PLSharedRustClientPreference];
++    sharedEngine.on = PLSharedRustClientEnabled(NSUserDefaults.standardUserDefaults);
+@@ -359,2 +359,2 @@
+-    NSString *sharedHint = PLClientText(@"Uses H.264 SDR and stereo on compatible PiuLink hosts on your local network.",
+-        @"兼容的 PiuLink 局域网主机可用，需选择 H.264 SDR 和立体声。");
++    NSString *sharedHint = PLClientText(@"Uses H.264 or HEVC SDR and stereo on compatible PiuLink hosts on your local network.",
++        @"兼容的 PiuLink 局域网主机可用，支持 H.264 或 HEVC SDR 和立体声。");

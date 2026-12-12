@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stream_section_display">Display and quality</string>
+    <string name="stream_section_input">Input</string>
+    <string name="stream_section_session">Session</string>
+    <string name="stream_bitrate_applying">Applying</string>
+    <string name="stream_bitrate_value">%1$.1f Mbps</string>
+    <string name="stream_bitrate_apply">Apply</string>
+    <string name="stream_bitrate_restore">Restore</string>
+    <string name="stream_bitrate_failed">The host did not confirm the bitrate.</string>
+</resources>

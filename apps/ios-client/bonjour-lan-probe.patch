@@ -1,0 +1,366 @@
+diff --git a/Limelight/Database/TemporaryHost.h b/Limelight/Database/TemporaryHost.h
+index 4981edf..4edf9a4 100644
+--- a/Limelight/Database/TemporaryHost.h
++++ b/Limelight/Database/TemporaryHost.h
+@@ -30,6 +30,8 @@
+ @property (atomic, nullable, retain) NSString *externalAddress;
+ @property (atomic, nullable, retain) NSString *localAddress;
+ @property (atomic, nullable, retain) NSString *ipv6Address;
++// Only the current Bonjour observation supplies these candidate endpoints.
++@property (atomic, nullable, copy) NSArray<NSString *> *bonjourAddresses;
+ @property (atomic, nullable, retain) NSString *mac;
+ @property (atomic)                   int serverCodecModeSupport;
+ 
+diff --git a/Limelight/Network/DiscoveryManager.m b/Limelight/Network/DiscoveryManager.m
+index 6870658..515efd2 100644
+--- a/Limelight/Network/DiscoveryManager.m
++++ b/Limelight/Network/DiscoveryManager.m
+@@ -700,6 +700,7 @@ - (BOOL) addHostToDiscovery:(TemporaryHost *)host {
+         if (host.externalAddress != nil) {
+             existingHost.externalAddress = host.externalAddress;
+         }
++        if (host.bonjourAddresses.count) existingHost.bonjourAddresses = host.bonjourAddresses;
+         existingHost.activeAddress = host.activeAddress;
+         existingHost.state = host.state;
+         return NO;
+@@ -757,12 +758,13 @@ - (void) resumeDiscoveryForHost:(TemporaryHost *)host {
+ }
+ 
+ // Override from MDNSCallback - called in a worker thread
+-- (void)updateHost:(TemporaryHost*)host {
++- (BOOL)tryUpdateDiscoveredHost:(TemporaryHost *)host {
+     // Discover the hosts before adding to eliminate duplicates
+     Log(LOG_D, @"Found host through MDNS: %@:", host.name);
+     // Since this is on a background thread, we do not need to use the opQueue
+     DiscoveryWorker* worker = (DiscoveryWorker*)[self createWorkerForHost:host];
+     [worker discoverHost];
++    if (host.state != StateOnline || !host.uuid.length) return NO;
+     if ([self addHostToDiscovery:host]) {
+         Log(LOG_I, @"Found new host through MDNS: %@:", host.name);
+         @synchronized (_hostQueue) {
+@@ -771,6 +773,7 @@ - (void)updateHost:(TemporaryHost*)host {
+     } else {
+         Log(LOG_D, @"Found existing host through MDNS: %@", host.name);
+     }
++    return YES;
+ }
+ 
+ - (TemporaryHost*) getHostInDiscovery:(NSString*)uuidString {
+diff --git a/Limelight/Network/DiscoveryWorker.m b/Limelight/Network/DiscoveryWorker.m
+index fde748c..5c826a6 100644
+--- a/Limelight/Network/DiscoveryWorker.m
++++ b/Limelight/Network/DiscoveryWorker.m
+@@ -53,6 +53,12 @@ - (NSArray*) getHostAddressList {
+     customPort = customPort && configuredPort != PLGameStreamDedicatedHTTPPort;
+ #endif
+     if (customPort) [array addObject:configured];
++    NSArray<NSString *> *bonjour = _host.bonjourAddresses;
++    NSString *active = _host.activeAddress;
++    if (bonjour.count) {
++        if (active && [bonjour containsObject:active]) [array addObject:active];
++        [array addObjectsFromArray:bonjour];
++    }
+     if (_host.localAddress != nil) {
+         [array addObject:_host.localAddress];
+     }
+@@ -154,7 +160,8 @@ - (void) discoverHost {
+ #endif
+                 _host.activeAddress = address;
+                 [serverInfoResp populateHost:_host];
+-                
++                if ([_host.bonjourAddresses containsObject:address]) _host.localAddress = address;
++
+                 // Update the database using the response
+                 DataManager *dataManager = [[DataManager alloc] init];
+                 [dataManager updateHost:_host];
+diff --git a/Limelight/Network/MDNSManager.h b/Limelight/Network/MDNSManager.h
+index 1c50994..05ff414 100644
+--- a/Limelight/Network/MDNSManager.h
++++ b/Limelight/Network/MDNSManager.h
+@@ -10,7 +10,7 @@
+ 
+ @protocol MDNSCallback <NSObject>
+ 
+-- (void) updateHost:(TemporaryHost*)host;
++- (BOOL)tryUpdateDiscoveredHost:(TemporaryHost *)host;
+ 
+ @end
+ 
+diff --git a/Limelight/Network/MDNSManager.m b/Limelight/Network/MDNSManager.m
+index c0e0265..6ea998d 100644
+--- a/Limelight/Network/MDNSManager.m
++++ b/Limelight/Network/MDNSManager.m
+@@ -11,8 +11,6 @@
+ 
+ #include <arpa/inet.h>
+ 
+-#include <Limelight.h>
+-
+ @implementation MDNSManager {
+     NSNetServiceBrowser* mDNSBrowser;
+     NSMutableArray* services;
+@@ -21,6 +19,8 @@ @implementation MDNSManager {
+ }
+ 
+ static NSString* NV_SERVICE_TYPE = @"_nvstream._tcp";
++static const NSUInteger MaxBonjourAddresses = 16;
++static const NSUInteger BonjourProbeRetries = 2;
+ 
+ - (id) initWithCallback:(id<MDNSCallback>)callback {
+     self = [super init];
+@@ -67,170 +67,80 @@ - (void) forgetHosts {
+     [services removeAllObjects];
+ }
+ 
+-+ (NSString*)sockAddrToString:(NSData*)addrData {
+-    char addrStr[INET6_ADDRSTRLEN];
+-    struct sockaddr* addr = (struct sockaddr*)[addrData bytes];
+-    if (addr->sa_family == AF_INET) {
+-        inet_ntop(addr->sa_family, &((struct sockaddr_in*)addr)->sin_addr, addrStr, sizeof(addrStr));
+-        unsigned short port = ntohs(((struct sockaddr_in*)addr)->sin_port);
+-        return [NSString stringWithFormat: @"%s:%u", addrStr, port];
+-    }
+-    else {
+-        struct sockaddr_in6* sin6 = (struct sockaddr_in6*)addr;
+-        inet_ntop(addr->sa_family, &sin6->sin6_addr, addrStr, sizeof(addrStr));
+-        unsigned short port = ntohs(((struct sockaddr_in6*)addr)->sin6_port);
+-        if (sin6->sin6_scope_id != 0) {
+-            // Link-local addresses with scope IDs are special
+-            return [NSString stringWithFormat: @"[%s%%%u]:%u", addrStr, sin6->sin6_scope_id, port];
+-        }
+-        else {
+-            return [NSString stringWithFormat: @"[%s]:%u", addrStr, port];
+-        }
+-    }
+-}
++static NSString *PLBonjourAddress(NSData *record, BOOL *local) {
++    if (record.length < sizeof(struct sockaddr)) return nil;
+ 
+-+ (BOOL)isAddress:(uint8_t*)address inSubnet:(uint8_t*)subnet netmask:(int)bits {
+-    for (int i = 0; i < bits; i++) {
+-        uint8_t mask = 1 << (i % 8);
+-        if ((address[i / 8] & mask) != (subnet[i / 8] & mask)) {
+-            return NO;
+-        }
++    const struct sockaddr *address = record.bytes;
++    char text[INET6_ADDRSTRLEN];
++    if (address->sa_family == AF_INET && record.length >= sizeof(struct sockaddr_in)) {
++        const struct sockaddr_in *v4 = record.bytes;
++        uint32_t ip = ntohl(v4->sin_addr.s_addr);
++        if (!v4->sin_port || ip == INADDR_ANY || ip == INADDR_BROADCAST ||
++            (ip >> 24) == 127 || IN_MULTICAST(ip) ||
++            !inet_ntop(AF_INET, &v4->sin_addr, text, sizeof(text))) return nil;
++        *local = YES;
++        return [NSString stringWithFormat:@"%s:%u", text, ntohs(v4->sin_port)];
+     }
+-    return YES;
+-}
+ 
+-+ (BOOL)isLocalIpv6Address:(NSData*)addrData {
+-    struct sockaddr_in6* sin6 = (struct sockaddr_in6*)[addrData bytes];
+-    if (sin6->sin6_family != AF_INET6) {
+-        return NO;
+-    }
+-    
+-    uint8_t* addrBytes = sin6->sin6_addr.s6_addr;
+-    uint8_t prefix[2];
+-    
+-    // fe80::/10
+-    prefix[0] = 0xfe;
+-    prefix[1] = 0x80;
+-    if ([MDNSManager isAddress:addrBytes inSubnet:prefix netmask:10]) {
+-        // Link-local
+-        return YES;
+-    }
+-    
+-    // fec0::/10
+-    prefix[0] = 0xfe;
+-    prefix[1] = 0xc0;
+-    if ([MDNSManager isAddress:addrBytes inSubnet:prefix netmask:10]) {
+-        // Site local
+-        return YES;
+-    }
+-    
+-    // fc00::/7
+-    prefix[0] = 0xfc;
+-    prefix[1] = 0x00;
+-    if ([MDNSManager isAddress:addrBytes inSubnet:prefix netmask:7]) {
+-        // ULA
+-        return YES;
+-    }
+-    
+-    return NO;
+-}
+-
+-+ (NSString*)getBestIpv6Address:(NSArray<NSData*>*)addresses {
+-    for (NSData* addrData in addresses) {
+-        struct sockaddr_in6* sin6 = (struct sockaddr_in6*)[addrData bytes];
+-        if (sin6->sin6_family != AF_INET6) {
+-            continue;
+-        }
+-        
+-        if ([MDNSManager isLocalIpv6Address:addrData]) {
+-            // Skip non-global addresses
+-            continue;
++    if (address->sa_family != AF_INET6 || record.length < sizeof(struct sockaddr_in6)) return nil;
++    const struct sockaddr_in6 *v6 = record.bytes;
++    const struct in6_addr *ip = &v6->sin6_addr;
++    if (!v6->sin6_port || IN6_IS_ADDR_UNSPECIFIED(ip) || IN6_IS_ADDR_LOOPBACK(ip) ||
++        IN6_IS_ADDR_MULTICAST(ip) || IN6_IS_ADDR_V4MAPPED(ip) ||
++        (IN6_IS_ADDR_LINKLOCAL(ip) && !v6->sin6_scope_id) ||
++        !inet_ntop(AF_INET6, ip, text, sizeof(text))) return nil;
++
++    const uint8_t *bytes = ip->s6_addr;
++    if (bytes[0] == 0x20 && (bytes[1] == 0x02 ||
++        (bytes[1] == 0x01 && bytes[2] == 0 && bytes[3] == 0))) return nil; // 6to4 or Teredo
++    *local = IN6_IS_ADDR_LINKLOCAL(ip) || IN6_IS_ADDR_SITELOCAL(ip) || (bytes[0] & 0xfe) == 0xfc;
++    if (v6->sin6_scope_id)
++        return [NSString stringWithFormat:@"[%s%%%u]:%u", text, v6->sin6_scope_id, ntohs(v6->sin6_port)];
++    return [NSString stringWithFormat:@"[%s]:%u", text, ntohs(v6->sin6_port)];
++}
++
++- (void)probeService:(NSNetService *)service retries:(NSUInteger)retries {
++    if (!scanActive || [services indexOfObjectIdenticalTo:service] == NSNotFound) return;
++    NSArray<NSData *> *records = service.addresses;
++    NSString *name = service.name;
++    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
++        NSMutableOrderedSet<NSString *> *ipv4 = [NSMutableOrderedSet orderedSet];
++        NSMutableOrderedSet<NSString *> *localIpv6 = [NSMutableOrderedSet orderedSet];
++        NSMutableOrderedSet<NSString *> *globalIpv6 = [NSMutableOrderedSet orderedSet];
++        for (NSData *record in records) {
++            BOOL local = NO;
++            NSString *address = PLBonjourAddress(record, &local);
++            if (!address) continue;
++            const struct sockaddr *raw = record.bytes;
++            if (raw->sa_family == AF_INET) [ipv4 addObject:address];
++            else if (local) [localIpv6 addObject:address];
++            else [globalIpv6 addObject:address];
+         }
+-        
+-        uint8_t* addrBytes = sin6->sin6_addr.s6_addr;
+-        uint8_t prefix[2];
+-        
+-        // 2002::/16
+-        prefix[0] = 0x20;
+-        prefix[1] = 0x02;
+-        if ([MDNSManager isAddress:addrBytes inSubnet:prefix netmask:16]) {
+-            Log(LOG_I, @"Ignoring 6to4 address: %@", [MDNSManager sockAddrToString:addrData]);
+-            continue;
++
++        NSMutableOrderedSet<NSString *> *routes = [ipv4 mutableCopy];
++        [routes addObjectsFromArray:localIpv6.array];
++        [routes addObjectsFromArray:globalIpv6.array];
++        if (routes.count) {
++            TemporaryHost *host = [[TemporaryHost alloc] init];
++            host.name = name;
++            host.localAddress = ipv4.firstObject ?: localIpv6.firstObject;
++            host.ipv6Address = globalIpv6.firstObject;
++            host.activeAddress = routes.firstObject;
++            host.bonjourAddresses = [routes.array subarrayWithRange:NSMakeRange(0, MIN(routes.count, MaxBonjourAddresses))];
++            // The local /serverinfo probe does not depend on a public STUN service.
++            if ([self.callback tryUpdateDiscoveredHost:host]) return;
+         }
+-        
+-        // 2001::/32
+-        prefix[0] = 0x20;
+-        prefix[1] = 0x01;
+-        if ([MDNSManager isAddress:addrBytes inSubnet:prefix netmask:32]) {
+-            Log(LOG_I, @"Ignoring Teredo address: %@", [MDNSManager sockAddrToString:addrData]);
+-            continue;
++
++        if (retries) {
++            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
++                [self probeService:service retries:retries - 1];
++            });
+         }
+-        
+-        return [MDNSManager sockAddrToString:addrData];
+-    }
+-    
+-    return nil;
++    });
+ }
+ 
+ - (void)netServiceDidResolveAddress:(NSNetService *)service {
+-    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+-        NSArray<NSData*>* addresses = [service addresses];
+-        
+-        for (NSData* addrData in addresses) {
+-            Log(LOG_I, @"Resolved address: %@ -> %@", [service hostName], [MDNSManager sockAddrToString: addrData]);
+-        }
+-        
+-        TemporaryHost* host = [[TemporaryHost alloc] init];
+-        
+-        // First, look for an IPv4 record for the local address
+-        for (NSData* addrData in addresses) {
+-            struct sockaddr_in* sin = (struct sockaddr_in*)[addrData bytes];
+-            if (sin->sin_family != AF_INET) {
+-                continue;
+-            }
+-            
+-            // Don't send a STUN request if we're connected to a VPN. We'll likely get the VPN
+-            // gateway's external address rather than the external address of the LAN.
+-            if (![Utils isActiveNetworkVPN]) {
+-                // Since we discovered this host over IPv4 mDNS, we know we're on the same network
+-                // as the PC and we can use our current WAN address as a likely candidate
+-                // for our PC's external address.
+-                struct in_addr wanAddr;
+-                int err = LiFindExternalAddressIP4("stun.moonlight-stream.org", 3478, &wanAddr.s_addr);
+-                if (err == 0) {
+-                    char addrStr[INET_ADDRSTRLEN];
+-                    inet_ntop(AF_INET, &wanAddr, addrStr, sizeof(addrStr));
+-                    host.externalAddress = [NSString stringWithFormat: @"%s", addrStr];
+-                    Log(LOG_I, @"External IPv4 address (STUN): %@ -> %@", [service hostName], host.externalAddress);
+-                }
+-                else {
+-                    Log(LOG_E, @"STUN failed to get WAN address: %d", err);
+-                }
+-            }
+-            
+-            host.localAddress = [MDNSManager sockAddrToString:addrData];
+-            Log(LOG_I, @"Local address chosen: %@ -> %@", [service hostName], host.localAddress);
+-            break;
+-        }
+-        
+-        if (host.localAddress == nil) {
+-            // If we didn't find an IPv4 record, look for a local IPv6 record
+-            for (NSData* addrData in addresses) {
+-                if ([MDNSManager isLocalIpv6Address:addrData]) {
+-                    host.localAddress = [MDNSManager sockAddrToString:addrData];
+-                    Log(LOG_I, @"Local address chosen: %@ -> %@", [service hostName], host.localAddress);
+-                    break;
+-                }
+-            }
+-        }
+-        
+-        host.ipv6Address = [MDNSManager getBestIpv6Address:addresses];
+-        Log(LOG_I, @"IPv6 address chosen: %@ -> %@", [service hostName], host.ipv6Address);
+-        
+-        host.activeAddress = host.localAddress;
+-        host.name = service.hostName;
+-        [self.callback updateHost:host];
+-    });
++    [self probeService:service retries:BonjourProbeRetries];
+ }
+ 
+ - (void)netService:(NSNetService *)sender didNotResolve:(NSDictionary *)errorDict {
+@@ -249,9 +159,9 @@ - (void)netServiceBrowser:(NSNetServiceBrowser *)aNetServiceBrowser didFindServi
+     
+     if (![services containsObject:aNetService]) {
+         Log(LOG_I, @"Found new host: %@", aNetService.name);
++        [services addObject:aNetService];
+         [aNetService setDelegate:self];
+         [aNetService resolveWithTimeout:5];
+-        [services addObject:aNetService];
+     }
+ }
+ 
+@@ -297,7 +207,7 @@ - (void)retryResolveTimerCallback:(NSTimer *)timer {
+     NSNetService* service = timer.userInfo;
+     Log(LOG_I, @"Retrying mDNS resolution for %@", service);
+     
+-    if (service.hostName == nil) {
++    if ([services indexOfObjectIdenticalTo:service] != NSNotFound && service.hostName == nil) {
+         [service setDelegate:self];
+         [service resolveWithTimeout:5];
+     }

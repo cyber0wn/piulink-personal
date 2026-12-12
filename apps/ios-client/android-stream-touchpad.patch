@@ -1,0 +1,232 @@
+diff --git a/Limelight/Input/RelativeTouchHandler.h b/Limelight/Input/RelativeTouchHandler.h
+index 7c73009..0a1f56e 100644
+--- a/Limelight/Input/RelativeTouchHandler.h
++++ b/Limelight/Input/RelativeTouchHandler.h
+@@ -14,6 +14,10 @@ NS_ASSUME_NONNULL_BEGIN
+ 
+ -(id)initWithView:(StreamView*)view;
+ - (void)cancelStreamTouch;
++#if !TARGET_OS_TV
++@property (nonatomic) NSInteger pointerSpeedPercent;
+++ (NSArray<NSNumber *> *)supportedPointerSpeeds;
++#endif
+ 
+ @end
+ 
+diff --git a/Limelight/Input/RelativeTouchHandler.m b/Limelight/Input/RelativeTouchHandler.m
+index 863ff99..0931d6e 100644
+--- a/Limelight/Input/RelativeTouchHandler.m
++++ b/Limelight/Input/RelativeTouchHandler.m
+@@ -9,12 +9,21 @@
+ #import "RelativeTouchHandler.h"
+ 
+ #include <Limelight.h>
++#include <limits.h>
+ 
+ static const int REFERENCE_WIDTH = 1280;
+ static const int REFERENCE_HEIGHT = 720;
+ 
++#if !TARGET_OS_TV
++static NSString *const PLTouchpadPointerSpeed = @"PiuLinkTouchpadPointerSpeed";
++#endif
++
+ @implementation RelativeTouchHandler {
+     CGPoint touchLocation, originalLocation;
++#if !TARGET_OS_TV
++    CGPoint pointerRemainder;
++    NSInteger _pointerSpeedPercent;
++#endif
+     BOOL touchMoved;
+     BOOL isDragging;
+     NSTimer* dragTimer;
+@@ -41,11 +50,32 @@ - (id)initWithView:(StreamView*)view {
+     
+     [self->view addGestureRecognizer:remotePressRecognizer];
+     [self->view addGestureRecognizer:remoteLongPressRecognizer];
++#else
++    NSInteger savedSpeed = [NSUserDefaults.standardUserDefaults integerForKey:PLTouchpadPointerSpeed];
++    _pointerSpeedPercent = [[RelativeTouchHandler supportedPointerSpeeds] containsObject:@(savedSpeed)] ? savedSpeed : 100;
+ #endif
+     
+     return self;
+ }
+ 
++#if !TARGET_OS_TV
+++ (NSArray<NSNumber *> *)supportedPointerSpeeds {
++    return @[@50, @75, @100, @150, @200, @300, @400];
++}
++
++- (NSInteger)pointerSpeedPercent {
++    return _pointerSpeedPercent;
++}
++
++- (void)setPointerSpeedPercent:(NSInteger)pointerSpeedPercent {
++    if (_pointerSpeedPercent == pointerSpeedPercent ||
++        ![[RelativeTouchHandler supportedPointerSpeeds] containsObject:@(pointerSpeedPercent)]) return;
++    _pointerSpeedPercent = pointerSpeedPercent;
++    pointerRemainder = CGPointZero;
++    [NSUserDefaults.standardUserDefaults setInteger:pointerSpeedPercent forKey:PLTouchpadPointerSpeed];
++}
++#endif
++
+ - (BOOL)isConfirmedMove:(CGPoint)currentPoint from:(CGPoint)originalPoint {
+     // Movements of greater than 5 pixels are considered confirmed
+     return hypotf(originalPoint.x - currentPoint.x, originalPoint.y - currentPoint.y) >= 5;
+@@ -60,6 +90,9 @@ - (void)onDragStart:(NSTimer*)timer {
+ 
+ - (void)touchesBegan:(NSSet *)touches withEvent:(UIEvent *)event {
+     touchMoved = false;
++#if !TARGET_OS_TV
++    pointerRemainder = CGPointZero;
++#endif
+     peakTouchCount = [[event allTouches] count];
+     if ([[event allTouches] count] == 1) {
+         UITouch *touch = [[event allTouches] anyObject];
+@@ -88,19 +121,29 @@ - (void)touchesMoved:(NSSet *)touches withEvent:(UIEvent *)event {
+         if (touchLocation.x != currentLocation.x ||
+             touchLocation.y != currentLocation.y)
+         {
+-            int deltaX = (currentLocation.x - touchLocation.x) * (REFERENCE_WIDTH / view.bounds.size.width);
+-            int deltaY = (currentLocation.y - touchLocation.y) * (REFERENCE_HEIGHT / view.bounds.size.height);
+-            
+-            if (deltaX != 0 || deltaY != 0) {
+-                LiSendMouseMoveEvent(deltaX, deltaY);
++            CGSize size = view.bounds.size;
++            if (size.width <= 0 || size.height <= 0) return;
++            CGFloat deltaX = (currentLocation.x - touchLocation.x) * (REFERENCE_WIDTH / size.width);
++            CGFloat deltaY = (currentLocation.y - touchLocation.y) * (REFERENCE_HEIGHT / size.height);
++#if !TARGET_OS_TV
++            CGFloat speed = _pointerSpeedPercent / 100.0;
++            deltaX = deltaX * speed + pointerRemainder.x;
++            deltaY = deltaY * speed + pointerRemainder.y;
++#endif
++            short wholeX = (short)MAX(SHRT_MIN, MIN(deltaX, SHRT_MAX));
++            short wholeY = (short)MAX(SHRT_MIN, MIN(deltaY, SHRT_MAX));
++#if !TARGET_OS_TV
++            // Preserve subpixel motion across events, especially at the slower settings.
++            pointerRemainder = CGPointMake(deltaX - trunc(deltaX), deltaY - trunc(deltaY));
++            touchLocation = currentLocation;
++#endif
++            if (wholeX != 0 || wholeY != 0) {
++                LiSendMouseMoveEvent(wholeX, wholeY);
++#if TARGET_OS_TV
+                 touchLocation = currentLocation;
+-                
+-                // If we've moved far enough to confirm this wasn't just human/machine error,
+-                // mark it as such.
+-                if ([self isConfirmedMove:touchLocation from:originalLocation]) {
+-                    touchMoved = true;
+-                }
++#endif
+             }
++            if ([self isConfirmedMove:touchLocation from:originalLocation]) touchMoved = true;
+         }
+     } else if ([[event allTouches] count] == 2) {
+         CGPoint firstLocation = [[[[event allTouches] allObjects] objectAtIndex:0] locationInView:view];
+diff --git a/Limelight/Input/StreamView.h b/Limelight/Input/StreamView.h
+index 5ccb45d..b2adee8 100644
+--- a/Limelight/Input/StreamView.h
++++ b/Limelight/Input/StreamView.h
+@@ -35,6 +35,7 @@
+ - (CGSize)getVideoAreaSize;
+ 
+ #if !TARGET_OS_TV
++@property (nonatomic) NSInteger streamTouchpadSpeedPercent;
+ - (BOOL)isUsingAbsoluteStreamTouch;
+ - (void)setAbsoluteStreamTouch:(BOOL)absolute controller:(ControllerSupport *)controller;
+ - (void)setStreamVideoFillsViewport:(BOOL)fills;
+diff --git a/Limelight/Input/StreamView.m b/Limelight/Input/StreamView.m
+index 3a40857..f09b670 100644
+--- a/Limelight/Input/StreamView.m
++++ b/Limelight/Input/StreamView.m
+@@ -204,6 +204,14 @@ - (BOOL)isUsingAbsoluteStreamTouch {
+     return [touchHandler isKindOfClass:AbsoluteTouchHandler.class];
+ }
+ 
++- (NSInteger)streamTouchpadSpeedPercent {
++    return [self isUsingAbsoluteStreamTouch] ? 100 : [(RelativeTouchHandler *)touchHandler pointerSpeedPercent];
++}
++
++- (void)setStreamTouchpadSpeedPercent:(NSInteger)speed {
++    if (![self isUsingAbsoluteStreamTouch]) [(RelativeTouchHandler *)touchHandler setPointerSpeedPercent:speed];
++}
++
+ - (void)setAbsoluteStreamTouch:(BOOL)absolute controller:(ControllerSupport *)controller {
+     if (absolute == [self isUsingAbsoluteStreamTouch]) return;
+     if (absolute) {
+diff --git a/Limelight/ViewControllers/StreamFrameViewController.m b/Limelight/ViewControllers/StreamFrameViewController.m
+index 7b5041c..89cbedb 100644
+--- a/Limelight/ViewControllers/StreamFrameViewController.m
++++ b/Limelight/ViewControllers/StreamFrameViewController.m
+@@ -12,6 +12,7 @@
+ #import "StreamManager.h"
+ #import "ControllerSupport.h"
+ #import "DataManager.h"
++#import "RelativeTouchHandler.h"
+ 
+ #include <sys/socket.h>
+ #include <netinet/in.h>
+@@ -284,7 +285,7 @@ - (UIButton *)streamMenuButton:(NSString *)title symbol:(NSString *)symbol actio
+     button.contentHorizontalAlignment = symbol ? UIControlContentHorizontalAlignmentLeading :
+         UIControlContentHorizontalAlignmentCenter;
+     [button.heightAnchor constraintGreaterThanOrEqualToConstant:48].active = YES;
+-    [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
++    if (action) [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+     [self styleStreamMenuButton:button selected:NO];
+     return button;
+ }
+@@ -457,6 +458,31 @@ - (UISegmentedControl *)streamMenuChoices:(NSArray<NSString *> *)choices selecti
+     return control;
+ }
+ 
++- (void)updateTouchpadSpeedButton:(UIButton *)button {
++    NSInteger currentSpeed = _streamView.streamTouchpadSpeedPercent;
++    UIButtonConfiguration *configuration = button.configuration;
++    configuration.subtitle = [NSString stringWithFormat:@"%@×", @(currentSpeed / 100.0)];
++    button.configuration = configuration;
++
++    NSMutableArray<UIAction *> *actions = [NSMutableArray new];
++    __weak typeof(self) weakSelf = self;
++    __weak UIButton *weakButton = button;
++    for (NSNumber *speed in [RelativeTouchHandler supportedPointerSpeeds]) {
++        NSString *label = [NSString stringWithFormat:@"%@×", @([speed doubleValue] / 100.0)];
++        UIAction *action = [UIAction actionWithTitle:label image:nil identifier:nil
++            handler:^(__kindof UIAction *selectedAction) {
++                typeof(self) self = weakSelf;
++                if (!self || [self->_streamView isUsingAbsoluteStreamTouch]) return;
++                self->_streamView.streamTouchpadSpeedPercent = speed.integerValue;
++                [self updateTouchpadSpeedButton:weakButton];
++            }];
++        action.state = speed.integerValue == currentSpeed ? UIMenuElementStateOn : UIMenuElementStateOff;
++        [actions addObject:action];
++    }
++    button.menu = [UIMenu menuWithTitle:@"触控板鼠标速度" image:nil identifier:nil
++        options:UIMenuOptionsSingleSelection children:actions];
++}
++
+ - (void)updateStreamMenuPage {
+     for (UIButton *button in _streamMenuTabs) {
+         BOOL selected = button.tag == _streamMenuTab;
+@@ -487,6 +513,14 @@ - (void)updateStreamMenuPage {
+                 selection:[_streamView isUsingAbsoluteStreamTouch] ? 1 : 0 identifier:@"piulink.stream.touch"
+                 action:@selector(changeStreamMenuTouch:)];
+             [_streamMenuContent addArrangedSubview:touch];
++            if (![_streamView isUsingAbsoluteStreamTouch]) {
++                UIButton *speed = [self streamMenuButton:@"触控板鼠标速度" symbol:@"cursorarrow.motionlines"
++                                                     action:NULL];
++                speed.accessibilityIdentifier = @"piulink.stream.touchpad-speed";
++                speed.showsMenuAsPrimaryAction = YES;
++                [self updateTouchpadSpeedButton:speed];
++                [_streamMenuContent addArrangedSubview:speed];
++            }
+             break;
+         }
+         case 2:
+@@ -568,6 +602,7 @@ - (void)changeStreamMenuTouch:(UISegmentedControl *)control {
+         [self.view insertSubview:_streamView atIndex:0];
+     }
+     [self setNeedsUpdateOfHomeIndicatorAutoHidden];
++    [self updateStreamMenuPage];
+ }
+ 
+ - (void)changeStreamMenuStats:(UISwitch *)control {

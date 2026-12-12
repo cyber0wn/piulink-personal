@@ -1,0 +1,82 @@
+diff --git a/app/streaming/video/ffmpeg.cpp b/app/streaming/video/ffmpeg.cpp
+--- a/app/streaming/video/ffmpeg.cpp
++++ b/app/streaming/video/ffmpeg.cpp
+@@ -1403,13 +1403,15 @@
+ public:
+     bool initialize(PDECODER_PARAMETERS params) override
+     {
+-        m_Main10 = params->videoFormat == VIDEO_FORMAT_H265_MAIN10;
++        m_Hdr = params->videoFormat == VIDEO_FORMAT_H265_MAIN10 || params->videoFormat == VIDEO_FORMAT_H265_REXT10_444;
++        if (params->videoFormat == VIDEO_FORMAT_H265_REXT8_444) m_Yuv444BitDepth = 8;
++        if (params->videoFormat == VIDEO_FORMAT_H265_REXT10_444) m_Yuv444BitDepth = 10;
+         return true;
+     }
+
+     bool prepareDecoderContext(AVCodecContext*, AVDictionary**) override { return true; }
+-    int getRendererAttributes() override { return m_Main10 ? RENDERER_ATTRIBUTE_HDR_SUPPORT : 0; }
+-    int getDecoderColorspace() override { return m_Main10 ? COLORSPACE_REC_2020 : COLORSPACE_REC_601; }
++    int getRendererAttributes() override { return m_Hdr ? RENDERER_ATTRIBUTE_HDR_SUPPORT : 0; }
++    int getDecoderColorspace() override { return m_Hdr ? COLORSPACE_REC_2020 : COLORSPACE_REC_601; }
+
+     void renderFrame(AVFrame* frame) override
+     {
+@@ -1425,17 +1427,42 @@
+             std::fflush(stdout);
+         }
+
++        const bool yuv444 = m_Yuv444BitDepth != 0 && isYuv444Frame(frame, m_Yuv444BitDepth);
+         static SDL_atomic_t hdrReported = {};
+-        if (m_Main10 && frame->format == AV_PIX_FMT_YUV420P10 &&
++        if (m_Hdr && (m_Yuv444BitDepth != 0 ? yuv444 : frame->format == AV_PIX_FMT_YUV420P10) &&
+                 frame->color_primaries == AVCOL_PRI_BT2020 && frame->colorspace == AVCOL_SPC_BT2020_NCL &&
+                 frame->color_trc == AVCOL_TRC_SMPTE2084 && SDL_AtomicCAS(&hdrReported, 0, 1)) {
+             std::fputs("PIULINK_TEST_HEADLESS_HDR_FRAME_DECODED\n", stdout);
+             std::fflush(stdout);
+         }
++
++        static SDL_atomic_t yuv444Reported = {};
++        if (yuv444 && SDL_AtomicCAS(&yuv444Reported, 0, 1)) {
++            std::fputs("PIULINK_TEST_HEADLESS_YUV444_FRAME_DECODED\n", stdout);
++            std::fflush(stdout);
++        }
+     }
+
+ private:
+-    bool m_Main10 = false;
++    static bool isYuv444Frame(const AVFrame* frame, int bitDepth)
++    {
++        const auto* format = av_pix_fmt_desc_get(static_cast<AVPixelFormat>(frame->format));
++        if (!format || format->nb_components != 3 || format->log2_chroma_w != 0 || format->log2_chroma_h != 0 ||
++                !(format->flags & AV_PIX_FMT_FLAG_PLANAR) || (format->flags & AV_PIX_FMT_FLAG_RGB)) {
++            return false;
++        }
++        for (int index = 0; index < 3; index++) {
++            const auto& component = format->comp[index];
++            if (component.depth != bitDepth || component.plane != index || !frame->data[index] ||
++                    frame->linesize[index] < static_cast<int64_t>(frame->width) * component.step) {
++                return false;
++            }
++        }
++        return true;
++    }
++
++    bool m_Hdr = false;
++    int m_Yuv444BitDepth = 0;
+ };
+ }
+
+@@ -1444,9 +1471,12 @@
+     if (piulinkHeadlessLoopback()) {
+         if (params->vds == StreamingPreferences::VDS_FORCE_HARDWARE) return false;
+         const bool main10 = params->videoFormat == VIDEO_FORMAT_H265_MAIN10;
++        const bool rext8 = params->videoFormat == VIDEO_FORMAT_H265_REXT8_444;
++        const bool rext10 = params->videoFormat == VIDEO_FORMAT_H265_REXT10_444;
+         const auto codecId = params->videoFormat == VIDEO_FORMAT_H264 ? AV_CODEC_ID_H264 :
+-            (params->videoFormat == VIDEO_FORMAT_H265 || main10) ? AV_CODEC_ID_HEVC : AV_CODEC_ID_NONE;
+-        const auto pixelFormat = main10 ? AV_PIX_FMT_YUV420P10 : AV_PIX_FMT_YUV420P;
++            (params->videoFormat == VIDEO_FORMAT_H265 || main10 || rext8 || rext10) ? AV_CODEC_ID_HEVC : AV_CODEC_ID_NONE;
++        const auto pixelFormat = rext10 ? AV_PIX_FMT_YUV444P10 : rext8 ? AV_PIX_FMT_YUV444P :
++            main10 ? AV_PIX_FMT_YUV420P10 : AV_PIX_FMT_YUV420P;
+         const AVCodec* codec = avcodec_find_decoder(codecId);
+         return codec != nullptr && tryInitializeRenderer(codec, pixelFormat, params, nullptr, nullptr,
+             []() -> IFFmpegRenderer* { return new HeadlessLoopbackSink(); });

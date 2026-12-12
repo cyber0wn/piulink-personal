@@ -1,0 +1,93 @@
+diff --git a/app/main.cpp b/app/main.cpp
+--- a/app/main.cpp
++++ b/app/main.cpp
+@@ -314,6 +314,7 @@
+     ListCommandLineParser listParser;
+     if (action == GlobalCommandLineParser::StreamRequested) {
+         StreamCommandLineParser parser;
++        preferences->audioConfig = StreamingPreferences::AC_STEREO;
+         parser.parse(app.arguments(), preferences);
+         host = parser.getHost();
+         name = parser.getAppName();
+@@ -321,7 +322,6 @@
+         preferences->windowMode = StreamingPreferences::WM_WINDOWED;
+         preferences->enableVsync = false;
+         preferences->framePacing = false;
+-        preferences->audioConfig = StreamingPreferences::AC_STEREO;
+         preferences->muteOnFocusLoss = false;
+     }
+     else if (action == GlobalCommandLineParser::PairRequested) {
+diff --git a/app/streaming/audio/audio.cpp b/app/streaming/audio/audio.cpp
+--- a/app/streaming/audio/audio.cpp
++++ b/app/streaming/audio/audio.cpp
+@@ -21,7 +21,7 @@
+ namespace {
+ constexpr int LoopbackAudioRate = 48000;
+ constexpr int LoopbackAudioWindow = LoopbackAudioRate / 10;
+-constexpr int LoopbackAudioChannels = 2;
++constexpr int LoopbackAudioMaxChannels = 8;
+ constexpr int LoopbackAudioMaxPacket = LoopbackAudioRate / 50;
+
+ class LoopbackTone
+@@ -63,8 +63,10 @@
+ public:
+     bool prepareForPlayback(const OPUS_MULTISTREAM_CONFIGURATION* config) override
+     {
+-        return config->channelCount == LoopbackAudioChannels && config->sampleRate == LoopbackAudioRate &&
+-            config->samplesPerFrame > 0 && config->samplesPerFrame <= LoopbackAudioMaxPacket;
++        m_Channels = config->channelCount;
++        return (m_Channels == 2 || m_Channels == 6 || m_Channels == 8) &&
++            config->sampleRate == LoopbackAudioRate && config->samplesPerFrame > 0 &&
++            config->samplesPerFrame <= LoopbackAudioMaxPacket;
+     }
+
+     void* getAudioBuffer(int*) override { return m_Buffer.data(); }
+@@ -77,15 +79,24 @@
+         if (SDL_AtomicGet(&reported)) return true;
+
+         const int samples = bytesWritten / sizeof(short);
+-        for (int i = 0; i + 1 < samples; i += LoopbackAudioChannels) {
+-            m_Left.addSample(m_Buffer[i]);
+-            m_Right.addSample(m_Buffer[i + 1]);
++        for (int i = 0; i + m_Channels <= samples; i += m_Channels) {
++            for (int channel = 0; channel < m_Channels; channel++) {
++                m_Tones[channel].addSample(m_Buffer[i + channel]);
++            }
+             if (++m_Frames == LoopbackAudioWindow) {
+-                const bool left = m_Left.matchesAndReset();
+-                const bool right = m_Right.matchesAndReset();
++                bool matches = true;
++                for (int channel = 0; channel < m_Channels; channel++) {
++                    // Reset every channel, even when another channel has already failed.
++                    matches = m_Tones[channel].matchesAndReset() && matches;
++                }
+                 m_Frames = 0;
+-                if (left && right && SDL_AtomicCAS(&reported, 0, 1)) {
+-                    std::fputs("PIULINK_TEST_HEADLESS_AUDIO_DECODED\n", stdout);
++                if (matches && SDL_AtomicCAS(&reported, 0, 1)) {
++                    if (m_Channels == 2) {
++                        std::fputs("PIULINK_TEST_HEADLESS_AUDIO_DECODED\n", stdout);
++                    }
++                    else {
++                        std::fprintf(stdout, "PIULINK_TEST_HEADLESS_AUDIO_DECODED %d\n", m_Channels);
++                    }
+                     std::fflush(stdout);
+                     break;
+                 }
+@@ -95,9 +106,13 @@
+     }
+
+ private:
+-    std::array<short, LoopbackAudioMaxPacket * LoopbackAudioChannels> m_Buffer;
+-    LoopbackTone m_Left{440};
+-    LoopbackTone m_Right{660};
++    std::array<short, LoopbackAudioMaxPacket * LoopbackAudioMaxChannels> m_Buffer;
++    // GameStream PCM order is FL, FR, FC, LFE, BL, BR, SL, SR.
++    std::array<LoopbackTone, LoopbackAudioMaxChannels> m_Tones{
++        LoopbackTone{440}, LoopbackTone{660}, LoopbackTone{880}, LoopbackTone{100},
++        LoopbackTone{1100}, LoopbackTone{1320}, LoopbackTone{1540}, LoopbackTone{1760},
++    };
++    int m_Channels = 0;
+     int m_Frames = 0;
+ };
+ }

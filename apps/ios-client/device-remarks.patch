@@ -1,0 +1,113 @@
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -50,0 +51,31 @@
++static NSString *PLHostRemarkKey(TemporaryHost *host) {
++    return host.uuid.length ? [@"PiuLink.HostRemark." stringByAppendingString:host.uuid.lowercaseString] : nil;
++}
++
++static NSString *PLHostRemark(TemporaryHost *host) {
++    NSString *key = PLHostRemarkKey(host);
++    return key ? [NSUserDefaults.standardUserDefaults stringForKey:key] : nil;
++}
++
++static NSString *PLHostDisplayName(TemporaryHost *host) {
++    NSString *remark = PLHostRemark(host);
++    return remark.length ? remark : host.name;
++}
++
++static NSString *PLCleanHostRemark(NSString *value) {
++    NSMutableCharacterSet *controls = [NSMutableCharacterSet characterSetWithRange:NSMakeRange(0, 32)];
++    [controls addCharactersInRange:NSMakeRange(0x7F, 33)];
++    NSString *clean = [[[value componentsSeparatedByCharactersInSet:controls] componentsJoinedByString:@""]
++                       stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
++    NSMutableString *result = [NSMutableString string];
++    [clean enumerateSubstringsInRange:NSMakeRange(0, clean.length) options:NSStringEnumerationByComposedCharacterSequences
++        usingBlock:^(NSString *substring, NSRange range, NSRange enclosingRange, BOOL *stop) {
++        if (result.length + substring.length > 40) {
++            *stop = YES;
++        } else {
++            [result appendString:substring];
++        }
++    }];
++    return [result stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
++}
++
+@@ -203,0 +235 @@
++#if TARGET_OS_TV
+@@ -204,0 +237,3 @@
++#else
++        self.title = PLHostDisplayName(_selectedHost);
++#endif
+@@ -571,0 +607,34 @@
++}
++
++#if !TARGET_OS_TV
++- (void)plEditRemarkForHost:(TemporaryHost *)host {
++    NSString *key = PLHostRemarkKey(host);
++    if (!key) return;
++    UIAlertController *editor = [UIAlertController alertControllerWithTitle:PLClientText(@"Device remark", @"设备备注")
++        message:nil preferredStyle:UIAlertControllerStyleAlert];
++    [editor addTextFieldWithConfigurationHandler:^(UITextField *field) {
++        field.placeholder = host.name;
++        field.text = PLHostRemark(host);
++        field.accessibilityIdentifier = @"piulink.home.remark.input";
++        field.clearButtonMode = UITextFieldViewModeWhileEditing;
++    }];
++    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
++    __weak typeof(self) weakSelf = self;
++    __weak UIAlertController *weakEditor = editor;
++    [editor addAction:[UIAlertAction actionWithTitle:PLClientText(@"Save", @"保存")
++        style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
++        NSString *remark = PLCleanHostRemark(weakEditor.textFields.firstObject.text);
++        if (remark.length) [defaults setObject:remark forKey:key];
++        else [defaults removeObjectForKey:key];
++        [weakSelf plRefreshHostCards];
++        [weakSelf updateTitle];
++    }]];
++    [editor addAction:[UIAlertAction actionWithTitle:PLClientText(@"Use Host Name", @"恢复主机名称")
++        style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
++        [defaults removeObjectForKey:key];
++        [weakSelf plRefreshHostCards];
++        [weakSelf updateTitle];
++    }]];
++    [editor addAction:[UIAlertAction actionWithTitle:PLClientText(@"Cancel", @"取消")
++        style:UIAlertActionStyleCancel handler:nil]];
++    [[self activeViewController] presentViewController:editor animated:YES completion:nil];
+@@ -572,0 +642 @@
++#endif
+@@ -600 +670,6 @@
+-    UIAlertController* longClickAlert = [UIAlertController alertControllerWithTitle:host.name message:message preferredStyle:UIAlertControllerStyleActionSheet];
++#if TARGET_OS_TV
++    NSString *name = host.name;
++#else
++    NSString *name = PLHostDisplayName(host);
++#endif
++    UIAlertController* longClickAlert = [UIAlertController alertControllerWithTitle:name message:message preferredStyle:UIAlertControllerStyleActionSheet];
+@@ -721,0 +797,6 @@
++#if !TARGET_OS_TV
++    if (host.uuid.length) {
++        [longClickAlert addAction:[UIAlertAction actionWithTitle:PLClientText(@"Set Device Remark", @"设置设备备注")
++            style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) { [self plEditRemarkForHost:host]; }]];
++    }
++#endif
+@@ -725,0 +807,4 @@
++#if !TARGET_OS_TV
++        NSString *remarkKey = PLHostRemarkKey(host);
++        if (remarkKey) [NSUserDefaults.standardUserDefaults removeObjectForKey:remarkKey];
++#endif
+@@ -1757 +1842,2 @@
+-        UILabel *title = PLHomeLabel(host.name, first ? 24 : 20, UIFontWeightSemibold,
++        NSString *displayName = PLHostDisplayName(host);
++        UILabel *title = PLHomeLabel(displayName, first ? 24 : 20, UIFontWeightSemibold,
+@@ -1779 +1865 @@
+-        desktop.accessibilityLabel = [NSString stringWithFormat:PLClientText(@"Open desktop on %@", @"进入 %@ 的桌面"), host.name];
++        desktop.accessibilityLabel = [NSString stringWithFormat:PLClientText(@"Open desktop on %@", @"进入 %@ 的桌面"), displayName];
+@@ -1785 +1871 @@
+-        library.accessibilityLabel = [NSString stringWithFormat:PLClientText(@"App library on %@", @"打开 %@ 的应用库"), host.name];
++        library.accessibilityLabel = [NSString stringWithFormat:PLClientText(@"App library on %@", @"打开 %@ 的应用库"), displayName];
+@@ -1794 +1880 @@
+-        more.accessibilityLabel = [NSString stringWithFormat:PLClientText(@"Device actions for %@", @"%@ 的设备操作"), host.name];
++        more.accessibilityLabel = [NSString stringWithFormat:PLClientText(@"Device actions for %@", @"%@ 的设备操作"), displayName];
+@@ -1995 +2081 @@
+-        [history addAction:[UIAlertAction actionWithTitle:host.name style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
++        [history addAction:[UIAlertAction actionWithTitle:PLHostDisplayName(host) style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {

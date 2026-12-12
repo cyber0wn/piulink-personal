@@ -1,0 +1,38 @@
+<resources>
+    <string name="edit_key_mapping">鍵盤按鍵對應</string>
+    <string name="edit_key_mapping_help">選擇按下本機按鍵時，遠端電腦收到哪個鍵。</string>
+    <string name="edit_shortcuts">自訂快捷鍵</string>
+    <string name="edit_shortcuts_help">更換底部快捷列和側欄按鈕傳送的組合鍵。</string>
+    <string name="edit_button">快捷列按鈕</string>
+    <string name="edit_local_key">本機按鍵</string>
+    <string name="edit_remote_key">遠端按鍵</string>
+    <string name="edit_restore_key">還原此項</string>
+    <string-array name="edit_chord_names">
+        <item>複製</item>
+        <item>貼上</item>
+        <item>下一個視窗</item>
+        <item>下一個分頁</item>
+        <item>關閉視窗</item>
+        <item>復原</item>
+        <item>全選</item>
+        <item>剪下</item>
+        <item>尋找</item>
+        <item>儲存</item>
+        <item>退出</item>
+        <item>上一個視窗</item>
+        <item>工作檢視</item>
+        <item>顯示桌面</item>
+        <item>工作管理員</item>
+    </string-array>
+    <string name="mapping_add">新增對應</string>
+    <string name="mapping_edit">編輯對應</string>
+    <string name="mapping_save">儲存</string>
+    <string name="mapping_remove">刪除對應</string>
+    <string name="mapping_empty">還沒有對應。點選「新增對應」選擇本機和遠端按鍵。</string>
+    <string name="mapping_search">搜尋按鍵，例如 A 或 Numpad</string>
+    <string name="mapping_choose_key">選擇按鍵</string>
+    <string name="mapping_choose_both">請選擇本機和遠端按鍵。</string>
+    <string name="mapping_same_key">本機按鍵和遠端按鍵應不同。</string>
+    <string name="mapping_already_set">這個本機按鍵已有對應，請編輯列表中的項目。</string>
+    <string name="mapping_row_description">%1$s 傳送 %2$s</string>
+</resources>

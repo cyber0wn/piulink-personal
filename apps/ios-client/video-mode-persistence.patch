@@ -1,0 +1,207 @@
+--- a/Limelight/Database/DataManager.h
++++ b/Limelight/Database/DataManager.h
+@@ -31,4 +31,9 @@
+                     statsOverlay:(BOOL)statsOverlay;
+
++- (void)saveVideoSettingsWithWidth:(NSInteger)width
++                            height:(NSInteger)height
++                         frameRate:(NSInteger)frameRate
++                           bitrate:(NSInteger)bitrate;
++
+ - (NSArray*) getHosts;
+ - (void) updateHost:(TemporaryHost*)host;
+--- a/Limelight/Database/DataManager.m
++++ b/Limelight/Database/DataManager.m
+@@ -51,4 +51,22 @@
+
+     return uid;
++}
++
++static void SetVideoSettings(Settings *settings, NSInteger width, NSInteger height,
++                             NSInteger frameRate, NSInteger bitrate) {
++    settings.width = @(width);
++    settings.height = @(height);
++    settings.framerate = @(frameRate);
++    settings.bitrate = @(bitrate);
++}
++
++- (void)saveVideoSettingsWithWidth:(NSInteger)width
++                            height:(NSInteger)height
++                         frameRate:(NSInteger)frameRate
++                           bitrate:(NSInteger)bitrate {
++    [_managedObjectContext performBlockAndWait:^{
++        SetVideoSettings([self retrieveSettings], width, height, frameRate, bitrate);
++        [self saveData];
++    }];
+ }
+
+@@ -72,8 +90,5 @@
+     [_managedObjectContext performBlockAndWait:^{
+         Settings* settingsToSave = [self retrieveSettings];
+-        settingsToSave.framerate = [NSNumber numberWithInteger:framerate];
+-        settingsToSave.bitrate = [NSNumber numberWithInteger:bitrate];
+-        settingsToSave.height = [NSNumber numberWithInteger:height];
+-        settingsToSave.width = [NSNumber numberWithInteger:width];
++        SetVideoSettings(settingsToSave, width, height, framerate, bitrate);
+         settingsToSave.audioConfig = [NSNumber numberWithInteger:audioConfig];
+         settingsToSave.onscreenControls = [NSNumber numberWithInteger:onscreenControls];
+--- a/Limelight/ViewControllers/SettingsViewController.h
++++ b/Limelight/ViewControllers/SettingsViewController.h
+@@ -38,4 +38,7 @@
+
+ - (void) saveSettings;
++#if !TARGET_OS_TV
++- (void)reloadVideoSettings;
++#endif
+
+ @end
+--- a/Limelight/ViewControllers/SettingsViewController.m
++++ b/Limelight/ViewControllers/SettingsViewController.m
+@@ -211,4 +211,73 @@
+ }
+
++- (NSInteger)frameRateSegmentForSettings:(TemporarySettings *)currentSettings {
++    NSInteger maximumRate = MAX(24, UIScreen.mainScreen.maximumFramesPerSecond);
++    NSInteger savedRate = currentSettings.framerate.integerValue;
++    NSInteger preferredRate = savedRate > 0 && savedRate <= maximumRate ? savedRate : MIN(60, maximumRate);
++    PLStreamMode modes[PL_STREAM_MODE_CAPACITY] = {0};
++    int32_t count = pl_android_stream_mode_choices(MAX(1, currentSettings.width.intValue),
++                                                   MAX(1, currentSettings.height.intValue),
++                                                   (int32_t)preferredRate, true, &modes);
++    NSMutableArray<NSNumber *> *rates = [NSMutableArray arrayWithCapacity:count];
++    [self.framerateSelector removeAllSegments];
++    for (int32_t i = 0; i < count; i++) {
++        if (modes[i].fps > maximumRate) {
++            continue;
++        }
++        NSNumber *rate = @(modes[i].fps);
++        [self.framerateSelector insertSegmentWithTitle:[NSString stringWithFormat:@"%@ FPS", rate]
++                                                atIndex:rates.count animated:NO];
++        [rates addObject:rate];
++    }
++    _frameRates = [rates copy];
++    NSUInteger index = [_frameRates indexOfObject:@(preferredRate)];
++    return index == NSNotFound ? 0 : (NSInteger)index;
++}
++
++- (void)reloadVideoSettings {
++    if (!self.isViewLoaded) {
++        return;
++    }
++    TemporarySettings *saved = [[[DataManager alloc] init] getSettings];
++    const NSInteger width = saved.width.integerValue;
++    const NSInteger height = saved.height.integerValue;
++    if (width > 0 && height > 0 &&
++        (width != [self getChosenStreamWidth] || height != [self getChosenStreamHeight])) {
++        NSInteger index = RESOLUTION_TABLE_CUSTOM_INDEX;
++        for (NSInteger i = 0; i < RESOLUTION_TABLE_CUSTOM_INDEX; i++) {
++            if (width == (NSInteger)resolutionTable[i].width && height == (NSInteger)resolutionTable[i].height) {
++                index = i;
++                break;
++            }
++        }
++        if (index == RESOLUTION_TABLE_CUSTOM_INDEX) {
++            resolutionTable[index] = CGSizeMake(width, height);
++        }
++        self.resolutionSelector.selectedSegmentIndex = index;
++        _lastSelectedResolutionIndex = index;
++        [self updateResolutionDisplayViewText];
++    }
++    if (saved.framerate.integerValue != [self getChosenFrameRate]) {
++        self.framerateSelector.selectedSegmentIndex = [self frameRateSegmentForSettings:saved];
++    }
++    const int bitrateIndex = [self getSliderValueForBitrate:saved.bitrate.intValue];
++    _bitrate = bitrateTable[bitrateIndex];
++    [self.bitrateSlider setValue:bitrateIndex animated:NO];
++    [self updateBitrateText];
++}
++
++- (void)saveVideoSettings {
++    DataManager *dataManager = [[DataManager alloc] init];
++    [dataManager saveVideoSettingsWithWidth:[self getChosenStreamWidth]
++                                      height:[self getChosenStreamHeight]
++                                   frameRate:[self getChosenFrameRate]
++                                     bitrate:_bitrate];
++}
++
++- (void)frameRateChanged {
++    [self updateBitrate];
++    [self saveVideoSettings];
++}
++
+ - (void)configureSettingsLayout {
+     for (UIView *subview in self.scrollView.subviews) {
+@@ -329,27 +398,5 @@
+     NSInteger framerate;
+ #if !TARGET_OS_TV
+-    NSInteger maximumRate = MAX(24, UIScreen.mainScreen.maximumFramesPerSecond);
+-    NSInteger savedRate = currentSettings.framerate.integerValue;
+-    NSInteger preferredRate = savedRate > 0 && savedRate <= maximumRate ? savedRate : MIN(60, maximumRate);
+-    PLStreamMode modes[PL_STREAM_MODE_CAPACITY] = {0};
+-    int32_t count = pl_android_stream_mode_choices(MAX(1, currentSettings.width.intValue),
+-                                                   MAX(1, currentSettings.height.intValue),
+-                                                   (int32_t)preferredRate, true, &modes);
+-    NSMutableArray<NSNumber *> *rates = [NSMutableArray arrayWithCapacity:count];
+-    [self.framerateSelector removeAllSegments];
+-    for (int32_t i = 0; i < count; i++) {
+-        if (modes[i].fps > maximumRate) {
+-            continue;
+-        }
+-        NSNumber *rate = @(modes[i].fps);
+-        [self.framerateSelector insertSegmentWithTitle:[NSString stringWithFormat:@"%@ FPS", rate]
+-                                                atIndex:rates.count animated:NO];
+-        [rates addObject:rate];
+-    }
+-    _frameRates = [rates copy];
+-    framerate = [_frameRates indexOfObject:@(preferredRate)];
+-    if (framerate == NSNotFound) {
+-        framerate = 0;
+-    }
++    framerate = [self frameRateSegmentForSettings:currentSettings];
+ #else
+     switch ([currentSettings.framerate integerValue]) {
+@@ -444,5 +491,9 @@
+     [self.resolutionSelector addTarget:self action:@selector(newResolutionChosen) forControlEvents:UIControlEventValueChanged];
+     [self.framerateSelector setSelectedSegmentIndex:framerate];
++#if !TARGET_OS_TV
++    [self.framerateSelector addTarget:self action:@selector(frameRateChanged) forControlEvents:UIControlEventValueChanged];
++#else
+     [self.framerateSelector addTarget:self action:@selector(updateBitrate) forControlEvents:UIControlEventValueChanged];
++#endif
+     [self.onscreenControlSelector setSelectedSegmentIndex:onscreenControls];
+     [self.onscreenControlSelector setEnabled:!currentSettings.absoluteTouchMode];
+@@ -528,4 +579,5 @@
+     BOOL lastSegmentSelected = [self.resolutionSelector selectedSegmentIndex] + 1 == [self.resolutionSelector numberOfSegments];
+     if (lastSegmentSelected) {
++        self.resolutionSelector.selectedSegmentIndex = _lastSelectedResolutionIndex;
+         [self promptCustomResolutionDialog];
+     }
+@@ -534,4 +586,7 @@
+         [self updateResolutionDisplayViewText];
+         _lastSelectedResolutionIndex = [self.resolutionSelector selectedSegmentIndex];
++#if !TARGET_OS_TV
++        [self saveVideoSettings];
++#endif
+     }
+ }
+@@ -552,4 +607,7 @@
+     [self updateBitrate];
+     [self updateResolutionDisplayViewText];
++#if !TARGET_OS_TV
++    [self saveVideoSettings];
++#endif
+ }
+
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -1005,4 +1005,10 @@
+
+ #if !TARGET_OS_TV
++- (void)revealController:(SWRevealViewController *)revealController willMoveToPosition:(FrontViewPosition)position {
++    if (currentPosition == FrontViewPositionLeft && position >= FrontViewPositionRight) {
++        [(SettingsViewController *)revealController.rearViewController reloadVideoSettings];
++    }
++}
++
+ - (void)revealController:(SWRevealViewController *)revealController didMoveToPosition:(FrontViewPosition)position {
+     // If we moved back to the center position, we should save the settings

@@ -1,0 +1,50 @@
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -68,7 +68,7 @@
+     // failure callback could be invoked.
+     dispatch_sync(dispatch_get_main_queue(), ^{
+         self->_pairAlert = [UIAlertController alertControllerWithTitle:@"Pairing"
+-                                                               message:[NSString stringWithFormat:@"PIN: %@\n\nWindows: enter this code on the PiuLink Host pairing page. Linux: run piulink-host pin on the host. For Sunshine, use the PIN page.", PIN]
++                                                               message:[NSString stringWithFormat:@"PIN: %@\n\nWindows: enter this code on the PiuLink Host pairing page. Linux: run piulink-host pin on the host. For Sunshine, use the PIN page.\n\n反诈骗提醒：仅在自己认识的电脑 %@ 上输入配对码。请勿把配对码交给陌生人。", PIN, self->_selectedHost.name ?: self->_selectedHost.activeAddress]
+                                                         preferredStyle:UIAlertControllerStyleAlert];
+         [self->_pairAlert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleDestructive handler:^(UIAlertAction* action) {
+             self->_pairAlert = nil;
+@@ -743,6 +743,10 @@
+         message = [NSString stringWithFormat:@"%@ is currently running", currentApp.name];
+     }
+     
++    NSString *peer = [NSString stringWithFormat:@"%@ · %@", app.host.name ?: @"电脑", app.host.activeAddress ?: app.host.uuid];
++    message = [NSString stringWithFormat:@"%@%@%@\n\n反诈骗提醒：请核对目标电脑。有人以退款、贷款或办案为由要求远程操作时，请取消连接。",
++               peer, message.length ? @"\n" : @"", message];
++
+     UIAlertController* alertController = [UIAlertController
+                                           alertControllerWithTitle: app.name
+                                           message:message
+@@ -843,9 +847,9 @@
+     [alertController addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+ 
+     // these two lines are required for iPad support of UIAlertSheet
+-    alertController.popoverPresentationController.sourceView = view;
+-    
+-    alertController.popoverPresentationController.sourceRect = CGRectMake(view.bounds.size.width / 2.0, view.bounds.size.height / 2.0, 1.0, 1.0); // center of the view
++    UIView *anchor = view ?: self.view;
++    alertController.popoverPresentationController.sourceView = anchor;
++    alertController.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(anchor.bounds), CGRectGetMidY(anchor.bounds), 1, 1);
+     [[self activeViewController] presentViewController:alertController animated:YES completion:nil];
+ }
+ 
+@@ -863,13 +867,7 @@
+     }
+ #endif
+     
+-    if ([self findRunningApp:app.host]) {
+-        // If there's a running app, display a menu
+-        [self appLongClicked:app view:view];
+-    } else {
+-        [self prepareToStreamApp:app];
+-        [self performSegueWithIdentifier:@"createStreamFrame" sender:nil];
+-    }
++    [self appLongClicked:app view:view];
+ }
+ 
+ - (TemporaryApp*) findRunningApp:(TemporaryHost*)host {

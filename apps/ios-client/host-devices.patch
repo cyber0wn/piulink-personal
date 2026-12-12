@@ -1,0 +1,168 @@
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -13,4 +13,5 @@
+ #import "../PLUpdate.h"
+ #import "../PLDeviceAccess.h"
++#import "../PLHostDevices.h"
+ #import "../PLInviteScanner.h"
+ #import "../PLSendFile.h"
+@@ -2777,4 +2778,22 @@
+ }
+
++- (void)plChooseHostGamepad {
++    TemporaryHost *host = _selectedHost;
++    NSData *paired = [host.serverCert copy];
++    if (!paired.length) return;
++    HttpManager *http = [[HttpManager alloc] initWithHost:host];
++    __weak typeof(self) weakSelf = self;
++    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
++        ServerInfoResponse *info = [ServerInfoResponse new];
++        [http executeRequestSynchronously:[HttpRequest requestForResponse:info withUrlRequest:[http newServerInfoRequest:false]]];
++        NSArray *modes = PLAvailableGamepads(info);
++        dispatch_async(dispatch_get_main_queue(), ^{
++            MainFrameViewController *owner = weakSelf;
++            if (!owner || owner->_selectedHost != host || ![host.serverCert isEqual:paired]) return;
++            PLChooseGamepad([owner activeViewController], owner.view, paired, modes);
++        });
++    });
++}
++
+ - (void)plUpdateLibraryMenu {
+     __weak typeof(self) weakSelf = self;
+@@ -2796,4 +2815,8 @@
+             [items addObject:item];
+         }
++    }
++    if (_selectedHost.serverCert.length) {
++        [items addObject:[UIAction actionWithTitle:PLClientText(@"Host controller", @"主机手柄")
++            image:[UIImage systemImageNamed:@"gamecontroller"] identifier:nil handler:^(UIAction *action) { [weakSelf plChooseHostGamepad]; }]];
+     }
+     if ([self plCanChooseDisplayForHost:_selectedHost]) {
+--- a/Limelight/Stream/StreamConfiguration.h
++++ b/Limelight/Stream/StreamConfiguration.h
+@@ -19,4 +19,5 @@
+ @property (nonatomic) BOOL useSharedRustClient;
+ @property (nonatomic) uint16_t companionPort;
++@property (nonatomic, copy) NSString *requestedHostGamepad;
+ #endif
+ @property unsigned short httpsPort;
+--- a/Limelight/Stream/StreamManager.h
++++ b/Limelight/Stream/StreamManager.h
+@@ -11,5 +11,5 @@
+
+ #if !TARGET_OS_TV
+-@class PLLiveMacDisplays;
++@class PLLiveMacDisplays, PLSessionMicrophone;
+ @class VideoDecoderRenderer;
+ #endif
+@@ -18,4 +18,6 @@
+ #if !TARGET_OS_TV
+ @property (atomic, strong, readonly) PLLiveMacDisplays *liveMacDisplays;
++@property (atomic, strong, readonly) PLSessionMicrophone *sessionMicrophone;
++@property (atomic, copy, readonly) NSArray<NSString *> *availableGamepads;
+ @property (nonatomic, weak, readonly) VideoDecoderRenderer *pictureInPictureRenderer;
+ #endif
+--- a/Limelight/Stream/StreamManager.m
++++ b/Limelight/Stream/StreamManager.m
+@@ -11,4 +11,5 @@
+ #if !TARGET_OS_TV
+ #import "../PLMobileBridge.h"
++#import "../PLHostDevices.h"
+ #import "../PLPreparedResume.h"
+ #import "../PLAndroidTheme.h"
+@@ -30,4 +31,6 @@
+ @interface StreamManager ()
+ @property (atomic, strong, readwrite) PLLiveMacDisplays *liveMacDisplays;
++@property (atomic, strong, readwrite) PLSessionMicrophone *sessionMicrophone;
++@property (atomic, copy, readwrite) NSArray<NSString *> *availableGamepads;
+ @property (nonatomic, weak, readwrite) VideoDecoderRenderer *pictureInPictureRenderer;
+ @end
+@@ -227,4 +230,8 @@
+     }
+ #endif
++#if !TARGET_OS_TV
++    self.availableGamepads = PLAvailableGamepads(serverInfoResp);
++    _config.requestedHostGamepad = PLRequestedGamepad(_config.serverCert, self.availableGamepads);
++#endif
+     // resumeApp and launchApp handle calling launchFailed
+     NSString* sessionUrl;
+@@ -245,4 +252,9 @@
+     _config.rtspSessionUrl = sessionUrl;
+ #if !TARGET_OS_TV
++    if (serverInfoResp.authenticated && [[serverInfoResp getStringTag:@"PairStatus"] isEqualToString:@"1"] &&
++        _config.preparedRequest.length && _config.companionPort) {
++        self.sessionMicrophone = [[PLSessionMicrophone alloc] initWithAddress:[Utils addressPortStringToAddress:_config.host]
++            port:_config.companionPort certificate:_config.serverCert lease:_config.preparedRequest];
++    }
+     if (verifiedLiveDisplays) {
+         self.liveMacDisplays = verifiedLiveDisplays;
+@@ -300,4 +312,6 @@
+ {
+ #if !TARGET_OS_TV
++    [self.sessionMicrophone stop];
++    self.sessionMicrophone = nil;
+     self.liveMacDisplays = nil;
+ #endif
+--- a/Limelight/Network/HttpManager.m
++++ b/Limelight/Network/HttpManager.m
+@@ -315,4 +315,9 @@
+                            LiGetLaunchUrlQueryParameters()];
+     // This blocks while the app is launching
++#if !TARGET_OS_TV
++    if ([@[@"ds5", @"ds4", @"x360"] containsObject:config.requestedHostGamepad ?: @""]) {
++        urlString = [urlString stringByAppendingFormat:@"&gamepad=%@", config.requestedHostGamepad];
++    }
++#endif
+     if (config.preparedRequest.length) {
+         urlString = [urlString stringByAppendingFormat:@"&piulinkPrepared=%@", config.preparedRequest];
+--- a/Limelight/ViewControllers/StreamFrameViewController.m
++++ b/Limelight/ViewControllers/StreamFrameViewController.m
+@@ -17,4 +17,5 @@
+ #if !TARGET_OS_TV
+ #import "../PLMobileBridge.h"
++#import "../PLHostDevices.h"
+ #import "../PLStreamEngine.h"
+ #import "../PLPictureInPicture.h"
+@@ -1034,4 +1035,14 @@
+ }
+
++- (void)chooseStreamHostGamepad:(UIButton *)sender {
++    PLChooseGamepad(self, sender, self.streamConfig.serverCert, _streamMan.availableGamepads);
++}
++- (void)chooseStreamMicrophone:(UIButton *)sender {
++    __weak typeof(self) weakSelf = self;
++    [_streamMan.sessionMicrophone chooseFrom:self source:sender refresh:^{
++        StreamFrameViewController *owner = weakSelf;
++        if (owner && owner->_streamMenuOpen && owner->_streamMenuReady) [owner updateStreamMenuPage];
++    }];
++}
+ - (void)updateStreamMenuPage {
+     for (UIButton *button in _streamMenuTabs) {
+@@ -1091,4 +1102,14 @@
+         }
+         case 1: {
++            if (_streamMan.availableGamepads.count) {
++                UIButton *gamepad = [self streamMenuButton:@"主机手柄（下次连接）" symbol:@"gamecontroller" action:@selector(chooseStreamHostGamepad:)];
++                gamepad.accessibilityIdentifier = @"piulink.stream.host-gamepad";
++                [_streamMenuContent addArrangedSubview:gamepad];
++            }
++            if (_streamMan.sessionMicrophone) {
++                UIButton *mic = [self streamMenuButton:_streamMan.sessionMicrophone.detail symbol:@"mic" action:@selector(chooseStreamMicrophone:)];
++                mic.accessibilityIdentifier = @"piulink.stream.microphone";
++                [_streamMenuContent addArrangedSubview:mic];
++            }
+             UIButton *keyboard = [self streamMenuButton:PLClientText(@"System keyboard", @"系统键盘") symbol:@"keyboard"
+                                                 action:@selector(showKeyboardFromStreamMenu)];
+@@ -1553,4 +1574,5 @@
+ #if !TARGET_OS_TV
+     [self endStreamPictureInPicture];
++    [_streamMan.sessionMicrophone stop];
+     _streamMenuReady = NO;
+     _streamMenuHandle.hidden = YES;
+@@ -1679,3 +1701,6 @@
+
+ - (void)connectionTerminated:(int)errorCode {
++#if !TARGET_OS_TV
++    [_streamMan.sessionMicrophone stop];
++#endif
+     Log(LOG_I, @"Connection terminated: %d", errorCode);

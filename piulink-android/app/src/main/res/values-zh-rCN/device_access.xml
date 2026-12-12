@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="no_presentation_browser">找不到可打开远程演示的浏览器。</string>
+    <string name="device_access_password">连接密码</string>
+    <string name="device_access_password_wrong">密码不正确</string>
+    <string name="device_access_rate_limited">尝试次数过多，请一分钟后再试。</string>
+    <string name="device_access_invite_first">请打开这台电脑发出的邀请链接。</string>
+    <string name="device_request_owner">请求主机授权</string>
+    <string name="device_host_identity">核对主机身份</string>
+    <string name="device_verify_host">请与电脑首页的主机标识核对：%1$s。两端一致后再继续。</string>
+    <string name="device_match">标识一致</string>
+    <string name="device_owner_declined">主机已拒绝本次连接，或请求已过期。</string>
+    <string name="device_connection_warning">远程控制已连接 · 谨防冒充客服，不转账、不展示验证码。</string>
+    <string name="device_trusted_session">信任设备免密</string>
+    <string name="device_once_session">仅允许本次</string>
+    <string name="device_password_session">密码已验证</string>
+    <string name="access_password_hint">局域网可留空，由电脑主人确认</string>
+    <string name="access_show">查看</string>
+    <string name="access_hide">隐藏</string>
+    <string name="access_fraud_tip">只连接认识的人。远控期间，请勿转账或展示验证码。</string>
+    <string name="direct_host_unavailable">主机未响应。请核对电脑地址并重试。</string>
+    <string name="connection_this_device">当前设备</string>
+    <string name="connection_safety_title">反诈骗提醒</string>
+    <string name="privacy_screen_prompt">连接 %1$s 时只启用虚拟屏。对方的物理显示器会暂时停用，断开后恢复。</string>
+    <string name="device_approval_timeout">等待主机确认已超时。可输入连接密码继续，也可以再次请求主机授权。</string>
+    <string name="device_approval_no_reply">未收到主机的授权回复。可输入连接密码继续，也可以再次请求主机授权。</string>
+    <string name="drawer_shortcuts">显示底部快捷键栏</string>
+    <string name="shortcut_position">快捷键位置</string>
+    <string name="stream_cursor_size">触控板光标大小</string>
+    <string name="scan_invite_qr">扫描邀请二维码</string>
+    <string name="invalid_invite_qr">这个二维码不是 PiuLink 连接邀请。</string>
+    <string name="pair_busy_retry">主机暂时无法接受配对（429）。请先关闭其他配对请求，稍等片刻再试。</string>
+    <string name="save_desktop_cover">用当前桌面作封面</string>
+    <string name="cover_saved">已保存这台设备的封面</string>
+    <string name="cover_failed">当前画面未能保存</string>
+    <string name="device_actions">设备操作</string>
+    <string name="display_theme">主题</string>
+    <string-array name="display_theme_names"><item>浅色</item><item>深色</item></string-array>
+    <string name="device_access_unavailable">电脑暂时无法授权这次连接。请确认电脑上的 PiuLink 已打开，稍后重试。</string>
+    <string name="device_access_required_upgrade">目标主机未启用设备授权，请升级对方 PiuLink 后重试。</string>
+    <string name="scan_invite_hint">把电脑上的邀请二维码放入取景框，识别后会自动连接。</string>
+    <string name="two_shortcut_rows">快捷键双排显示</string>
+    <string name="use_pc_keyboard">使用内置电脑键盘</string>
+    <string name="hide_pc_keyboard">收起键盘</string>
+    <string name="pc_space_key">空格</string>
+</resources>

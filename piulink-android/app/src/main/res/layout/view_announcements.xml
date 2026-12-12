@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.limelight.piulink.Announcements xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/officialAnnouncements"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="12dp"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:background="@drawable/bg_announcement_strip"
+    android:accessibilityLiveRegion="polite"
+    android:accessibilityPaneTitle="@string/official_announcements"
+    android:visibility="gone">
+
+    <ImageView
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="10dp"
+        android:background="@drawable/bg_announcement_icon"
+        android:scaleType="center"
+        android:importantForAccessibility="no"
+        android:src="@drawable/ic_announcement" />
+
+    <LinearLayout
+        android:id="@+id/announcementItems"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical" />
+
+    <ImageButton
+        android:id="@+id/announcementDismiss"
+        android:layout_width="@dimen/piulink_touch_target"
+        android:layout_height="@dimen/piulink_touch_target"
+        android:layout_marginEnd="3dp"
+        android:background="?android:attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/dismiss_official_announcements"
+        android:scaleType="center"
+        android:src="@drawable/ic_dialog_close" />
+</com.limelight.piulink.Announcements>

@@ -1,0 +1,357 @@
+--- a/Limelight/Limelight-Info.plist
++++ b/Limelight/Limelight-Info.plist
+@@ -83,0 +84,4 @@
++	<key>UIBackgroundModes</key>
++	<array>
++		<string>audio</string>
++	</array>
+--- a/Limelight/Stream/VideoDecoderRenderer.h
++++ b/Limelight/Stream/VideoDecoderRenderer.h
+@@ -18,0 +19,6 @@
++#if !TARGET_OS_TV
++@property (nonatomic, readonly) AVSampleBufferDisplayLayer *pictureInPictureLayer;
++- (void)setPictureInPictureActive:(BOOL)active;
++- (void)setPictureInPicturePaused:(BOOL)paused;
++#endif
++
+--- a/Limelight/Stream/VideoDecoderRenderer.m
++++ b/Limelight/Stream/VideoDecoderRenderer.m
+@@ -37,0 +38,3 @@
++    NSTimer *_pictureInPictureTimer;
++    BOOL _pictureInPicturePaused;
++    BOOL _loggedPictureInPictureBackgroundFrame;
+@@ -115,0 +119,29 @@
++- (AVSampleBufferDisplayLayer *)pictureInPictureLayer {
++    return displayLayer;
++}
++
++- (void)setPictureInPictureActive:(BOOL)active {
++    if (active == (_pictureInPictureTimer != nil)) return;
++    if (!active) {
++        [_pictureInPictureTimer invalidate];
++        _pictureInPictureTimer = nil;
++        [self setPictureInPicturePaused:NO];
++        return;
++    }
++    // Display-link ticks stop when the application's scene goes into the background.
++    __weak typeof(self) weakSelf = self;
++    _loggedPictureInPictureBackgroundFrame = NO;
++    NSTimeInterval interval = 1.0 / MAX(15, MIN(frameRate, 60));
++    _pictureInPictureTimer = [NSTimer timerWithTimeInterval:interval repeats:YES block:^(NSTimer *timer) {
++        [weakSelf displayLinkCallback:nil];
++    }];
++    [NSRunLoop.mainRunLoop addTimer:_pictureInPictureTimer forMode:NSRunLoopCommonModes];
++}
++
++- (void)setPictureInPicturePaused:(BOOL)paused {
++    if (paused == _pictureInPicturePaused) return;
++    _pictureInPicturePaused = paused;
++    PLSetPictureInPictureAudioPaused(paused);
++    if (!paused) PLRequestIdrFrame();
++}
++
+@@ -143,0 +176 @@
++    if (sender && _pictureInPictureTimer) return;
+@@ -156,0 +190,3 @@
++#if !TARGET_OS_TV
++        int status = _pictureInPicturePaused ? DR_OK : DrSubmitDecodeUnit(du);
++#else
+@@ -157,0 +194 @@
++#endif
+@@ -164 +201 @@
+-        if (framePacing) {
++        if (framePacing && sender) {
+@@ -189,0 +227,5 @@
++#if !TARGET_OS_TV
++    dispatch_async(dispatch_get_main_queue(), ^{
++        [self setPictureInPictureActive:NO];
++    });
++#endif
+@@ -575 +617,9 @@
+-        [self reinitializeDisplayLayer];
++#if !TARGET_OS_TV
++        if (_pictureInPictureTimer) {
++            // AVKit keeps a reference to this layer for the floating window.
++            [displayLayer flush];
++        } else
++#endif
++        {
++            [self reinitializeDisplayLayer];
++        }
+@@ -648 +698,9 @@
+-    // Enqueue the next frame
++#if !TARGET_OS_TV
++    if (_pictureInPictureTimer) {
++        CFArrayRef attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, true);
++        if (attachments && CFArrayGetCount(attachments)) {
++            CFMutableDictionaryRef info = (CFMutableDictionaryRef)CFArrayGetValueAtIndex(attachments, 0);
++            CFDictionarySetValue(info, kCMSampleAttachmentKey_DisplayImmediately, kCFBooleanTrue);
++        }
++    }
++#endif
+@@ -649,0 +708,7 @@
++#if !TARGET_OS_TV
++    if (_pictureInPictureTimer && !_loggedPictureInPictureBackgroundFrame &&
++        UIApplication.sharedApplication.applicationState == UIApplicationStateBackground) {
++        _loggedPictureInPictureBackgroundFrame = YES;
++        NSLog(@"PiuLink picture in picture queued a background video frame");
++    }
++#endif
+--- a/Limelight/Stream/StreamManager.h
++++ b/Limelight/Stream/StreamManager.h
+@@ -13,0 +14 @@
++@class VideoDecoderRenderer;
+@@ -18,0 +20 @@
++@property (nonatomic, weak, readonly) VideoDecoderRenderer *pictureInPictureRenderer;
+--- a/Limelight/Stream/StreamManager.m
++++ b/Limelight/Stream/StreamManager.m
+@@ -29,0 +30 @@
++@property (nonatomic, weak, readwrite) VideoDecoderRenderer *pictureInPictureRenderer;
+@@ -194,0 +196,3 @@
++#if !TARGET_OS_TV
++        self.pictureInPictureRenderer = renderer;
++#endif
+--- a/Limelight/Stream/Connection.m
++++ b/Limelight/Stream/Connection.m
+@@ -246,0 +247,3 @@
++#if !TARGET_OS_TV
++    PLSetPictureInPictureAudioPaused(NO);
++#endif
+@@ -304,0 +308,6 @@
++static atomic_bool pictureInPictureAudioPaused;
++
++void PLSetPictureInPictureAudioPaused(BOOL paused) {
++    atomic_store(&pictureInPictureAudioPaused, paused);
++}
++
+@@ -318,0 +328 @@
++    if (atomic_load(&pictureInPictureAudioPaused)) return;
+@@ -350,0 +361,3 @@
++#if !TARGET_OS_TV
++    if (atomic_load(&pictureInPictureAudioPaused)) return;
++#endif
+--- a/Limelight/ViewControllers/SettingsViewController.m
++++ b/Limelight/ViewControllers/SettingsViewController.m
+@@ -11,0 +12 @@
++#import "../PLPictureInPicture.h"
+@@ -370,0 +372,5 @@
++}
++
++- (void)plChangePictureInPicture:(UISegmentedControl *)control {
++    [NSUserDefaults.standardUserDefaults setBool:control.selectedSegmentIndex == 1
++                                         forKey:PLPictureInPicturePreference];
+@@ -426,0 +433,12 @@
++
++    if (AVPictureInPictureController.isPictureInPictureSupported) {
++        UISegmentedControl *pip = [[UISegmentedControl alloc] initWithItems:@[
++            PLClientText(@"Off", @"关闭"), PLClientText(@"On", @"开启")
++        ]];
++        pip.selectedSegmentIndex = PLPictureInPictureOnBackground() ? 1 : 0;
++        pip.accessibilityIdentifier = @"piulink.settings.picture-in-picture";
++        [pip addTarget:self action:@selector(plChangePictureInPicture:)
++      forControlEvents:UIControlEventValueChanged];
++        PLSettingsAddControl(picture, PLClientText(@"Picture in Picture when leaving the app",
++                                                 @"离开应用时进入画中画"), pip);
++    }
+--- a/Limelight/ViewControllers/StreamFrameViewController.m
++++ b/Limelight/ViewControllers/StreamFrameViewController.m
+@@ -18,0 +19 @@
++#import "../PLPictureInPicture.h"
+@@ -39,0 +41,5 @@
++
++#if !TARGET_OS_TV
++@interface StreamFrameViewController () <AVPictureInPictureControllerDelegate, AVPictureInPictureSampleBufferPlaybackDelegate>
++@end
++#endif
+@@ -76,0 +83,4 @@
++    AVPictureInPictureController *_pictureInPicture;
++    BOOL _pictureInPictureStarting;
++    BOOL _pictureInPicturePaused;
++    BOOL _pictureInPictureRestoring;
+@@ -184,0 +195 @@
++#if TARGET_OS_TV
+@@ -198,0 +210,9 @@
++#else
++    NSNotificationCenter *notifications = NSNotificationCenter.defaultCenter;
++    [notifications addObserver:self selector:@selector(applicationWillResignActive:)
++                           name:UISceneWillDeactivateNotification object:nil];
++    [notifications addObserver:self selector:@selector(applicationDidBecomeActive:)
++                           name:UISceneDidActivateNotification object:nil];
++    [notifications addObserver:self selector:@selector(applicationDidEnterBackground:)
++                           name:UISceneDidEnterBackgroundNotification object:nil];
++#endif
+@@ -722,0 +743,6 @@
++            if (_pictureInPicture) {
++                UIButton *pip = [self streamMenuButton:PLClientText(@"Picture in Picture", @"画中画")
++                    symbol:@"pip.enter" action:@selector(startStreamPictureInPicture)];
++                pip.accessibilityIdentifier = @"piulink.stream.picture-in-picture";
++                [_streamMenuContent addArrangedSubview:pip];
++            }
+@@ -823,0 +850,123 @@
++- (void)prepareStreamPictureInPicture {
++    if (!AVPictureInPictureController.isPictureInPictureSupported) return;
++    AVSampleBufferDisplayLayer *layer = _streamMan.pictureInPictureRenderer.pictureInPictureLayer;
++    if (!layer || _pictureInPicture.contentSource.sampleBufferDisplayLayer == layer ||
++        _pictureInPicture.isPictureInPictureActive || _pictureInPictureStarting) return;
++
++    AVPictureInPictureControllerContentSource *source =
++        [[AVPictureInPictureControllerContentSource alloc] initWithSampleBufferDisplayLayer:layer playbackDelegate:self];
++    _pictureInPicture = [[AVPictureInPictureController alloc] initWithContentSource:source];
++    _pictureInPicture.delegate = self;
++    _pictureInPicture.requiresLinearPlayback = YES;
++    _pictureInPicture.canStartPictureInPictureAutomaticallyFromInline = PLPictureInPictureOnBackground();
++}
++
++- (void)startStreamPictureInPicture {
++    if (!_pictureInPicture.isPictureInPicturePossible) {
++        [self showPictureInPictureError];
++        return;
++    }
++    _pictureInPictureStarting = YES;
++    [self closeStreamMenu];
++    [_pictureInPicture startPictureInPicture];
++}
++
++- (void)showPictureInPictureError {
++    if (self.presentedViewController) return;
++    UIAlertController *alert = [UIAlertController alertControllerWithTitle:PLClientText(@"Picture in Picture", @"画中画")
++        message:PLClientText(@"Picture in Picture is unavailable for the current stream.", @"当前串流暂时无法开启画中画。")
++        preferredStyle:UIAlertControllerStyleAlert];
++    [alert addAction:[UIAlertAction actionWithTitle:PLClientText(@"OK", @"好") style:UIAlertActionStyleDefault handler:nil]];
++    [self presentViewController:alert animated:YES completion:nil];
++}
++
++- (void)endStreamPictureInPicture {
++    _pictureInPicture.delegate = nil;
++    [_pictureInPicture stopPictureInPicture];
++    _pictureInPicture = nil;
++    _pictureInPictureStarting = NO;
++    _pictureInPictureRestoring = NO;
++    _pictureInPicturePaused = NO;
++    _streamView.userInteractionEnabled = YES;
++    [_streamMan.pictureInPictureRenderer setPictureInPictureActive:NO];
++}
++
++- (void)pictureInPictureControllerWillStartPictureInPicture:(AVPictureInPictureController *)controller {
++    _pictureInPictureStarting = YES;
++    _streamView.userInteractionEnabled = NO;
++    [self closeStreamMenu];
++    [_inactivityTimer invalidate];
++    _inactivityTimer = nil;
++    [_streamMan.pictureInPictureRenderer setPictureInPictureActive:YES];
++    NSLog(@"PiuLink picture in picture preparing");
++}
++
++- (void)pictureInPictureControllerDidStartPictureInPicture:(AVPictureInPictureController *)controller {
++    _pictureInPictureStarting = NO;
++    NSLog(@"PiuLink picture in picture started");
++}
++
++- (void)pictureInPictureController:(AVPictureInPictureController *)controller failedToStartPictureInPictureWithError:(NSError *)error {
++    _pictureInPictureStarting = NO;
++    _streamView.userInteractionEnabled = YES;
++    [_streamMan.pictureInPictureRenderer setPictureInPictureActive:NO];
++    NSLog(@"PiuLink picture in picture failed: %@", error);
++    if (self.viewIfLoaded.window.windowScene.activationState == UISceneActivationStateBackground) {
++        [self returnToMainFrame];
++    } else {
++        [self showPictureInPictureError];
++    }
++}
++
++- (void)pictureInPictureController:(AVPictureInPictureController *)controller
++    restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:(void (^)(BOOL))completion {
++    _pictureInPictureRestoring = self.navigationController.topViewController == self;
++    completion(_pictureInPictureRestoring);
++}
++
++- (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController *)controller {
++    _pictureInPictureStarting = NO;
++    _pictureInPicturePaused = NO;
++    _streamView.userInteractionEnabled = YES;
++    [_streamMan.pictureInPictureRenderer setPictureInPictureActive:NO];
++    BOOL restoring = _pictureInPictureRestoring;
++    _pictureInPictureRestoring = NO;
++    NSLog(@"PiuLink picture in picture stopped (restoring: %@)", restoring ? @"yes" : @"no");
++    if (!restoring && self.viewIfLoaded.window.windowScene.activationState == UISceneActivationStateBackground) {
++        [self returnToMainFrame];
++        return;
++    }
++    [self restoreStreamKeyboardFocus];
++    if (restoring && PLPictureInPictureOnBackground()) {
++        // Keep one controller for the layer throughout its lifetime.
++        controller.canStartPictureInPictureAutomaticallyFromInline = NO;
++        dispatch_async(dispatch_get_main_queue(), ^{
++            if (self->_pictureInPicture == controller)
++                controller.canStartPictureInPictureAutomaticallyFromInline = YES;
++        });
++    }
++}
++
++- (void)pictureInPictureController:(AVPictureInPictureController *)controller setPlaying:(BOOL)playing {
++    _pictureInPicturePaused = !playing;
++    [_streamMan.pictureInPictureRenderer setPictureInPicturePaused:!playing];
++    [controller invalidatePlaybackState];
++    NSLog(@"PiuLink picture in picture %@", playing ? @"resumed" : @"paused");
++}
++
++- (BOOL)pictureInPictureControllerIsPlaybackPaused:(AVPictureInPictureController *)controller {
++    return _pictureInPicturePaused;
++}
++
++- (CMTimeRange)pictureInPictureControllerTimeRangeForPlayback:(AVPictureInPictureController *)controller {
++    return CMTimeRangeMake(kCMTimeZero, kCMTimePositiveInfinity);
++}
++
++- (void)pictureInPictureController:(AVPictureInPictureController *)controller didTransitionToRenderSize:(CMVideoDimensions)size {
++}
++
++- (void)pictureInPictureController:(AVPictureInPictureController *)controller skipByInterval:(CMTime)interval
++    completionHandler:(void (^)(void))completion {
++    completion();
++}
++
+@@ -841,0 +991,3 @@
++#if !TARGET_OS_TV
++        [self endStreamPictureInPicture];
++#endif
+@@ -933,0 +1086 @@
++    [self endStreamPictureInPicture];
+@@ -945,0 +1099,4 @@
++#if !TARGET_OS_TV
++    if (notification.object != self.viewIfLoaded.window.windowScene ||
++        _pictureInPictureStarting || _pictureInPicture.isPictureInPictureActive) return;
++#endif
+@@ -971 +1128,2 @@
+-    if (!_streamMenuOpen && !self.presentedViewController &&
++    if (!_streamMenuOpen && !self.presentedViewController && !_pictureInPictureStarting &&
++        !_pictureInPicture.isPictureInPictureActive &&
+@@ -980 +1138,2 @@
+-    [self restoreStreamKeyboardFocus];
++    if (notification.object != self.viewIfLoaded.window.windowScene) return;
++    if (!_pictureInPicture.isPictureInPictureActive) [self restoreStreamKeyboardFocus];
+@@ -991 +1150,19 @@
+-- (void)applicationDidEnterBackground:(UIApplication *)application {
++- (void)applicationDidEnterBackground:(NSNotification *)notification {
++#if !TARGET_OS_TV
++    UIScene *scene = self.viewIfLoaded.window.windowScene;
++    if (notification.object != scene) return;
++    if (_pictureInPictureStarting || _pictureInPicture.isPictureInPictureActive) return;
++    if (_pictureInPicture.canStartPictureInPictureAutomaticallyFromInline &&
++        _pictureInPicture.isPictureInPicturePossible) {
++        // Scene notifications and AVKit's automatic transition can arrive in either order.
++        __weak typeof(self) weakSelf = self;
++        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
++            typeof(self) self = weakSelf;
++            if (self && scene.activationState == UISceneActivationStateBackground &&
++                !self->_pictureInPictureStarting && !self->_pictureInPicture.isPictureInPictureActive) {
++                [self returnToMainFrame];
++            }
++        });
++        return;
++    }
++#endif
+@@ -1273,0 +1451,3 @@
++#if !TARGET_OS_TV
++    [self prepareStreamPictureInPicture];
++#endif

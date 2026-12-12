@@ -1,0 +1,270 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:firewall="http://wixtoolset.org/schemas/v4/wxs/firewall"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Id="ATIPiuLabs.PiuLink.Host"
+           Name="PiuLink Host"
+           Manufacturer="ATIPiu Labs"
+           Version="$(var.HostVersion)"
+           Codepage="936" Language="2052"
+           Scope="perMachine">
+    <ui:WixUI Id="WixUI_Minimal" />
+    <UIRef Id="WixUI_ErrorProgressText" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
+    <Property Id="PIULINK_WINDOWS_BUILD">
+      <RegistrySearch Id="WindowsBuildNumber" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+                      Name="CurrentBuildNumber" Type="raw" Bitness="always64" />
+    </Property>
+    <Launch Condition="Installed OR (VersionNT64 AND PIULINK_WINDOWS_BUILD &gt;= 17763)"
+            Message="PiuLink 被控端需要 64 位 Windows 10 版本 1809（内部版本 17763）或更高版本。" />
+    <?if "$(var.LocalMicComputer)" != "" ?>
+    <MajorUpgrade IgnoreLanguage="yes" Schedule="afterInstallInitialize" DowngradeErrorMessage="已安装较新版本的 PiuLink 被控端。" />
+    <Property Id="PIULINK_LOCAL_MIC_SERVICE">
+      <RegistrySearch Id="LocalBoundMicrophone" Root="HKLM" Key="SYSTEM\CurrentControlSet\Enum\ROOT\PIULINKVIRTUALMICROPHONE\0000" Name="Service" Type="raw" />
+    </Property>
+    <Launch Condition='Installed OR (WIX_UPGRADE_DETECTED AND ComputerName ~= "$(var.LocalMicComputer)" AND PIULINK_LOCAL_MIC_SERVICE ~= "SteamStreamingMicrophone")' Message="请在已安装 PiuLink 被控端并绑定麦克风的原电脑上使用此开发安装包。" />
+    <?elseif $(var.RustEngine) = 1 ?>
+    <MajorUpgrade IgnoreLanguage="yes" Schedule="afterInstallInitialize" DowngradeErrorMessage="已安装较新版本的 PiuLink 被控端。" />
+    <?else?>
+    <MajorUpgrade IgnoreLanguage="yes" DowngradeErrorMessage="已安装较新版本的 PiuLink 被控端。" />
+    <?endif?>
+    <!-- ShareTarget shares the Host .NET 8 runtime in INSTALLFOLDER via the
+         native launcher in ShareTarget\ so the runtime is packaged once. -->
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" MaximumUncompressedMediaSize="1024" />
+    <Property Id="INSTALLFOLDER" Secure="yes">
+      <RegistrySearch Id="PreviousHostInstallFolder" Root="HKLM" Key="Software\ATIPiu Labs\PiuLink Host"
+                      Name="InstallLocation" Type="raw" Bitness="always64" />
+    </Property>
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" Sequence="execute" />
+    <Property Id="PIULINK_SUITE_INSTALL" Secure="yes" />
+    <?if $(var.RustEngine) = 1 ?>
+    <Property Id="PIULINK_RUST_SUNSHINE_COEXISTENCE" Value="1" />
+    <Property Id="PIULINK_EXISTING_RUST_SERVICE">
+      <RegistrySearch Id="ExistingRustServicePath" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\PiuLinkRustStream" Name="ImagePath" Type="raw" />
+    </Property>
+    <Property Id="PIULINK_EXISTING_SUNSHINE_SERVICE">
+      <RegistrySearch Id="ExistingSunshineServicePath" Root="HKLM" Key="SYSTEM\CurrentControlSet\Services\SunshineService" Name="ImagePath" Type="raw" />
+    </Property>
+    <!-- Delimit complete paths with a character unavailable in filenames. AppSearch prefixes raw expandable strings with #%. -->
+    <SetProperty Id="KnownLegacySunshineImages" Value="|[INSTALLFOLDER]\engine\tools\sunshinesvc.exe|&quot;[INSTALLFOLDER]\engine\tools\sunshinesvc.exe&quot;|#%[INSTALLFOLDER]\engine\tools\sunshinesvc.exe|#%&quot;[INSTALLFOLDER]\engine\tools\sunshinesvc.exe&quot;|" Before="LaunchConditions" />
+    <SetProperty Id="KnownLegacyEngineImages" Value="|[INSTALLFOLDER]\engine\tools\PiuLink.Engine.Service.exe|&quot;[INSTALLFOLDER]\engine\tools\PiuLink.Engine.Service.exe&quot;|#%[INSTALLFOLDER]\engine\tools\PiuLink.Engine.Service.exe|#%&quot;[INSTALLFOLDER]\engine\tools\PiuLink.Engine.Service.exe&quot;|" Before="LaunchConditions" />
+    <SetProperty Id="SunshineImage" Value="|[PIULINK_EXISTING_SUNSHINE_SERVICE]|" Before="LaunchConditions" />
+    <Launch Condition="Installed OR NOT WIX_UPGRADE_DETECTED OR PIULINK_EXISTING_RUST_SERVICE OR NOT PIULINK_EXISTING_SUNSHINE_SERVICE OR KnownLegacySunshineImages ~&gt;&lt; SunshineImage OR KnownLegacyEngineImages ~&gt;&lt; SunshineImage"
+            Message="旧版 PiuLink 被控端和独立 Sunshine 共用服务名。请先核对旧版服务归属，再升级。" />
+    <Property Id="PIULINK_HOST_TRAY_STARTUP_DEFAULT" Secure="yes">
+      <RegistrySearch Id="ExistingTrayStartupDefault" Root="HKLM" Key="Software\ATIPiu Labs\PiuLink Host"
+                      Name="TrayStartupDefault" Type="raw" Bitness="always64" />
+    </Property>
+    <?endif?>
+    <?if $(var.PublicPreview) = 1 ?>
+    <Property Id="PIULINK_REGISTER_SHARE" Secure="yes" />
+    <?endif?>
+    <?if $(var.DriverLayoutTest) = 1 ?>
+    <Launch Condition="Installed" Message="此安装包仅供打包验证。请改用包含 Windows 签名驱动的正式安装包。" />
+    <?endif?>
+    <?if $(var.BundleMicrophone) = 1 ?>
+    <CustomAction Id="InstallBundledMicrophone" Directory="INSTALLFOLDER"
+                  ExeCommand="&quot;[INSTALLFOLDER]PiuLink.Host.exe&quot; --msi-install-microphone [ProductCode]" Execute="deferred" Impersonate="no" Return="check" />
+    <CustomAction Id="RollbackBundledMicrophone" Directory="INSTALLFOLDER"
+                  ExeCommand="&quot;[INSTALLFOLDER]PiuLink.Host.exe&quot; --msi-rollback-microphone [ProductCode]" Execute="rollback" Impersonate="no" Return="check" />
+    <CustomAction Id="CommitBundledMicrophone" Directory="INSTALLFOLDER"
+                  ExeCommand="&quot;[INSTALLFOLDER]PiuLink.Host.exe&quot; --msi-commit-microphone [ProductCode]" Execute="commit" Impersonate="no" Return="check" />
+    <?endif?>
+    <?if $(var.BundleMicrophone) = 1 ?>
+    <CustomAction Id="RemoveOwnedMicrophoneDevice" Directory="System64Folder"
+                  ExeCommand="&quot;[System64Folder]pnputil.exe&quot; /remove-device &quot;ROOT\PIULINKVIRTUALMICROPHONE\0000&quot;"
+                  Execute="commit" Impersonate="no" Return="ignore" />
+    <?endif?>
+    <?if $(var.BundleVirtualDisplay) = 1 ?>
+    <Property Id="PIULINK_DISPLAY_DEVICE_NAME">
+      <RegistrySearch Id="OwnedDisplayDeviceName" Root="HKLM" Key="SYSTEM\CurrentControlSet\Enum\ROOT\DISPLAY\PIULINK"
+                      Name="FriendlyName" Type="raw" Bitness="always64" />
+    </Property>
+    <CustomAction Id="InstallBundledVirtualDisplay" Directory="INSTALLFOLDER"
+                  ExeCommand="&quot;[INSTALLFOLDER]PiuLink.Host.exe&quot; --msi-install-display [ProductCode]"
+                  Execute="deferred" Impersonate="no" Return="check" />
+    <CustomAction Id="RollbackBundledVirtualDisplay" Directory="INSTALLFOLDER"
+                  ExeCommand="&quot;[INSTALLFOLDER]PiuLink.Host.exe&quot; --msi-rollback-display [ProductCode]"
+                  Execute="rollback" Impersonate="no" Return="check" />
+    <CustomAction Id="CommitBundledVirtualDisplay" Directory="INSTALLFOLDER"
+                  ExeCommand="&quot;[INSTALLFOLDER]PiuLink.Host.exe&quot; --msi-commit-display [ProductCode]"
+                  Execute="commit" Impersonate="no" Return="ignore" />
+    <CustomAction Id="RemoveOwnedVirtualDisplay" Directory="System64Folder"
+                  ExeCommand="&quot;[System64Folder]pnputil.exe&quot; /remove-device &quot;ROOT\DISPLAY\PIULINK&quot;"
+                  Execute="commit" Impersonate="no" Return="ignore" />
+    <?endif?>
+    <?if $(var.ShareEnabled) = 1 ?>
+    <?if $(var.PublicPreview) = 1 ?>
+    <?define ShareRegistrationReturn = "ignore" ?>
+    <?else?>
+    <?define ShareRegistrationReturn = "check" ?>
+    <?endif?>
+    <CustomAction Id="RegisterPiuLinkShareTarget" Directory="System64Folder"
+                  ExeCommand="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]Register-ShareTarget.ps1&quot; -Action Register"
+                  Execute="deferred" Impersonate="yes" Return="$(var.ShareRegistrationReturn)" />
+    <CustomAction Id="UnregisterPiuLinkShareTarget" Directory="System64Folder"
+                  ExeCommand="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]Register-ShareTarget.ps1&quot; -Action Unregister"
+                  Execute="deferred" Impersonate="yes" Return="ignore" />
+    <?endif?>
+    <CustomAction Id="SecureHostInstallFolder" Directory="System64Folder"
+                  ExeCommand="&quot;[System64Folder]icacls.exe&quot; &quot;[INSTALLFOLDER].&quot; /inheritance:r /grant:r &quot;*S-1-5-18:(OI)(CI)F&quot; /grant:r &quot;*S-1-5-32-544:(OI)(CI)F&quot; /grant:r &quot;*S-1-5-32-545:(OI)(CI)RX&quot;"
+                  Execute="deferred" Impersonate="no" Return="check" />
+    <?if $(var.RustEngine) = 1 ?>
+    <CustomAction Id="GrantInteractiveRustStreamControl" Directory="System64Folder"
+                  ExeCommand="&quot;[System64Folder]sc.exe&quot; sdset PiuLinkRustStream D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWRPWPLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)"
+                  Execute="deferred" Impersonate="no" Return="ignore" />
+    <?endif?>
+    <CustomAction Id="CleanupLegacyPiuLinkServiceOnInstall" Directory="System64Folder"
+                  ExeCommand="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoP -W Hidden -C &quot;if((gp 'HKLM:\SYSTEM\CurrentControlSet\Services\SunshineService' -EA 0).ImagePath -like '*PiuLink Host*'){sc.exe stop SunshineService;sc.exe delete SunshineService}&quot;"
+                  Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="CleanupPiuLinkDisplayRecoveryOnUninstall" Directory="System64Folder"
+                  ExeCommand="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoP -W Hidden -C &quot;ri (Join-Path $env:LOCALAPPDATA PiuLink\DisplayRecovery) -Rec -Fo -EA 0&quot;"
+                  Execute="deferred" Impersonate="yes" Return="ignore" />
+    <CustomAction Id="StopPiuLinkHostOnUninstall" Directory="System64Folder"
+                  ExeCommand="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -WindowStyle Hidden -Command &quot;Stop-Process -Name 'PiuLink.Host' -Force -ErrorAction SilentlyContinue&quot;"
+                  Execute="deferred" Impersonate="no" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="SecureHostInstallFolder" After="InstallFiles" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+      <?if $(var.RustEngine) = 1 ?>
+      <Custom Action="GrantInteractiveRustStreamControl" After="InstallServices" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+      <?endif?>
+      <?if $(var.BundleMicrophone) = 1 ?>
+      <Custom Action="RollbackBundledMicrophone" After="InstallFiles" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+      <Custom Action="InstallBundledMicrophone" After="RollbackBundledMicrophone" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+      <Custom Action="CommitBundledMicrophone" After="InstallBundledMicrophone" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+      <Custom Action="RemoveOwnedMicrophoneDevice" Before="InstallFinalize"
+              Condition="Installed AND REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <?endif?>
+      <?if $(var.BundleVirtualDisplay) = 1 ?>
+      <?if $(var.BundleMicrophone) = 1 ?>
+      <Custom Action="RollbackBundledVirtualDisplay" After="CommitBundledMicrophone" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+      <?else?>
+      <Custom Action="RollbackBundledVirtualDisplay" After="InstallFiles" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+      <?endif?>
+      <Custom Action="InstallBundledVirtualDisplay" After="RollbackBundledVirtualDisplay" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+      <Custom Action="CommitBundledVirtualDisplay" After="InstallBundledVirtualDisplay" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+      <Custom Action="RemoveOwnedVirtualDisplay" Before="InstallFinalize"
+              Condition="Installed AND REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND PIULINK_DISPLAY_DEVICE_NAME=&quot;PiuLink Virtual Display&quot;" />
+      <?endif?>
+      <?if $(var.ShareEnabled) = 1 ?>
+      <?if $(var.PublicPreview) = 1 ?>
+      <Custom Action="RegisterPiuLinkShareTarget" After="InstallFiles" Condition="NOT (REMOVE~=&quot;ALL&quot;) AND PIULINK_REGISTER_SHARE&lt;&gt;&quot;0&quot;" />
+      <?else?>
+      <Custom Action="RegisterPiuLinkShareTarget" After="InstallFiles" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+      <?endif?>
+      <Custom Action="UnregisterPiuLinkShareTarget" Before="RemoveFiles" Condition="Installed AND REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <?endif?>
+      <Custom Action="StopPiuLinkHostOnUninstall" Before="RemoveFiles" Condition="Installed AND REMOVE=&quot;ALL&quot;" />
+      <Custom Action="CleanupLegacyPiuLinkServiceOnInstall" Before="InstallServices" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+      <Custom Action="CleanupPiuLinkDisplayRecoveryOnUninstall" Before="InstallFinalize" Condition="Installed AND REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StandaloneHostShortcut" Guid="3C9239AF-C2D6-48F3-94DE-CF57A705EB39" Condition="NOT PIULINK_SUITE_INSTALL">
+        <Shortcut Id="StandaloneHostMenu" Name="PiuLink 被控端" Target="[INSTALLFOLDER]PiuLink.Host.exe" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKCU" Key="Software\ATIPiu Labs\PiuLink Host" Name="StandaloneShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+    <StandardDirectory Id="DesktopFolder">
+      <Component Id="PiuLinkDesktopShortcut" Guid="A4C9E2B1-7D38-4F6A-9E12-5B8C3D1F4A09" Condition="NOT PIULINK_SUITE_INSTALL">
+        <Shortcut Id="PiuLinkHostDesktopShortcut"
+                  Name="PiuLink Host"
+                  Description="Manage remote streaming on this PC"
+                  Target="[INSTALLFOLDER]PiuLink.Host.exe"
+                  WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKCU"
+                       Key="Software\ATIPiu Labs\PiuLink Host"
+                       Name="DesktopShortcut"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="CompanyFolder" Name="ATIPiu Labs">
+        <Directory Id="INSTALLFOLDER" Name="PiuLink Host">
+          <Component Id="HostInstallLocation" Guid="1C8B6CFE-A211-409B-A5F0-B0766963ACED">
+            <RemoveRegistryValue Id="RemovePiuLinkHostRunValue"
+                                 Root="HKCU"
+                                 Key="Software\Microsoft\Windows\CurrentVersion\Run"
+                                 Name="PiuLink Host" />
+            <RegistryValue Root="HKLM" Key="Software\ATIPiu Labs\PiuLink Host" Name="InstallLocation"
+                           Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+          </Component>
+          <Component Id="HostSendToPhoneVerb" Guid="CB5F4E91-3FCF-4C56-8883-E5E601F040C8" Bitness="always64">
+            <RegistryKey Root="HKLM" Key="Software\Classes\*\shell\PiuLink.Send">
+              <RegistryValue Type="string" Value="发送到 PiuLink 手机" />
+              <RegistryValue Name="MultiSelectModel" Type="string" Value="Single" />
+              <RegistryValue Name="Icon" Type="string" Value="[INSTALLFOLDER]PiuLink.Host.exe,0" />
+              <RegistryValue Key="command" Type="string" Value="&quot;[INSTALLFOLDER]PiuLink.Host.exe&quot; --send &quot;%1&quot;" KeyPath="yes" />
+            </RegistryKey>
+          </Component>
+          <?if $(var.RustEngine) = 1 ?>
+          <!-- An absent HKCU Run entry was the old opt-out. Default on only for fresh installations. -->
+          <Component Id="HostTrayStartupDefault" Guid="2E13CE10-D5E5-4938-A463-A4C65A54BB4D"
+                     Condition="(NOT Installed AND NOT WIX_UPGRADE_DETECTED) OR PIULINK_HOST_TRAY_STARTUP_DEFAULT">
+            <RegistryValue Root="HKLM" Key="Software\ATIPiu Labs\PiuLink Host" Name="TrayStartupDefault"
+                           Type="integer" Value="1" KeyPath="yes" />
+          </Component>
+          <?endif?>
+          <Files Include="$(var.PublishDir)\**">
+            <Exclude Files="$(var.PublishDir)\**\*.pdb" />
+            <?if $(var.RustEngine) = 1 ?>
+            <Exclude Files="$(var.PublishDir)\engine\piulink-stream-service.exe" />
+            <?endif?>
+          </Files>
+          <?if $(var.RustEngine) = 1 ?>
+          <Directory Id="ENGINEFOLDER" Name="engine">
+            <Component Id="PiuLinkRustServiceComponent" Guid="39360C2C-30A1-4AE7-A9CD-D2EA4C2764B3">
+              <File Id="RustServiceFile" Source="$(var.PublishDir)\engine\piulink-stream-service.exe" KeyPath="yes" />
+              <ServiceInstall Id="RustServiceInstall" Name="PiuLinkRustStream" DisplayName="PiuLink Rust Streaming Service" Description="Starts the PiuLink streaming Host in the signed-in console session." Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" />
+              <ServiceControl Id="RustServiceControl" Name="PiuLinkRustStream" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+                <firewall:FirewallException Id="RustEnginePairingTls" Name="PiuLink stream pairing TLS" Program="[ENGINEFOLDER]piulink-stream-host.exe" Port="48984" Protocol="tcp" Profile="all" Scope="any" IgnoreFailure="yes" />
+                <firewall:FirewallException Id="RustEngineDiscovery" Name="PiuLink stream discovery" Program="[ENGINEFOLDER]piulink-stream-host.exe" Port="48989" Protocol="tcp" Profile="all" Scope="any" IgnoreFailure="yes" />
+                <firewall:FirewallException Id="RustEngineSession" Name="PiuLink stream session" Program="[ENGINEFOLDER]piulink-stream-host.exe" Port="49010" Protocol="tcp" Profile="all" Scope="any" IgnoreFailure="yes" />
+                <firewall:FirewallException Id="RustEngineVideo" Name="PiuLink video" Program="[ENGINEFOLDER]piulink-stream-host.exe" Port="48998" Protocol="udp" Profile="all" Scope="any" IgnoreFailure="yes" />
+                <firewall:FirewallException Id="RustEngineControl" Name="PiuLink stream control" Program="[ENGINEFOLDER]piulink-stream-host.exe" Port="48999" Protocol="udp" Profile="all" Scope="any" IgnoreFailure="yes" />
+                <firewall:FirewallException Id="RustEngineAudio" Name="PiuLink audio" Program="[ENGINEFOLDER]piulink-stream-host.exe" Port="49000" Protocol="udp" Profile="all" Scope="any" IgnoreFailure="yes" />
+            </Component>
+          </Directory>
+          <?endif?>
+          <Component Id="PiuLinkWebAccessFirewall" Guid="50F1A9CA-F63D-4AD4-B473-22F36939E3A8">
+            <firewall:FirewallException Id="WebAccessDirectUdp" Name="PiuLink browser direct access"
+                Program="[INSTALLFOLDER]piulink-web-host.exe" Port="52620-52635" Protocol="udp" Profile="all" Scope="any" IgnoreFailure="yes" />
+          </Component>
+          <Component Id="PiuLinkDisplayCompanionFirewall" Guid="EAC7BD67-C084-43DF-88F2-C20D711C2C80">
+            <firewall:FirewallException Id="DisplayCompanionFirewallException"
+                                        Name="PiuLink display discovery"
+                                        Program="[INSTALLFOLDER]PiuLink.Host.exe"
+                                        Port="48011"
+                                        Protocol="tcp"
+                                        Profile="all"
+                                        Scope="any"
+                                        IgnoreFailure="yes" />
+            <firewall:FirewallException Id="FileTransferFirewallException"
+                                        Name="PiuLink file transfer"
+                                        Program="[INSTALLFOLDER]PiuLink.Host.exe"
+                                        Port="48012"
+                                        Protocol="tcp"
+                                        Profile="all"
+                                        Scope="any"
+                                        IgnoreFailure="yes" />
+            <firewall:FirewallException Id="DirectTunnelUdpFirewallException"
+                                        Name="PiuLink direct P2P tunnel"
+                                        Program="[INSTALLFOLDER]piulink-direct.exe"
+                                        Protocol="udp"
+                                        Profile="all"
+                                        Scope="any"
+                                        IgnoreFailure="yes" />
+            <RegistryValue Root="HKLM"
+                           Key="Software\ATIPiu Labs\PiuLink Host"
+                           Name="DisplayCompanionFirewall"
+                           Type="integer"
+                           Value="1"
+                           KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+  </Package>
+</Wix>

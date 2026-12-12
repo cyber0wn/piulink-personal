@@ -1,0 +1,18 @@
+--- a/Moonlight.xcodeproj/project.pbxproj
++++ b/Moonlight.xcodeproj/project.pbxproj
+@@ -247,1 +247,2 @@
+-		FB290CFD19B2C406004C83CF /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
++		FB290CFD19B2C406004C83CF /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
++		F8A53DDAB451448E83D34C12 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+@@ -792,1 +793,2 @@
+-				en,
++				en,
++				"zh-Hans",
+@@ -1003,1 +1005,2 @@
+-				FB290CFD19B2C406004C83CF /* en */,
++				FB290CFD19B2C406004C83CF /* en */,
++				F8A53DDAB451448E83D34C12 /* zh-Hans */,
+--- /dev/null
++++ b/Limelight/zh-Hans.lproj/InfoPlist.strings
+@@ -0,0 +1 @@
++"NSCameraUsageDescription" = "PiuLink 使用相机扫描主机的邀请二维码。";

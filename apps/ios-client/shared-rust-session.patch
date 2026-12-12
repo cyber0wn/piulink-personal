@@ -1,0 +1,779 @@
+--- a/Limelight/Input/AbsoluteTouchHandler.m
++++ b/Limelight/Input/AbsoluteTouchHandler.m
+@@ -8,4 +8,5 @@
+ 
+ #import "AbsoluteTouchHandler.h"
++#import "../PLStreamEngine.h"
+ 
+ #include <Limelight.h>
+@@ -41,6 +42,6 @@
+ - (void)onLongPressStart:(NSTimer*)timer {
+     // Raise the left click and start a right click
+-    LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
+-    LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_RIGHT);
++    PLSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
++    PLSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_RIGHT);
+ }
+ 
+@@ -62,5 +63,5 @@
+     
+     // Press the left button down
+-    LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_LEFT);
++    PLSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_LEFT);
+     
+     // Start the long press timer
+@@ -102,8 +103,8 @@
+ 
+         // Left button up on finger up
+-        LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
++        PLSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
+ 
+         // Raise right button too in case we triggered a long press gesture
+-        LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_RIGHT);
++        PLSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_RIGHT);
+         
+         // Remember this last touch for touch-down deadzoning
+@@ -118,6 +119,6 @@
+     longPressTimer = nil;
+     if (lastTouchDown != nil) {
+-        LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
+-        LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_RIGHT);
++        PLSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
++        PLSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_RIGHT);
+         lastTouchDown = nil;
+     }
+--- a/Limelight/Input/RelativeTouchHandler.m
++++ b/Limelight/Input/RelativeTouchHandler.m
+@@ -8,4 +8,5 @@
+ 
+ #import "RelativeTouchHandler.h"
++#import "../PLStreamEngine.h"
+ 
+ #include <Limelight.h>
+@@ -98,5 +99,5 @@
+     if (!touchMoved && !isDragging){
+         isDragging = true;
+-        LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_LEFT);
++        PLSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_LEFT);
+     }
+ }
+@@ -166,5 +167,5 @@
+ #endif
+             if (wholeX != 0 || wholeY != 0) {
+-                LiSendMouseMoveEvent(wholeX, wholeY);
++                PLSendMouseMoveEvent(wholeX, wholeY);
+ #if TARGET_OS_TV
+                 touchLocation = currentLocation;
+@@ -201,5 +202,5 @@
+ #endif
+         if (touchLocation.y != avgLocation.y) {
+-            LiSendHighResScrollEvent((avgLocation.y - touchLocation.y) * 10);
++            PLSendHighResScrollEvent((avgLocation.y - touchLocation.y) * 10);
+         }
+ 
+@@ -230,5 +231,5 @@
+     if (isDragging) {
+         isDragging = false;
+-        LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
++        PLSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
+     } else if (!touchMoved) {
+         if (peakTouchCount == 2) {
+@@ -236,10 +237,10 @@
+                 Log(LOG_D, @"Sending right mouse button press");
+                 
+-                LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_RIGHT);
++                PLSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_RIGHT);
+                 
+                 // Wait 100 ms to simulate a real button press
+                 usleep(100 * 1000);
+                 
+-                LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_RIGHT);
++                PLSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_RIGHT);
+             });
+         } else if (peakTouchCount == 1) {
+@@ -248,5 +249,5 @@
+                     Log(LOG_D, @"Sending left mouse button press");
+                     
+-                    LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_LEFT);
++                    PLSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_LEFT);
+                     
+                     // Wait 100 ms to simulate a real button press
+@@ -254,5 +255,5 @@
+                 }
+                 self->isDragging = false;
+-                LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
++                PLSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
+             });
+         }
+@@ -288,5 +289,5 @@
+     if (isDragging) {
+         isDragging = false;
+-        LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
++        PLSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
+     }
+     peakTouchCount = 0;
+@@ -301,10 +302,10 @@
+         self->touchMoved = true;
+         
+-        LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_LEFT);
++        PLSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_LEFT);
+         
+         // Wait 100 ms to simulate a real button press
+         usleep(100 * 1000);
+             
+-        LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
++        PLSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
+     });
+ }
+@@ -313,5 +314,5 @@
+     
+     isDragging = true;
+-    LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_LEFT);
++    PLSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_LEFT);
+ }
+ #endif
+--- a/Limelight/Input/StreamView.m
++++ b/Limelight/Input/StreamView.m
+@@ -8,4 +8,5 @@
+ 
+ #import "StreamView.h"
++#import "../PLStreamEngine.h"
+ #include <Limelight.h>
+ #import "DataManager.h"
+@@ -345,5 +346,5 @@
+     // Don't touch stylus events if the host doesn't support them. We want to pass
+     // them as normal touches for legacy hosts that don't understand pen events.
+-    if (!(LiGetHostFeatureFlags() & LI_FF_PEN_TOUCH_EVENTS)) {
++    if (!(PLGetHostFeatureFlags() & LI_FF_PEN_TOUCH_EVENTS)) {
+         return NO;
+     }
+@@ -369,5 +370,5 @@
+     CGSize videoSize = [self getVideoAreaSize];
+     
+-    return LiSendPenEvent(type, LI_TOOL_TYPE_PEN, 0, location.x / videoSize.width, location.y / videoSize.height,
++    return PLSendPenEvent(type, LI_TOOL_TYPE_PEN, 0, location.x / videoSize.width, location.y / videoSize.height,
+                           (event.force / event.maximumPossibleForce) / sin(event.altitudeAngle),
+                           0.0f, 0.0f,
+@@ -412,5 +413,5 @@
+ #endif
+     
+-    LiSendPenEvent(type, LI_TOOL_TYPE_PEN, 0, location.x / videoSize.width, location.y / videoSize.height,
++    PLSendPenEvent(type, LI_TOOL_TYPE_PEN, 0, location.x / videoSize.width, location.y / videoSize.height,
+                    distance, 0.0f, 0.0f, rotationAngle, tiltAngle);
+ }
+@@ -535,15 +536,15 @@
+         if (isToggleable){
+             if (isOn){
+-                LiSendKeyboardEvent(keyCode, KEY_ACTION_DOWN, 0);
++                PLSendKeyboardEvent(keyCode, KEY_ACTION_DOWN, 0);
+                 [keysDown addObject:@(keyCode)];
+             } else {
+-                LiSendKeyboardEvent(keyCode, KEY_ACTION_UP, 0);
++                PLSendKeyboardEvent(keyCode, KEY_ACTION_UP, 0);
+                 [keysDown removeObject:@(keyCode)];
+             }
+         }
+         else {
+-            LiSendKeyboardEvent(keyCode, KEY_ACTION_DOWN, 0);
++            PLSendKeyboardEvent(keyCode, KEY_ACTION_DOWN, 0);
+             usleep(50 * 1000);
+-            LiSendKeyboardEvent(keyCode, KEY_ACTION_UP, 0);
++            PLSendKeyboardEvent(keyCode, KEY_ACTION_UP, 0);
+         }
+     }
+@@ -598,5 +599,5 @@
+                 
+                 if (changedButtons & buttonFlag) {
+-                    LiSendMouseButtonEvent(buttonAction, i);
++                    PLSendMouseButtonEvent(buttonAction, i);
+                 }
+             }
+@@ -751,5 +752,5 @@
+     if (normalizedLocation.x != lastMouseX || normalizedLocation.y != lastMouseY || !isMouse) {
+         if (lastMouseX != 0 || lastMouseY != 0 || !isMouse) {
+-            LiSendMousePositionEvent(normalizedLocation.x, normalizedLocation.y, videoSize.width, videoSize.height);
++            PLSendMousePositionEvent(normalizedLocation.x, normalizedLocation.y, videoSize.width, videoSize.height);
+         }
+         
+@@ -811,5 +812,5 @@
+         short translationDeltaY = ((currentScrollTranslation.y - lastScrollTranslation.y) / self.bounds.size.height) * translationMultiplier;
+         if (translationDeltaY != 0) {
+-            LiSendHighResScrollEvent(translationDeltaY);
++            PLSendHighResScrollEvent(translationDeltaY);
+             lastScrollTranslation = currentScrollTranslation;
+         }
+@@ -820,5 +821,5 @@
+         if (translationDeltaX != 0) {
+             // Direction is reversed from vertical scrolling
+-            LiSendHighResHScrollEvent(-translationDeltaX);
++            PLSendHighResHScrollEvent(-translationDeltaX);
+             lastScrollTranslation = currentScrollTranslation;
+         }
+@@ -846,5 +847,5 @@
+         short translationDeltaY = currentScrollTranslation.y - lastScrollTranslation.y;
+         if (translationDeltaY != 0) {
+-            LiSendScrollEvent(translationDeltaY > 0 ? 1 : -1);
++            PLSendScrollEvent(translationDeltaY > 0 ? 1 : -1);
+         }
+     }
+@@ -854,5 +855,5 @@
+         if (translationDeltaX != 0) {
+             // Direction is reversed from vertical scrolling
+-            LiSendHScrollEvent(translationDeltaX < 0 ? 1 : -1);
++            PLSendHScrollEvent(translationDeltaX < 0 ? 1 : -1);
+         }
+     }
+@@ -875,7 +876,7 @@
+ - (BOOL)textFieldShouldReturn:(UITextField *)textField {
+     // This method is called when the "Return" key is pressed.
+-    LiSendKeyboardEvent(0x0d, KEY_ACTION_DOWN, 0);
++    PLSendKeyboardEvent(0x0d, KEY_ACTION_DOWN, 0);
+     usleep(50 * 1000);
+-    LiSendKeyboardEvent(0x0d, KEY_ACTION_UP, 0);
++    PLSendKeyboardEvent(0x0d, KEY_ACTION_UP, 0);
+     return NO;
+ }
+@@ -883,5 +884,5 @@
+ - (void)textFieldDidEndEditing:(UITextField *)textField {
+     for (NSNumber* keyCode in keysDown) {
+-        LiSendKeyboardEvent([keyCode shortValue], KEY_ACTION_UP, 0);
++        PLSendKeyboardEvent([keyCode shortValue], KEY_ACTION_UP, 0);
+     }
+     [keysDown removeAllObjects];
+@@ -893,7 +894,7 @@
+         // If the text became empty, we know the user pressed the backspace key.
+         if ([inputText isEqual:@""]) {
+-            LiSendKeyboardEvent(0x08, KEY_ACTION_DOWN, 0);
++            PLSendKeyboardEvent(0x08, KEY_ACTION_DOWN, 0);
+             usleep(50 * 1000);
+-            LiSendKeyboardEvent(0x08, KEY_ACTION_UP, 0);
++            PLSendKeyboardEvent(0x08, KEY_ACTION_UP, 0);
+         } else {
+             // Character 0 will be our known sentinel value
+@@ -907,5 +908,5 @@
+                     
+                     // Skip the first character which is our sentinel
+-                    LiSendUtf8TextEvent(utf8String + 1, (int)strlen(utf8String) - 1);
++                    PLSendUtf8TextEvent(utf8String + 1, (int)strlen(utf8String) - 1);
+                     return;
+                 }
+@@ -945,12 +946,12 @@
+         // modifier ("shift") seperately from the key itself.
+         if (event.modifier != 0) {
+-            LiSendKeyboardEvent(event.modifierKeycode, KEY_ACTION_DOWN, event.modifier);
++            PLSendKeyboardEvent(event.modifierKeycode, KEY_ACTION_DOWN, event.modifier);
+         }
+         // Let the host know these are not (necessarily) normalized to US English scancodes
+-        LiSendKeyboardEvent2(event.keycode, KEY_ACTION_DOWN, event.modifier, SS_KBE_FLAG_NON_NORMALIZED);
++        PLSendKeyboardEvent2(event.keycode, KEY_ACTION_DOWN, event.modifier, SS_KBE_FLAG_NON_NORMALIZED);
+         usleep(50 * 1000);
+-        LiSendKeyboardEvent2(event.keycode, KEY_ACTION_UP, event.modifier, SS_KBE_FLAG_NON_NORMALIZED);
++        PLSendKeyboardEvent2(event.keycode, KEY_ACTION_UP, event.modifier, SS_KBE_FLAG_NON_NORMALIZED);
+         if (event.modifier != 0) {
+-            LiSendKeyboardEvent(event.modifierKeycode, KEY_ACTION_UP, event.modifier);
++            PLSendKeyboardEvent(event.modifierKeycode, KEY_ACTION_UP, event.modifier);
+         }
+     });
+@@ -1020,5 +1021,5 @@
+     }
+     
+-    LiSendMouseMoveEvent(shortX, shortY);
++    PLSendMouseMoveEvent(shortX, shortY);
+     
+     accumulatedMouseDeltaX -= shortX;
+@@ -1040,13 +1041,13 @@
+ 
+ - (void)mouseDownWithIdentifier:(NSUUID * _Nonnull)identifier button:(enum X1MouseButton)button {
+-    LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, [self buttonFromX1ButtonCode:button]);
++    PLSendMouseButtonEvent(BUTTON_ACTION_PRESS, [self buttonFromX1ButtonCode:button]);
+ }
+ 
+ - (void)mouseUpWithIdentifier:(NSUUID * _Nonnull)identifier button:(enum X1MouseButton)button {
+-    LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, [self buttonFromX1ButtonCode:button]);
++    PLSendMouseButtonEvent(BUTTON_ACTION_RELEASE, [self buttonFromX1ButtonCode:button]);
+ }
+ 
+ - (void)wheelDidScrollWithIdentifier:(NSUUID * _Nonnull)identifier deltaZ:(int8_t)deltaZ {
+-    LiSendScrollEvent(deltaZ);
++    PLSendScrollEvent(deltaZ);
+ }
+ 
+--- a/Limelight/Input/ControllerSupport.m
++++ b/Limelight/Input/ControllerSupport.m
+@@ -8,4 +8,5 @@
+ 
+ #import "ControllerSupport.h"
++#import "../PLStreamEngine.h"
+ #import "Controller.h"
+ 
+@@ -120,5 +121,5 @@
+                             
+                             // Convert g to m/s^2
+-                            LiSendControllerMotionEvent((uint8_t)controllerNumber,
++                            PLSendControllerMotionEvent((uint8_t)controllerNumber,
+                                                         LI_MOTION_TYPE_ACCEL,
+                                                         accelSample.x * -9.80665f,
+@@ -150,5 +151,5 @@
+                             
+                             // Convert rad/s to deg/s
+-                            LiSendControllerMotionEvent((uint8_t)controllerNumber,
++                            PLSendControllerMotionEvent((uint8_t)controllerNumber,
+                                                         LI_MOTION_TYPE_GYRO,
+                                                         gyroSample.x * 57.2957795f,
+@@ -356,5 +357,5 @@
+             
+             // Player 1 is always present for OSC
+-            LiSendMultiControllerEvent(_multiController ? controller.playerIndex : 0, [self getActiveGamepadMask],
++            PLSendMultiControllerEvent(_multiController ? controller.playerIndex : 0, [self getActiveGamepadMask],
+                                        buttonFlags, leftTrigger, rightTrigger,
+                                        leftStickX, leftStickY, rightStickX, rightStickY);
+@@ -457,5 +458,5 @@
+                     }
+                     
+-                    LiSendControllerBatteryEvent(controller.playerIndex, batteryState, (uint8_t)(controller.gamepad.battery.batteryLevel * 100));
++                    PLSendControllerBatteryEvent(controller.playerIndex, batteryState, (uint8_t)(controller.gamepad.battery.batteryLevel * 100));
+                     
+                     controller.lastBatteryState = controller.gamepad.battery.batteryState;
+@@ -622,5 +623,5 @@
+     // NB: This will fail if the connection hasn't been fully established yet
+     // and we will try again later.
+-    if (LiSendControllerArrivalEvent(controller.playerIndex,
++    if (PLSendControllerArrivalEvent(controller.playerIndex,
+                                      [self getActiveGamepadMask],
+                                      type,
+@@ -648,14 +649,14 @@
+     // If we went from a touch to no touch, generate a touch up event
+     if ((context.lastX || context.lastY) && (!touch.xAxis.value && !touch.yAxis.value)) {
+-        LiSendControllerTouchEvent(controller.playerIndex, LI_TOUCH_EVENT_UP, index, normalizedX, normalizedY, 1.0f);
++        PLSendControllerTouchEvent(controller.playerIndex, LI_TOUCH_EVENT_UP, index, normalizedX, normalizedY, 1.0f);
+     }
+     else if (touch.xAxis.value || touch.yAxis.value) {
+         // If we went from no touch to a touch, generate a touch down event
+         if (!context.lastX && !context.lastY) {
+-            LiSendControllerTouchEvent(controller.playerIndex, LI_TOUCH_EVENT_DOWN, index, normalizedX, normalizedY, 1.0f);
++            PLSendControllerTouchEvent(controller.playerIndex, LI_TOUCH_EVENT_DOWN, index, normalizedX, normalizedY, 1.0f);
+         }
+         else if (context.lastX != touch.xAxis.value || context.lastY != touch.yAxis.value) {
+             // Otherwise it's just a move
+-            LiSendControllerTouchEvent(controller.playerIndex, LI_TOUCH_EVENT_MOVE, index, normalizedX, normalizedY, 1.0f);
++            PLSendControllerTouchEvent(controller.playerIndex, LI_TOUCH_EVENT_MOVE, index, normalizedX, normalizedY, 1.0f);
+         }
+     }
+@@ -856,5 +857,5 @@
+         
+         if (truncatedDeltaX != 0 || truncatedDeltaY != 0) {
+-            LiSendMouseMoveEvent(truncatedDeltaX, truncatedDeltaY);
++            PLSendMouseMoveEvent(truncatedDeltaX, truncatedDeltaY);
+             
+             self->accumulatedDeltaX -= truncatedDeltaX;
+@@ -864,11 +865,11 @@
+     
+     mouse.mouseInput.leftButton.pressedChangedHandler = ^(GCControllerButtonInput * _Nonnull button, float value, BOOL pressed) {
+-        LiSendMouseButtonEvent(pressed ? BUTTON_ACTION_PRESS : BUTTON_ACTION_RELEASE, BUTTON_LEFT);
++        PLSendMouseButtonEvent(pressed ? BUTTON_ACTION_PRESS : BUTTON_ACTION_RELEASE, BUTTON_LEFT);
+     };
+     mouse.mouseInput.middleButton.pressedChangedHandler = ^(GCControllerButtonInput * _Nonnull button, float value, BOOL pressed) {
+-        LiSendMouseButtonEvent(pressed ? BUTTON_ACTION_PRESS : BUTTON_ACTION_RELEASE, BUTTON_MIDDLE);
++        PLSendMouseButtonEvent(pressed ? BUTTON_ACTION_PRESS : BUTTON_ACTION_RELEASE, BUTTON_MIDDLE);
+     };
+     mouse.mouseInput.rightButton.pressedChangedHandler = ^(GCControllerButtonInput * _Nonnull button, float value, BOOL pressed) {
+-        LiSendMouseButtonEvent(pressed ? BUTTON_ACTION_PRESS : BUTTON_ACTION_RELEASE, BUTTON_RIGHT);
++        PLSendMouseButtonEvent(pressed ? BUTTON_ACTION_PRESS : BUTTON_ACTION_RELEASE, BUTTON_RIGHT);
+     };
+     
+@@ -876,10 +877,10 @@
+         if (mouse.mouseInput.auxiliaryButtons.count >= 1) {
+             mouse.mouseInput.auxiliaryButtons[0].pressedChangedHandler = ^(GCControllerButtonInput * _Nonnull button, float value, BOOL pressed) {
+-                LiSendMouseButtonEvent(pressed ? BUTTON_ACTION_PRESS : BUTTON_ACTION_RELEASE, BUTTON_X1);
++                PLSendMouseButtonEvent(pressed ? BUTTON_ACTION_PRESS : BUTTON_ACTION_RELEASE, BUTTON_X1);
+             };
+         }
+         if (mouse.mouseInput.auxiliaryButtons.count >= 2) {
+             mouse.mouseInput.auxiliaryButtons[1].pressedChangedHandler = ^(GCControllerButtonInput * _Nonnull button, float value, BOOL pressed) {
+-                LiSendMouseButtonEvent(pressed ? BUTTON_ACTION_PRESS : BUTTON_ACTION_RELEASE, BUTTON_X2);
++                PLSendMouseButtonEvent(pressed ? BUTTON_ACTION_PRESS : BUTTON_ACTION_RELEASE, BUTTON_X2);
+             };
+         }
+@@ -898,5 +899,5 @@
+         if (truncatedScrollX != 0) {
+             // Direction is reversed from vertical scrolling
+-            LiSendHighResHScrollEvent(-truncatedScrollX * 20);
++            PLSendHighResHScrollEvent(-truncatedScrollX * 20);
+             
+             self->accumulatedScrollX -= truncatedScrollX;
+@@ -909,5 +910,5 @@
+         
+         if (truncatedScrollY != 0) {
+-            LiSendHighResScrollEvent(truncatedScrollY * 20);
++            PLSendHighResScrollEvent(truncatedScrollY * 20);
+             
+             self->accumulatedScrollY -= truncatedScrollY;
+@@ -959,5 +960,5 @@
+         // If the mouse and keyboard disconnect later, it will reappear when the
+         // first OSC input is received.
+-        LiSendMultiControllerEvent(0, 0, 0, 0, 0, 0, 0, 0, 0);
++        PLSendMultiControllerEvent(0, 0, 0, 0, 0, 0, 0, 0, 0);
+     }
+     
+--- a/Limelight/Stream/StreamConfiguration.h
++++ b/Limelight/Stream/StreamConfiguration.h
+@@ -15,4 +15,5 @@
+ #if !TARGET_OS_TV
+ @property (nonatomic, copy) NSDictionary<NSString *, NSNumber *> *videoModeDefaultsAtReconnect;
++@property (nonatomic) BOOL useSharedRustClient;
+ #endif
+ @property unsigned short httpsPort;
+--- a/Limelight/Stream/StreamManager.m
++++ b/Limelight/Stream/StreamManager.m
+@@ -11,7 +11,9 @@
+ #if !TARGET_OS_TV
+ #import "../PLMobileBridge.h"
++#import "../PLSharedRustRoute.h"
+ #endif
+ #import "HttpManager.h"
+ #import "Utils.h"
++#import "../PLStreamEngine.h"
+ 
+ #import "StreamView.h"
+@@ -48,6 +50,18 @@
+     
+     ServerInfoResponse* serverInfoResp = [[ServerInfoResponse alloc] init];
+-    [hMan executeRequestSynchronously:[HttpRequest requestForResponse:serverInfoResp withUrlRequest:[hMan newServerInfoRequest:false]
+-                                       fallbackError:401 fallbackRequest:[hMan newHttpServerInfoRequest]]];
++#if !TARGET_OS_TV
++    BOOL verifiedServerInfo = NO;
++    if ([self canUseSharedRustClient]) {
++        [hMan executeRequestSynchronously:[HttpRequest requestForResponse:serverInfoResp
++            withUrlRequest:[hMan newServerInfoRequest:false]]];
++        verifiedServerInfo = [serverInfoResp isStatusOk];
++        if (!verifiedServerInfo) serverInfoResp = [[ServerInfoResponse alloc] init];
++    }
++    if (!verifiedServerInfo)
++#endif
++    {
++        [hMan executeRequestSynchronously:[HttpRequest requestForResponse:serverInfoResp withUrlRequest:[hMan newServerInfoRequest:false]
++                                           fallbackError:401 fallbackRequest:[hMan newHttpServerInfoRequest]]];
++    }
+     NSString* pairStatus = [serverInfoResp getStringTag:@"PairStatus"];
+     NSString* appversion = [serverInfoResp getStringTag:@"appversion"];
+@@ -150,4 +164,13 @@
+     // Populate RTSP session URL from launch/resume response
+     _config.rtspSessionUrl = sessionUrl;
++#if !TARGET_OS_TV
++    _config.useSharedRustClient = PLSharedRustVerifiedRoute(verifiedServerInfo,
++        [Utils addressPortStringToAddress:_config.host], [Utils addressPortStringToPort:_config.host],
++        _config.httpsPort, sessionUrl) &&
++        [appversion isEqualToString:@"7.1.431.-1"] && [serverState hasPrefix:@"SUNSHINE_"] &&
++        [serverInfoResp getStringTag:@"PiuLinkDeviceAccess"] != nil &&
++        _config.serverCert.length > 0 &&
++        (([[serverInfoResp getStringTag:@"ServerCodecModeSupport"] intValue] & SCM_H264) != 0);
++#endif
+     
+     // Initializing the renderer must be done on the main thread
+@@ -160,4 +183,15 @@
+ }
+ 
++#if !TARGET_OS_TV
++- (BOOL)canUseSharedRustClient {
++    if (![NSUserDefaults.standardUserDefaults boolForKey:PLSharedRustClientPreference] ||
++        !_config.serverCert.length || _config.supportedVideoFormats != VIDEO_FORMAT_H264 ||
++        _config.audioConfiguration != AUDIO_CONFIGURATION_STEREO || [Utils isActiveNetworkVPN]) return NO;
++
++    return PLSharedRustDirectRoute([Utils addressPortStringToAddress:_config.host],
++        [Utils addressPortStringToPort:_config.host], _config.httpsPort);
++}
++#endif
++
+ - (void) stopStream
+ {
+@@ -214,5 +248,5 @@
+     uint32_t rtt, variance;
+     NSString* latencyString;
+-    if (LiGetEstimatedRttInfo(&rtt, &variance)) {
++    if (PLGetEstimatedRttInfo(&rtt, &variance)) {
+         latencyString = [NSString stringWithFormat:@"%u ms (variance: %u ms)", rtt, variance];
+     }
+--- a/Limelight/Stream/Connection.m
++++ b/Limelight/Stream/Connection.m
+@@ -8,4 +8,6 @@
+ 
+ #import "Connection.h"
++#import "../PLStreamEngine.h"
++#include <stdatomic.h>
+ #if !TARGET_OS_TV
+ #import "../PLDiagnostics.h"
+@@ -31,7 +33,14 @@
+     char _gfeVersionString[32];
+     char _rtspSessionUrl[128];
++    VideoDecoderRenderer *_sessionRenderer;
++    id<ConnectionCallbacks> _sessionCallbacks;
++    atomic_bool _terminating;
++#if !TARGET_OS_TV
++    BOOL _useSharedRustClient;
++#endif
+ }
+ 
+ static NSLock* initLock;
++static atomic_uintptr_t activeConnection;
+ static OpusMSDecoder* opusDecoder;
+ static id<ConnectionCallbacks> _callbacks;
+@@ -211,7 +220,5 @@
+ }
+ 
+-int ArInit(int audioConfiguration, POPUS_MULTISTREAM_CONFIGURATION opusConfig, void* context, int flags)
+-{
+-    int err;
++static int openAudioOutput(int rate, uint8_t channels, uint16_t samples) {
+     SDL_AudioSpec want, have;
+     
+@@ -222,8 +229,8 @@
+         
+     SDL_zero(want);
+-    want.freq = opusConfig->sampleRate;
++    want.freq = rate;
+     want.format = AUDIO_S16;
+-    want.channels = opusConfig->channelCount;
+-    want.samples = opusConfig->samplesPerFrame;
++    want.channels = channels;
++    want.samples = samples;
+ 
+     audioDevice = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+@@ -234,4 +241,19 @@
+     }
+     
++    return 0;
++}
++
++static void startAudioOutput(void) {
++    SDL_PauseAudioDevice(audioDevice, 0);
++    [[AVAudioSession sharedInstance] setCategory:AVAudioSessionCategoryPlayback
++        withOptions:AVAudioSessionCategoryOptionMixWithOthers error:nil];
++}
++
++int ArInit(int audioConfiguration, POPUS_MULTISTREAM_CONFIGURATION opusConfig, void* context, int flags)
++{
++    if (openAudioOutput(opusConfig->sampleRate, opusConfig->channelCount, opusConfig->samplesPerFrame) != 0) {
++        return -1;
++    }
++    int err;
+     audioConfig = *opusConfig;
+     audioFrameSize = opusConfig->samplesPerFrame * sizeof(short) * opusConfig->channelCount;
+@@ -255,9 +277,5 @@
+     }
+     
+-    // Start playback
+-    SDL_PauseAudioDevice(audioDevice, 0);
+-    
+-    // Disable lowering volume of other audio streams (SDL sets AVAudioSessionCategoryOptionDuckOthers by default)
+-    [[AVAudioSession sharedInstance] setCategory:AVAudioSessionCategoryPlayback withOptions:AVAudioSessionCategoryOptionMixWithOthers error:nil];
++    startAudioOutput();
+     
+     return 0;
+@@ -283,4 +301,31 @@
+     SDL_QuitSubSystem(SDL_INIT_AUDIO);
+ }
++
++#if !TARGET_OS_TV
++static bool receivedRustAudio;
++
++static int initSharedRustPcm(int rate, int samples) {
++    if (rate != 48000 || samples < 1 || samples > 5760 || openAudioOutput(rate, 2, samples) != 0) return -1;
++    audioFrameSize = (int)(samples * 2 * sizeof(int16_t));
++    receivedRustAudio = false;
++    startAudioOutput();
++    return 0;
++}
++
++static void playSharedRustPcm(const int16_t *samples, size_t count) {
++    if (!samples || audioDevice == 0 || count != (size_t)audioFrameSize / sizeof(int16_t)) return;
++    // Keep the SDL queue bounded without blocking the Rust receiver worker during shutdown.
++    if (SDL_GetQueuedAudioSize(audioDevice) < (uint32_t)audioFrameSize * 5) {
++        if (SDL_QueueAudio(audioDevice, samples, (uint32_t)audioFrameSize) == 0 && !receivedRustAudio) {
++            for (size_t index = 0; index < count; index++) {
++                if (!samples[index]) continue;
++                receivedRustAudio = true;
++                @autoreleasepool { NSLog(@"PiuLink shared Rust client queued stereo PCM"); }
++                break;
++            }
++        }
++    }
++}
++#endif
+ 
+ void ArDecodeAndPlaySample(char* sampleData, int sampleLength)
+@@ -389,9 +434,16 @@
+ -(void) terminate
+ {
+-    // Interrupt any action blocking LiStartConnection(). This is
+-    // thread-safe and done outside initLock on purpose, since we
+-    // won't be able to acquire it if LiStartConnection is in
+-    // progress.
+-    LiInterruptConnection();
++    atomic_store(&_terminating, true);
++    uintptr_t identity = (uintptr_t)(__bridge void *)self;
++    if (atomic_load(&activeConnection) == identity) {
++#if !TARGET_OS_TV
++        if (_useSharedRustClient) {
++            PLInterruptRustSession();
++        } else
++#endif
++        {
++            LiInterruptConnection();
++        }
++    }
+     
+     // We dispatch this async to get out because this can be invoked
+@@ -400,5 +452,17 @@
+     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
+         [initLock lock];
+-        LiStopConnection();
++        if (atomic_load(&activeConnection) == identity) {
++#if !TARGET_OS_TV
++            if (self->_useSharedRustClient) {
++                PLStopRustSession();
++            } else
++#endif
++            {
++                LiStopConnection();
++            }
++            atomic_store(&activeConnection, 0);
++            renderer = nil;
++            _callbacks = nil;
++        }
+         [initLock unlock];
+     });
+@@ -448,6 +512,9 @@
+     _serverInfo.serverCodecModeSupport = config.serverCodecModeSupport;
+ 
+-    renderer = myRenderer;
+-    _callbacks = callbacks;
++    _sessionRenderer = myRenderer;
++    _sessionCallbacks = callbacks;
++#if !TARGET_OS_TV
++    _useSharedRustClient = config.useSharedRustClient;
++#endif
+ 
+     LiInitializeStreamConfiguration(&_streamConfig);
+@@ -514,4 +581,33 @@
+ {
+     [initLock lock];
++    if (atomic_load(&_terminating)) {
++        [initLock unlock];
++        return;
++    }
++    if (atomic_load(&activeConnection) != 0) {
++#if !TARGET_OS_TV
++        if (PLRustSessionActive()) PLStopRustSession();
++        else
++#endif
++        LiStopConnection();
++    }
++    renderer = _sessionRenderer;
++    _callbacks = _sessionCallbacks;
++    atomic_store(&activeConnection, (uintptr_t)(__bridge void *)self);
++    if (atomic_load(&_terminating)) {
++        atomic_store(&activeConnection, 0);
++        renderer = nil;
++        _callbacks = nil;
++        [initLock unlock];
++        return;
++    }
++#if !TARGET_OS_TV
++    if (_useSharedRustClient) {
++        PLStartRustSession(&_serverInfo, &_streamConfig, &_clCallbacks, &_drCallbacks,
++            initSharedRustPcm, playSharedRustPcm, ArCleanup);
++        [initLock unlock];
++        return;
++    }
++#endif
+     LiStartConnection(&_serverInfo,
+                       &_streamConfig,
+--- a/Limelight/Stream/VideoDecoderRenderer.m
++++ b/Limelight/Stream/VideoDecoderRenderer.m
+@@ -9,4 +9,5 @@
+ #import "VideoDecoderRenderer.h"
+ #import "StreamView.h"
++#import "../PLStreamEngine.h"
+ 
+ #include <libavcodec/avcodec.h>
+@@ -127,4 +128,7 @@
+     CGSize size = CMVideoFormatDescriptionGetPresentationDimensions(formatDesc, false, true);
+     if (size.width <= 0 || size.height <= 0 || CGSizeEqualToSize(size, reportedVideoSize)) return;
++    if (CGSizeEqualToSize(reportedVideoSize, CGSizeZero) && PLRustSessionActive()) {
++        NSLog(@"PiuLink shared Rust client rendered video at %d × %d", (int)llround(size.width), (int)llround(size.height));
++    }
+     reportedVideoSize = size;
+     [_callbacks videoModeReadyWithWidth:(int)llround(size.width) height:(int)llround(size.height) frameRate:frameRate];
+@@ -141,6 +145,20 @@
+     [self reportVideoModeIfReady];
+ #endif
+-    while (LiPollNextVideoFrame(&handle, &du)) {
+-        LiCompleteVideoFrame(handle, DrSubmitDecodeUnit(du));
++#if !TARGET_OS_TV
++    const bool rust = PLRustSessionActive();
++#endif
++    for (;;) {
++#if !TARGET_OS_TV
++        bool hasFrame = rust ? PLPollRustVideoFrame(&handle, &du) : LiPollNextVideoFrame(&handle, &du);
++#else
++        bool hasFrame = LiPollNextVideoFrame(&handle, &du);
++#endif
++        if (!hasFrame) break;
++        int status = DrSubmitDecodeUnit(du);
++#if !TARGET_OS_TV
++        if (rust) PLCompleteRustVideoFrame(handle, status);
++        else
++#endif
++        LiCompleteVideoFrame(handle, status);
+         
+         if (framePacing) {
+@@ -154,5 +172,10 @@
+                 // Keep one pending frame to smooth out gaps due to
+                 // network jitter at the cost of 1 frame of latency
+-                if (LiGetPendingVideoFrames() == 1) {
++#if !TARGET_OS_TV
++                int pendingFrames = rust ? PLPendingRustVideoFrames() : LiGetPendingVideoFrames();
++#else
++                int pendingFrames = LiGetPendingVideoFrames();
++#endif
++                if (pendingFrames == 1) {
+                     break;
+                 }
+@@ -706,5 +729,5 @@
+     // If the metadata changed, request an IDR frame to re-create the CMVideoFormatDescription
+     if (metadataChanged) {
+-        LiRequestIdrFrame();
++        PLRequestIdrFrame();
+     }
+ }
+--- a/Limelight/ViewControllers/SettingsViewController.m
++++ b/Limelight/ViewControllers/SettingsViewController.m
+@@ -10,4 +10,5 @@
+ #if !TARGET_OS_TV
+ #import "../PLAndroidTheme.h"
++#import "../PLStreamEngine.h"
+ #import "../PLKeyMappings.h"
+ #import "SWRevealViewController.h"
+@@ -327,4 +328,22 @@
+     PLSettingsAddControl(advanced, PLClientText(@"Statistics overlay", @"串流统计"), self.statsOverlaySelector);
+     PLSettingsAddControl(advanced, PLClientText(@"Citrix X1 mouse", @"Citrix X1 鼠标"), self.btMouseSelector);
++    NSString *sharedEngineTitle = PLClientText(@"Shared Rust streaming engine", @"共享 Rust 串流引擎");
++    UISwitch *sharedEngine = [[UISwitch alloc] init];
++    sharedEngine.on = [NSUserDefaults.standardUserDefaults boolForKey:PLSharedRustClientPreference];
++    sharedEngine.accessibilityIdentifier = @"piulink.settings.sharedRustClient";
++    sharedEngine.accessibilityLabel = sharedEngineTitle;
++    [sharedEngine addAction:[UIAction actionWithHandler:^(UIAction *action) {
++        UISwitch *control = (UISwitch *)action.sender;
++        [NSUserDefaults.standardUserDefaults setBool:control.on forKey:PLSharedRustClientPreference];
++    }] forControlEvents:UIControlEventValueChanged];
++    UILabel *sharedTitle = PLSettingsLabel(sharedEngineTitle, UIFontTextStyleSubheadline, PLClientInk());
++    [sharedEngine setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
++    UIStackView *sharedRow = [[UIStackView alloc] initWithArrangedSubviews:@[sharedTitle, sharedEngine]];
++    sharedRow.alignment = UIStackViewAlignmentCenter;
++    sharedRow.spacing = 8;
++    [advanced addArrangedSubview:sharedRow];
++    NSString *sharedHint = PLClientText(@"Uses H.264 SDR and stereo on compatible PiuLink hosts on your local network.",
++        @"兼容的 PiuLink 局域网主机可用，需选择 H.264 SDR 和立体声。");
++    [advanced addArrangedSubview:PLSettingsLabel(sharedHint, UIFontTextStyleFootnote, PLClientMuted())];
+ 
+     UIStackView *content = [[UIStackView alloc] initWithArrangedSubviews:@[picture, sound, touch, devices, advanced]];

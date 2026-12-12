@@ -1,0 +1,93 @@
+--- a/Limelight/Input/StreamView.h
++++ b/Limelight/Input/StreamView.h
+@@ -42,0 +43 @@
++- (void)setStreamVideoWidth:(int)width height:(int)height;
+--- a/Limelight/Input/StreamView.m
++++ b/Limelight/Input/StreamView.m
+@@ -237,0 +238,10 @@
++}
++
++- (void)setStreamVideoWidth:(int)width height:(int)height {
++    if (width <= 0 || height <= 0) return;
++    float aspect = (float)width / height;
++    if (aspect == streamAspectRatio) return;
++    streamAspectRatio = aspect;
++    streamTouchpadZoom = 1;
++    streamTouchpadVideoOffset = CGPointZero;
++    [self setNeedsLayout];
+--- a/Limelight/ViewControllers/StreamFrameViewController.m
++++ b/Limelight/ViewControllers/StreamFrameViewController.m
+@@ -18,0 +19 @@
++#import "../PLStreamEngine.h"
+@@ -80,0 +82 @@
++    PLWindowsSuperScreenState *_windowsSuperScreen;
+@@ -594 +596 @@
+-    button.enabled = actions.count > 1;
++    button.enabled = actions.count > 1 && !_liveMacSwitchPending;
+@@ -599 +601 @@
+-    if (!self.applyVideoMode || self.presentedViewController) return;
++    if (!self.applyVideoMode || self.presentedViewController || _liveMacSwitchPending) return;
+@@ -625 +627,2 @@
+-        NSArray<PLLiveMacOutput *> *outputs = [session read:NULL];
++        PLWindowsSuperScreenState *windows = [session windowsSuperScreen:NULL];
++        NSArray<PLLiveMacOutput *> *outputs = windows ? nil : [session read:NULL];
+@@ -630,0 +634 @@
++            owner->_windowsSuperScreen = windows;
+@@ -665,0 +670,50 @@
++- (void)toggleWindowsSuperScreen {
++    PLLiveMacDisplays *session = _streamMan.liveMacDisplays;
++    if (!session || !_windowsSuperScreen || !_streamMenuReady || !_streamMenuOpen ||
++        _liveMacReadPending || _liveMacSwitchPending) return;
++    BOOL enable = !_windowsSuperScreen.isEnabled;
++    _liveMacSwitchPending = YES;
++    [self updateStreamMenuPage];
++    __weak typeof(self) weakSelf = self;
++    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
++        PLWindowsSuperScreenState *confirmed = [session switchWindowsSuperScreen:enable error:NULL];
++        PLWindowsSuperScreenState *current = confirmed ?: [session windowsSuperScreen:NULL];
++        dispatch_async(dispatch_get_main_queue(), ^{
++            StreamFrameViewController *owner = weakSelf;
++            if (!owner) return;
++            owner->_liveMacSwitchPending = NO;
++            if (!owner->_streamMenuReady || session != owner->_streamMan.liveMacDisplays) return;
++            owner->_windowsSuperScreen = current;
++            if (confirmed) PLRequestIdrFrame();
++            if (owner->_streamMenuOpen && owner->_streamMenuTab == 0) [owner updateStreamMenuPage];
++            if (confirmed || !owner->_streamMenuOpen || owner.presentedViewController ||
++                !owner.viewIfLoaded.window) return;
++            UIAlertController *alert = [UIAlertController alertControllerWithTitle:
++                PLClientText(@"Could not confirm the display switch", @"无法确认屏幕已切换")
++                message:PLClientText(@"Check the current display before trying again.",
++                                     @"请核对当前主机屏幕后再重试。")
++                preferredStyle:UIAlertControllerStyleAlert];
++            [alert addAction:[UIAlertAction actionWithTitle:PLClientText(@"OK", @"确定")
++                style:UIAlertActionStyleCancel handler:nil]];
++            [owner presentViewController:alert animated:YES completion:nil];
++        });
++    });
++}
++
++- (UIButton *)windowsSuperScreenButton {
++    PLWindowsSuperScreenState *state = _windowsSuperScreen;
++    if (!state) return nil;
++    NSString *title = _liveMacSwitchPending ? PLClientText(@"Switching display…", @"正在切换屏幕…") :
++        state.isEnabled ? PLClientText(@"Return to physical display", @"返回实体屏幕") :
++        PLClientText(@"Switch to Super Screen", @"切换到超级屏幕");
++    UIButton *button = [self streamMenuButton:title symbol:state.isEnabled ? @"display" : @"rectangle.inset.filled"
++        action:@selector(toggleWindowsSuperScreen)];
++    button.accessibilityIdentifier = @"piulink.stream.windows-super-screen";
++    button.enabled = !_liveMacReadPending && !_liveMacSwitchPending;
++    UIButtonConfiguration *configuration = button.configuration;
++    configuration.subtitle = [NSString stringWithFormat:@"%@ · %ld × %ld · %ld FPS",
++        state.displayName, (long)state.width, (long)state.height, (long)state.frameRate];
++    button.configuration = configuration;
++    return button;
++}
++
+@@ -707,0 +762 @@
++    _streamApplyVideoMode.enabled = !_liveMacSwitchPending;
+@@ -711 +766 @@
+-            UIButton *hostDisplay = [self liveMacDisplayButton];
++            UIButton *hostDisplay = [self windowsSuperScreenButton] ?: [self liveMacDisplayButton];
+@@ -1511,0 +1567 @@
++    [_streamView setStreamVideoWidth:width height:height];

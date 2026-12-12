@@ -1,0 +1,504 @@
+diff --git a/app/backend/computermanager.cpp b/app/backend/computermanager.cpp
+--- a/app/backend/computermanager.cpp
++++ b/app/backend/computermanager.cpp
+@@ -2,6 +2,7 @@
+ #include "boxartmanager.h"
+ #include "nvhttp.h"
+ #include "nvpairingmanager.h"
++#include "streaming/video/decoder.h"
+
+ #include <Limelight.h>
+ #include <QtEndian>
+@@ -171,8 +172,10 @@
+     }
+     settings.endArray();
+
+-    // Fetch latest compatibility data asynchronously
+-    m_CompatFetcher.start();
++    // The headless fixture only communicates with its local Host.
++    if (!piulinkHeadlessLoopback()) {
++        m_CompatFetcher.start();
++    }
+
+     // Start the delayed flush thread to handle saveHosts() calls
+     m_DelayedFlushThread = new DelayedFlushThread(this);
+@@ -784,7 +787,7 @@
+             if (!m_Mdns) {
+                 unsigned int portTestResult;
+
+-                if (m_ComputerManager->m_Prefs->detectNetworkBlocking) {
++                if (!piulinkHeadlessLoopback() && m_ComputerManager->m_Prefs->detectNetworkBlocking) {
+                     // We failed to connect to the specified PC. Let's test to make sure this network
+                     // isn't blocking Moonlight, so we can tell the user about it.
+                     portTestResult = LiTestClientConnectivity("qt.conntest.moonlight-stream.org", 443,
+@@ -853,7 +856,8 @@
+             }
+
+             // Get the WAN IP address using STUN if we're on mDNS over IPv4
+-            if (QHostAddress(newComputer->localAddress.address()).protocol() == QAbstractSocket::IPv4Protocol) {
++            if (!piulinkHeadlessLoopback() &&
++                    QHostAddress(newComputer->localAddress.address()).protocol() == QAbstractSocket::IPv4Protocol) {
+                 quint32 addr;
+                 int err = LiFindExternalAddressIP4("stun.moonlight-stream.org", 3478, &addr);
+                 if (err == 0) {
+@@ -929,7 +933,8 @@
+
+                 // If this wasn't added via mDNS but it is a RFC 1918 IPv4 address and not a VPN,
+                 // go ahead and do the STUN request now to populate an external address.
+-                if (!m_Mdns && addressIsSiteLocalV4 && newComputer->getActiveAddressReachability() != NvComputer::RI_VPN) {
++                if (!piulinkHeadlessLoopback() && !m_Mdns && addressIsSiteLocalV4 &&
++                        newComputer->getActiveAddressReachability() != NvComputer::RI_VPN) {
+                     quint32 addr;
+                     int err = LiFindExternalAddressIP4("stun.moonlight-stream.org", 3478, &addr);
+                     if (err == 0) {
+diff --git a/app/backend/computerseeker.cpp b/app/backend/computerseeker.cpp
+--- a/app/backend/computerseeker.cpp
++++ b/app/backend/computerseeker.cpp
+@@ -1,5 +1,6 @@
+ #include "computerseeker.h"
+ #include "computermanager.h"
++#include "streaming/video/decoder.h"
+ #include <QTimer>
+
+ ComputerSeeker::ComputerSeeker(ComputerManager *manager, QString computerName, QObject *parent)
+@@ -8,7 +9,7 @@
+ {
+     // If we know this computer, send a WOL packet to wake it up in case it is asleep.
+     for (NvComputer * computer: m_ComputerManager->getComputers()) {
+-        if (this->matchComputer(computer)) {
++        if (!piulinkHeadlessLoopback() && this->matchComputer(computer)) {
+             computer->wake();
+         }
+     }
+diff --git a/app/backend/nvhttp.cpp b/app/backend/nvhttp.cpp
+--- a/app/backend/nvhttp.cpp
++++ b/app/backend/nvhttp.cpp
+@@ -1,4 +1,5 @@
+ #include "nvcomputer.h"
++#include "streaming/video/decoder.h"
+ #include <Limelight.h>
+
+ #include <QDebug>
+@@ -488,6 +489,9 @@
+     const bool secure = url.scheme() == QStringLiteral("https");
+     if (secure && m_ServerCert.isNull())
+         throw GfeHttpResponseException(401, "Pairing required");
++    if (piulinkHeadlessLoopback() && url.host() != "127.0.0.1") {
++        throw QtNetworkReplyException(QNetworkReply::ProtocolInvalidOperationError, "Non-loopback fixture Host");
++    }
+     QNetworkRequest request(url);
+     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+
+diff --git a/app/cli/listapps.cpp b/app/cli/listapps.cpp
+--- a/app/cli/listapps.cpp
++++ b/app/cli/listapps.cpp
+@@ -3,6 +3,7 @@
+ #include "backend/boxartmanager.h"
+ #include "backend/computermanager.h"
+ #include "backend/computerseeker.h"
++#include "streaming/video/decoder.h"
+
+ #include <QCoreApplication>
+ #include <QTimer>
+@@ -106,8 +107,29 @@
+             break;
+         // Occurs when a computer is updated
+         case Event::ComputerUpdated:
+-            if (m_State == StateSeekApp) {
+-                m_Arguments.isPrintCSV() ? printAppsCSV(m_Computer->appList) : printApps(m_Computer->appList);
++            if (m_State == StateSeekApp && (!piulinkHeadlessLoopback() || event.computer == m_Computer)) {
++                if (piulinkHeadlessLoopback()) {
++                    // NvHTTP can pump Qt events while it reads the app list.
++                    m_State = StateListApp;
++                    m_TimeoutTimer->stop();
++                }
++                QVector<NvApp> apps = m_Computer->appList;
++                if (piulinkHeadlessLoopback() && apps.isEmpty()) {
++                    try {
++                        apps = NvHTTP(m_Computer).getAppList();
++                    }
++                    catch (const GfeHttpResponseException& error) {
++                        qCritical().noquote() << error.toQString();
++                        QCoreApplication::exit(1);
++                        break;
++                    }
++                    catch (const QtNetworkReplyException& error) {
++                        qCritical().noquote() << error.toQString();
++                        QCoreApplication::exit(1);
++                        break;
++                    }
++                }
++                m_Arguments.isPrintCSV() ? printAppsCSV(apps) : printApps(apps);
+
+                 QCoreApplication::exit(0);
+             }
+diff --git a/app/main.cpp b/app/main.cpp
+--- a/app/main.cpp
++++ b/app/main.cpp
+@@ -13,6 +13,9 @@
+ #include <QElapsedTimer>
+ #include <QTemporaryFile>
+ #include <QRegularExpression>
++#include <QFileInfo>
++#include <QTimer>
++#include <cstdio>
+
+ // Don't let SDL hook our main function, since Qt is already
+ // doing the same thing. This needs to be before any headers
+@@ -46,6 +49,7 @@
+ #include "backend/computermanager.h"
+ #include "backend/systemproperties.h"
+ #include "streaming/session.h"
++#include "streaming/video/decoder.h"
+ #include "settings/streamingpreferences.h"
+ #include "gui/sdlgamepadkeynavigation.h"
+
+@@ -291,9 +295,119 @@
+
+ #endif
+
++static bool s_HeadlessLoopback = false;
++
++bool piulinkHeadlessLoopback()
++{
++    return s_HeadlessLoopback;
++}
++
++static int runHeadlessLoopback(QGuiApplication& app, GlobalCommandLineParser::ParseResult action)
++{
++    auto preferences = StreamingPreferences::get();
++    preferences->enableMdns = false;
++    preferences->richPresence = false;
++    preferences->keepAwake = false;
++    QString host;
++    QString pin;
++    QString name;
++    ListCommandLineParser listParser;
++    if (action == GlobalCommandLineParser::StreamRequested) {
++        StreamCommandLineParser parser;
++        parser.parse(app.arguments(), preferences);
++        host = parser.getHost();
++        name = parser.getAppName();
++        preferences->videoDecoderSelection = StreamingPreferences::VDS_FORCE_SOFTWARE;
++        preferences->windowMode = StreamingPreferences::WM_WINDOWED;
++        preferences->enableVsync = false;
++        preferences->framePacing = false;
++        preferences->audioConfig = StreamingPreferences::AC_STEREO;
++        preferences->muteOnFocusLoss = false;
++    }
++    else if (action == GlobalCommandLineParser::PairRequested) {
++        PairCommandLineParser parser;
++        parser.parse(app.arguments());
++        host = parser.getHost();
++        pin = parser.getPredefinedPin();
++        if (pin.isEmpty()) return 2;
++    }
++    else if (action == GlobalCommandLineParser::ListRequested) {
++        listParser.parse(app.arguments());
++        host = listParser.getHost();
++    }
++    else {
++        return 2;
++    }
++    static const QRegularExpression loopback(R"(\A127[.]0[.]0[.]1:([0-9]{1,5})\z)");
++    const auto match = loopback.match(host);
++    const int port = match.captured(1).toInt();
++    if (!match.hasMatch() || port < 1024 || port > 65535 || port == DEFAULT_HTTP_PORT) {
++        qCritical() << "Headless loopback requires an explicit nondefault localhost port";
++        return 2;
++    }
++
++    ComputerManager manager(preferences);
++    for (const auto* computer : manager.getComputers()) {
++        for (const auto& address : computer->uniqueAddresses()) {
++            if (address.address() != "127.0.0.1") {
++                qCritical() << "Headless loopback requires an isolated portable Host configuration";
++                return 2;
++            }
++        }
++    }
++
++    const auto failed = [&app](const QString& reason) {
++        qCritical().noquote() << reason;
++        app.exit(1);
++    };
++    QWindow window;
++    CliPair::Launcher pair(host, pin);
++    CliStartStream::Launcher stream(host, name, preferences);
++    CliListApps::Launcher list(host, listParser);
++    if (action == GlobalCommandLineParser::ListRequested) {
++        QTimer::singleShot(0, &list, [&] { list.execute(&manager); });
++    }
++    else if (action == GlobalCommandLineParser::PairRequested) {
++        QObject::connect(&pair, &CliPair::Launcher::failed, &app, failed);
++        QObject::connect(&pair, &CliPair::Launcher::success, &app, &QCoreApplication::quit);
++        QTimer::singleShot(0, &pair, [&] { pair.execute(&manager); });
++    }
++    else {
++        QObject::connect(&stream, &CliStartStream::Launcher::failed, &app, failed);
++        QObject::connect(&stream, &CliStartStream::Launcher::appQuitRequired, &app, failed);
++        QObject::connect(&stream, &CliStartStream::Launcher::sessionCreated, &app,
++                         [&](const QString&, Session* session) {
++            QObject::connect(session, &Session::readyForDeletion, session, &QObject::deleteLater);
++            QObject::connect(session, &Session::stageFailed, &app, [&app](const QString&, int, const QString&) {
++                app.exit(1);
++            });
++            QObject::connect(session, &Session::displayLaunchError, &app, failed);
++            QObject::connect(session, &Session::sessionFinished, &app, &QCoreApplication::quit, Qt::QueuedConnection);
++            QTimer::singleShot(0, session, [session, &window] { session->exec(&window); });
++        });
++        QTimer::singleShot(0, &stream, [&] { stream.execute(&manager); });
++    }
++    const int result = app.exec();
++    QThreadPool::globalInstance()->waitForDone(30000);
++    return result;
++}
++
+ int main(int argc, char *argv[])
+ {
+     SDL_SetMainReady();
++
++    s_HeadlessLoopback = qgetenv("PIULINK_TEST_HEADLESS_LOOPBACK") == "1";
++    if (s_HeadlessLoopback) {
++        const QByteArray action = argc > 1 ? QByteArray(argv[1]) : QByteArray();
++        if (!QFileInfo("portable.dat").isFile() ||
++                (action != "pair" && action != "list" && action != "stream")) {
++            std::fputs("Headless loopback requires portable.dat and a pair, list or stream command\n", stderr);
++            return 2;
++        }
++        qputenv("QT_QPA_PLATFORM", "offscreen");
++        qputenv("SDL_VIDEODRIVER", "dummy");
++        qputenv("SDL_AUDIODRIVER", "dummy");
++    }
+
+     // Set the app version for the QCommandLineParser's showVersion() command
+     QCoreApplication::setApplicationVersion(VERSION_STR);
+@@ -712,8 +826,11 @@
+                                                        return StreamingPreferences::get(qmlEngine);
+                                                    });
+
++    if (s_HeadlessLoopback && QGuiApplication::platformName() != "offscreen") return 2;
++
+     // Create the identity manager on the main thread
+     IdentityManager::get();
++    if (s_HeadlessLoopback) return runHeadlessLoopback(app, commandLineParserResult);
+
+     // We require the Material theme
+     QQuickStyle::setStyle("Material");
+diff --git a/app/streaming/audio/audio.cpp b/app/streaming/audio/audio.cpp
+--- a/app/streaming/audio/audio.cpp
++++ b/app/streaming/audio/audio.cpp
+@@ -1,5 +1,10 @@
+ #include "../session.h"
+ #include "renderers/renderer.h"
++#include "../video/decoder.h"
++
++#include <array>
++#include <cmath>
++#include <cstdio>
+
+ #ifdef HAVE_SOUNDIO
+ #include "renderers/soundioaudiorenderer.h"
+@@ -12,6 +17,90 @@
+ #include "renderers/sdl.h"
+
+ #include <Limelight.h>
++
++namespace {
++constexpr int LoopbackAudioRate = 48000;
++constexpr int LoopbackAudioWindow = LoopbackAudioRate / 10;
++constexpr int LoopbackAudioChannels = 2;
++constexpr int LoopbackAudioMaxPacket = LoopbackAudioRate / 50;
++
++class LoopbackTone
++{
++public:
++    explicit LoopbackTone(double hertz)
++        : m_Coefficient(2 * std::cos(2 * std::acos(-1.0) * hertz / LoopbackAudioRate))
++    {
++    }
++
++    void addSample(short sample)
++    {
++        const double current = sample + m_Coefficient * m_Previous - m_Older;
++        m_Older = m_Previous;
++        m_Previous = current;
++        m_Energy += static_cast<double>(sample) * sample;
++    }
++
++    bool matchesAndReset()
++    {
++        // Goertzel power for the expected tone over this complete 100 ms window.
++        const double power = m_Previous * m_Previous + m_Older * m_Older -
++            m_Coefficient * m_Previous * m_Older;
++        const bool matches = m_Energy > 512.0 * 512.0 * LoopbackAudioWindow &&
++            2 * power > 0.65 * LoopbackAudioWindow * m_Energy;
++        m_Previous = m_Older = m_Energy = 0;
++        return matches;
++    }
++
++private:
++    const double m_Coefficient;
++    double m_Previous = 0;
++    double m_Older = 0;
++    double m_Energy = 0;
++};
++
++class HeadlessLoopbackAudioRenderer final : public IAudioRenderer
++{
++public:
++    bool prepareForPlayback(const OPUS_MULTISTREAM_CONFIGURATION* config) override
++    {
++        return config->channelCount == LoopbackAudioChannels && config->sampleRate == LoopbackAudioRate &&
++            config->samplesPerFrame > 0 && config->samplesPerFrame <= LoopbackAudioMaxPacket;
++    }
++
++    void* getAudioBuffer(int*) override { return m_Buffer.data(); }
++    int getCapabilities() override { return CAPABILITY_SUPPORTS_ARBITRARY_AUDIO_DURATION; }
++    AudioFormat getAudioBufferFormat() override { return AudioFormat::Sint16NE; }
++
++    bool submitAudio(int bytesWritten) override
++    {
++        static SDL_atomic_t reported = {};
++        if (SDL_AtomicGet(&reported)) return true;
++
++        const int samples = bytesWritten / sizeof(short);
++        for (int i = 0; i + 1 < samples; i += LoopbackAudioChannels) {
++            m_Left.addSample(m_Buffer[i]);
++            m_Right.addSample(m_Buffer[i + 1]);
++            if (++m_Frames == LoopbackAudioWindow) {
++                const bool left = m_Left.matchesAndReset();
++                const bool right = m_Right.matchesAndReset();
++                m_Frames = 0;
++                if (left && right && SDL_AtomicCAS(&reported, 0, 1)) {
++                    std::fputs("PIULINK_TEST_HEADLESS_AUDIO_DECODED\n", stdout);
++                    std::fflush(stdout);
++                    break;
++                }
++            }
++        }
++        return true;
++    }
++
++private:
++    std::array<short, LoopbackAudioMaxPacket * LoopbackAudioChannels> m_Buffer;
++    LoopbackTone m_Left{440};
++    LoopbackTone m_Right{660};
++    int m_Frames = 0;
++};
++}
+
+ #define TRY_INIT_RENDERER(renderer, opusConfig)        \
+ {                                                      \
+@@ -23,6 +112,11 @@
+
+ IAudioRenderer* Session::createAudioRenderer(const POPUS_MULTISTREAM_CONFIGURATION opusConfig)
+ {
++    if (piulinkHeadlessLoopback()) {
++        TRY_INIT_RENDERER(HeadlessLoopbackAudioRenderer, opusConfig)
++        return nullptr;
++    }
++
+     // Handle explicit ML_AUDIO setting and fail if the requested backend fails
+     QString mlAudio = qgetenv("ML_AUDIO").toLower();
+     if (mlAudio == "sdl") {
+@@ -239,6 +333,11 @@
+             desiredBufferSize = 0;
+         }
+
++        // Test evidence must come from successfully decoded packet data, not Opus concealment.
++        if (piulinkHeadlessLoopback() && (sampleData == nullptr || sampleLength <= 0)) {
++            return;
++        }
++
+         if (!s_ActiveSession->m_AudioRenderer->submitAudio(desiredBufferSize)) {
+             SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                         "Reinitializing audio renderer after failure");
+diff --git a/app/streaming/session.cpp b/app/streaming/session.cpp
+--- a/app/streaming/session.cpp
++++ b/app/streaming/session.cpp
+@@ -86,7 +86,9 @@
+ {
+     // Perform the port test now, while we're on the async connection thread and not blocking the UI.
+     unsigned int portFlags = LiGetPortFlagsFromStage(stage);
+-    s_ActiveSession->m_PortTestResults = LiTestClientConnectivity(CONN_TEST_SERVER, 443, portFlags);
++    if (!piulinkHeadlessLoopback()) {
++        s_ActiveSession->m_PortTestResults = LiTestClientConnectivity(CONN_TEST_SERVER, 443, portFlags);
++    }
+
+     char failingPorts[128];
+     LiStringifyPortFlags(portFlags, ", ", failingPorts, sizeof(failingPorts));
+@@ -96,7 +98,9 @@
+ void Session::clConnectionTerminated(int errorCode)
+ {
+     unsigned int portFlags = LiGetPortFlagsFromTerminationErrorCode(errorCode);
+-    s_ActiveSession->m_PortTestResults = LiTestClientConnectivity(CONN_TEST_SERVER, 443, portFlags);
++    if (!piulinkHeadlessLoopback()) {
++        s_ActiveSession->m_PortTestResults = LiTestClientConnectivity(CONN_TEST_SERVER, 443, portFlags);
++    }
+
+     // Display the termination dialog if this was not intended
+     switch (errorCode) {
+@@ -1577,6 +1581,11 @@
+
+     // Older GFE and Sunshine versions didn't have this field
+     QByteArray rtspSessionUrlStr;
++    if (piulinkHeadlessLoopback() &&
++            (!rtspSessionUrl.isEmpty() && QUrl(rtspSessionUrl).host() != "127.0.0.1")) {
++        emit displayLaunchError(tr("The fixture Host advertised a non-loopback stream."));
++        return false;
++    }
+     if (!rtspSessionUrl.isEmpty()) {
+         rtspSessionUrlStr = rtspSessionUrl.toLatin1();
+         hostInfo.rtspSessionUrl = rtspSessionUrlStr.data();
+diff --git a/app/streaming/video/ffmpeg.cpp b/app/streaming/video/ffmpeg.cpp
+--- a/app/streaming/video/ffmpeg.cpp
++++ b/app/streaming/video/ffmpeg.cpp
+@@ -1397,8 +1397,36 @@
+     return false;
+ }
+
++namespace {
++class HeadlessLoopbackSink final : public IFFmpegRenderer
++{
++public:
++    bool initialize(PDECODER_PARAMETERS) override { return true; }
++    bool prepareDecoderContext(AVCodecContext*, AVDictionary**) override { return true; }
++
++    void renderFrame(AVFrame* frame) override
++    {
++        static SDL_atomic_t reported = {};
++        if (frame->width > 0 && frame->height > 0 && frame->data[0] != nullptr &&
++                !(frame->flags & AV_FRAME_FLAG_CORRUPT) && SDL_AtomicCAS(&reported, 0, 1)) {
++            LiSendMouseMoveEvent(3, -2);
++            std::fputs("PIULINK_TEST_HEADLESS_FRAME_DECODED\n", stdout);
++            std::fflush(stdout);
++        }
++    }
++};
++}
++
+ bool FFmpegVideoDecoder::initialize(PDECODER_PARAMETERS params)
+ {
++    if (piulinkHeadlessLoopback()) {
++        if (params->vds == StreamingPreferences::VDS_FORCE_HARDWARE) return false;
++        const auto codecId = params->videoFormat == VIDEO_FORMAT_H264 ? AV_CODEC_ID_H264 :
++            params->videoFormat == VIDEO_FORMAT_H265 ? AV_CODEC_ID_HEVC : AV_CODEC_ID_NONE;
++        const AVCodec* codec = avcodec_find_decoder(codecId);
++        return codec != nullptr && tryInitializeRenderer(codec, AV_PIX_FMT_YUV420P, params, nullptr, nullptr,
++            []() -> IFFmpegRenderer* { return new HeadlessLoopbackSink(); });
++    }
+     // Increase log level until the first frame is decoded
+     av_log_set_level(AV_LOG_DEBUG);
+
+diff --git a/app/streaming/video/decoder.h b/app/streaming/video/decoder.h
+--- a/app/streaming/video/decoder.h
++++ b/app/streaming/video/decoder.h
+@@ -6,5 +6,7 @@
+
+ #define SDL_CODE_FRAME_READY 0
+ #define SDL_CODE_VIDEO_SIZE_CHANGED 110
++
++bool piulinkHeadlessLoopback();
+
+ #define MAX_SLICES 4

@@ -1,0 +1,46 @@
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -569,9 +569,20 @@
+ - (void) addHostClicked {
+     Log(LOG_D, @"Clicked add host");
+-    UIAlertController* alertController = [UIAlertController alertControllerWithTitle:@"Add Host" message:@"Paste the Host invitation link, IP address or host name. Confirm the first pairing on the Host." preferredStyle:UIAlertControllerStyleAlert];
++    UIAlertController* alertController = [UIAlertController alertControllerWithTitle:@"Add Host" message:@"Paste the Host or presentation invitation link, IP address or host name. Confirm the first pairing on the Host." preferredStyle:UIAlertControllerStyleAlert];
+     [alertController addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+     [alertController addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
+         NSString* hostAddress = [((UITextField*)[[alertController textFields] objectAtIndex:0]).text trim];
++        if ([PLDeviceAccess isPresentationLink:hostAddress]) {
++            [UIApplication.sharedApplication openURL:[NSURL URLWithString:hostAddress] options:@{} completionHandler:^(BOOL success) {
++                if (!success) {
++                    UIAlertController *error = [UIAlertController alertControllerWithTitle:@"Unable to open presentation"
++                        message:nil preferredStyle:UIAlertControllerStyleAlert];
++                    [error addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
++                    [[self activeViewController] presentViewController:error animated:YES completion:nil];
++                }
++            }];
++            return;
++        }
+         [self showLoadingFrame:^{
+             dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
+                 [self->_discMan discoverHost:hostAddress withCallback:^(TemporaryHost* host, NSString* error){
+--- a/iPhone.storyboard
++++ b/iPhone.storyboard
+@@ -230,7 +230,7 @@
+                                 <color key="tintColor" red="0.6716768742" green="0.61711704730000005" blue="0.99902987480000005" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                                 <color key="selectedSegmentTintColor" red="0.6716768742" green="0.61711704730000005" blue="0.99902987480000005" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                             </segmentedControl>
+-                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" fixedFrame="YES" text="Play Audio on PC" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="T6M-nz-TW0">
++                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" fixedFrame="YES" text="Play on Both" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="T6M-nz-TW0">
+                                 <rect key="frame" x="22" y="591" width="143" height="21"/>
+                                 <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMaxY="YES"/>
+                                 <fontDescription key="fontDescription" type="boldSystem" pointSize="17"/>
+--- a/iPad.storyboard
++++ b/iPad.storyboard
+@@ -200,7 +200,7 @@
+                                 <color key="textColor" red="0.93902439019999995" green="0.9625305918" blue="1" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                                 <nil key="highlightedColor"/>
+                             </label>
+-                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" fixedFrame="YES" text="Play Audio on PC" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="fXq-oD-MrL">
++                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" fixedFrame="YES" text="Play on Both" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="fXq-oD-MrL">
+                                 <rect key="frame" x="16" y="583" width="131" height="21"/>
+                                 <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMaxY="YES"/>
+                                 <fontDescription key="fontDescription" type="system" pointSize="17"/>

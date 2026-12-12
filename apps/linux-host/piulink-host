@@ -1,0 +1,317 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+
+base=${PIULINK_DATA:-${XDG_DATA_HOME:-$HOME/.local/share}/piulink-linux}
+export PIULINK_DATA="$base"
+export PIULINK_ENGINE_CONFIG="$base/config/sunshine"
+export PIULINK_SESSION_MODE
+export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+mode_file="$base/config/session-mode"
+PIULINK_SESSION_MODE=$(cat "$mode_file" 2>/dev/null || printf desktop)
+export PIULINK_CAPTURE_BACKEND=x11
+desktop=${XDG_CURRENT_DESKTOP:-}
+if [[ "$PIULINK_SESSION_MODE" == niri ||
+      ( "$PIULINK_SESSION_MODE" == desktop &&
+        ( -n "${NIRI_SOCKET:-}" || ":${desktop,,}:" == *:niri:* ) ) ]]; then
+    PIULINK_CAPTURE_BACKEND=niri
+fi
+export PIULINK_ENCODER=${PIULINK_ENCODER:-$(if [[ "$PIULINK_SESSION_MODE" == headless ]]; then printf software; else printf auto; fi)}
+
+if [[ $(id -u) == 0 ]]; then
+    echo 'Run PiuLink as the desktop user.' >&2
+    exit 1
+fi
+
+if [[ -d "$base/runtime/desktop/usr/bin" ]]; then
+    export PATH="$base/runtime/desktop/usr/bin:$PATH"
+    triplet=$(uname -m)-linux-gnu
+    export LD_LIBRARY_PATH="$base/runtime/desktop/usr/lib/$triplet${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    export XDG_DATA_DIRS="$base/runtime/desktop/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+fi
+dotnet_bin=${PIULINK_DOTNET:-dotnet}
+if [[ -z "${PIULINK_DOTNET:-}" && -x "$base/runtime/dotnet/dotnet" ]]; then dotnet_bin="$base/runtime/dotnet/dotnet"; fi
+sunshine=${PIULINK_SUNSHINE:-sunshine}
+if [[ -z "${PIULINK_SUNSHINE:-}" ]]; then
+    sender_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+    if [[ -x "$sender_dir/native/sunshine" ]]; then
+        sunshine="$sender_dir/native/sunshine"
+    elif [[ -x "$base/runtime/squashfs-root/AppRun" ]]; then
+        sunshine="$base/runtime/squashfs-root/AppRun"
+    fi
+fi
+app_dir=${PIULINK_HOST_APP_DIR:-$base/app}
+host=("$dotnet_bin" "$app_dir/PiuLink.Host.Linux.dll")
+if [[ -z "${PIULINK_DOTNET:-}" && -x "$app_dir/PiuLink.Host.Linux" ]]; then host=("$app_dir/PiuLink.Host.Linux"); fi
+
+if [[ "$PIULINK_SESSION_MODE" == headless ]]; then
+    export DISPLAY=${PIULINK_HEADLESS_DISPLAY:-:89}
+    export XAUTHORITY="$base/config/headless.Xauthority"
+fi
+
+valid_headless_size() {
+    [[ "$1" =~ ^([1-9][0-9]{2,3})x([1-9][0-9]{2,3})$ ]] &&
+        (( BASH_REMATCH[1] <= 8192 && BASH_REMATCH[2] <= 8192 && BASH_REMATCH[1] * BASH_REMATCH[2] <= 33554432 ))
+}
+valid_controller() {
+    [[ "$1" =~ ^(auto|xone|ds5|switch|off)$ ]]
+}
+case "${1:-}" in
+headless-size|gamepad|microphone)
+    setting="$base/config/$1"
+    case "$1" in headless-size) default=1920x1080 ;; gamepad) default=auto ;; microphone) default=off ;; esac
+    if [[ $# == 1 ]]; then
+        if [[ -f "$setting" ]]; then cat "$setting"; else printf '%s\n' "$default"; fi
+        exit
+    fi
+    if [[ $# != 2 ]]; then echo "Expected one value for $1." >&2; exit 2; fi
+    if [[ "$1" == headless-size ]]; then
+        valid_headless_size "$2" || { echo 'Expected WIDTHxHEIGHT, up to 8192 pixels per side and 32 megapixels.' >&2; exit 2; }
+    elif [[ "$1" == microphone ]]; then
+        [[ "$2" == on || "$2" == off ]] || { echo 'Expected on or off.' >&2; exit 2; }
+    else
+        valid_controller "$2" || { echo 'Expected auto, xone, ds5, switch, or off.' >&2; exit 2; }
+    fi
+    mkdir -p "$base/config"
+    tmp=$(mktemp "$setting.XXXXXX")
+    printf '%s\n' "$2" > "$tmp"
+    mv -f -- "$tmp" "$setting"
+    printf '%s will use %s on the next Host start.\n' "$1" "$2"
+    ;;
+setup)
+    [[ $# == 2 && ( "$2" == desktop || "$2" == niri || "$2" == headless ) ]] || { echo 'Usage: piulink-host setup desktop|niri|headless' >&2; exit 2; }
+    if systemctl --user is-active --quiet piulink-host.service; then
+        echo 'Stop the PiuLink user service before changing its session mode.' >&2
+        exit 1
+    fi
+    mkdir -p "$base/config" "$PIULINK_ENGINE_CONFIG"
+    printf '%s\n' "$2" > "$mode_file"
+    echo "PiuLink session mode: $2"
+    ;;
+run)
+    command -v "$sunshine" >/dev/null || { echo 'Sunshine executable is missing.' >&2; exit 1; }
+    command -v "${host[0]}" >/dev/null || { echo '.NET 8 runtime is missing.' >&2; exit 1; }
+    mkdir -p "$base/config" "$PIULINK_ENGINE_CONFIG" "$base/logs"
+    exec 9>"$base/config/service.lock"
+    flock -n 9 || { echo 'PiuLink is already running.' >&2; exit 1; }
+    export XDG_CONFIG_HOME="$base/config"
+    [[ "$PIULINK_ENCODER" =~ ^(auto|software|vaapi|nvenc|quicksync|amdvce)$ ]] || { echo 'Invalid encoder name.' >&2; exit 2; }
+
+    pids=()
+    core_pids=()
+    sink_module=
+    mic_sink_module=
+    mic_source_module=
+    unset PIULINK_MICROPHONE_SINK PIULINK_MICROPHONE_SOURCE
+    capture=x11
+    input_ready="$base/config/headless-input.ready"
+    active_port_file="$base/config/active-port"
+    cleanup() {
+        rm -f -- "$input_ready" "$active_port_file"
+        if (("${#pids[@]}")); then
+            kill "${pids[@]}" 2>/dev/null || true
+            wait "${pids[@]}" 2>/dev/null || true
+        fi
+        if [[ -n "$mic_source_module" ]]; then pactl unload-module "$mic_source_module" || true; fi
+        if [[ -n "$mic_sink_module" ]]; then pactl unload-module "$mic_sink_module" || true; fi
+        if [[ -n "$sink_module" ]]; then pactl unload-module "$sink_module" || true; fi
+    }
+    trap cleanup EXIT
+    trap 'exit 0' TERM INT
+    if [[ "$PIULINK_SESSION_MODE" == headless ]]; then
+        input_bridge="${PIULINK_X11_INPUT_LIB:-$base/runtime/libpiulink-x11-input.so}"
+        [[ -r "$input_bridge" ]] || { echo 'PiuLink X11 input is missing. Install the headless runtime.' >&2; exit 1; }
+        rm -f -- "$input_ready"
+        mode=${PIULINK_HEADLESS_MODE:-$(cat "$base/config/headless-size" 2>/dev/null || printf 1920x1080)}
+        [[ "$DISPLAY" =~ ^:[0-9]{1,4}$ ]] && valid_headless_size "$mode" || { echo 'Invalid Xvfb display or mode.' >&2; exit 2; }
+        [[ ! -e "/tmp/.X11-unix/X${DISPLAY#:}" ]] || { echo "$DISPLAY is already in use." >&2; exit 1; }
+        touch "$XAUTHORITY"
+        xauth -f "$XAUTHORITY" add "$DISPLAY" . "$(openssl rand -hex 16)"
+        fonts=()
+        extracted_fonts="$base/runtime/desktop/usr/share/fonts/X11/misc"
+        if [[ -d "$extracted_fonts" ]]; then fonts=(-fp "$extracted_fonts"); fi
+        Xvfb "$DISPLAY" -screen 0 "${mode}x24" -auth "$XAUTHORITY" -nolisten tcp -noreset "${fonts[@]}" &
+        pids+=("$!")
+        core_pids+=("$!")
+        for _ in {1..50}; do
+            if xrandr --query >/dev/null 2>&1; then break; fi
+            sleep .1
+        done
+        xrandr --query >/dev/null
+        if command -v openbox >/dev/null; then
+            wm_options=()
+            extracted_rc="$base/runtime/desktop/etc/xdg/openbox/rc.xml"
+            if [[ -f "$extracted_rc" ]]; then wm_options=(--config-file "$extracted_rc"); fi
+            openbox "${wm_options[@]}" &
+            pids+=("$!")
+        fi
+        if command -v xsetroot >/dev/null; then xsetroot -solid '#17334b'; fi
+        if command -v pactl >/dev/null && pactl info >/dev/null 2>&1; then
+            sink_module=$(pactl load-module module-null-sink sink_name=piulink_desktop sink_properties=device.description=PiuLink_Desktop)
+            export PULSE_SINK=piulink_desktop
+        fi
+        if command -v xterm >/dev/null; then
+            xterm -T 'PiuLink Linux Desktop' -geometry 96x28+72+64 &
+            pids+=("$!")
+        fi
+    elif [[ "$PIULINK_CAPTURE_BACKEND" == niri ]]; then
+        wayland_socket=${WAYLAND_DISPLAY:-}
+        if [[ -n "$wayland_socket" && "$wayland_socket" != /* ]]; then
+            wayland_socket="$XDG_RUNTIME_DIR/$wayland_socket"
+        fi
+        if [[ ! -S "$wayland_socket" || ! -S "${NIRI_SOCKET:-}" ]]; then
+            echo 'No usable niri session. Start from a niri terminal or import WAYLAND_DISPLAY and NIRI_SOCKET into systemd --user.' >&2
+            exit 1
+        fi
+        if [[ ! -w /dev/uinput ]]; then
+            echo 'niri remote input requires write access to /dev/uinput. Install the distribution Sunshine udev rule and log into the local session again.' >&2
+            exit 1
+        fi
+        capture=wlr
+    else
+        if ! xrandr --query >/dev/null 2>&1; then
+            echo 'No usable X11 desktop. Start from the graphical X11 session or choose headless mode.' >&2
+            exit 1
+        fi
+    fi
+
+    if [[ "$(cat "$base/config/microphone" 2>/dev/null || printf off)" == on ]]; then
+        # A dedicated sink keeps the incoming signal out of the desktop playback mix.
+        # Only this launch owns the module IDs below. A separate server may use the same device labels.
+        previous_sink=$(pactl get-default-sink 2>/dev/null || true)
+        previous_source=$(pactl get-default-source 2>/dev/null || true)
+        if command -v pacat >/dev/null && command -v pactl >/dev/null &&
+           mic_sink_module=$(pactl load-module module-null-sink sink_name=piulink_mic_$$ channels=1 rate=16000 sink_properties=device.description=PiuLink_Mic_Return) &&
+           mic_source_module=$(pactl load-module module-remap-source master=piulink_mic_$$.monitor source_name=piulink_mic_source_$$ channels=1 source_properties=device.description=PiuLink_Remote_Microphone); then
+            export PIULINK_MICROPHONE_SINK=piulink_mic_$$ PIULINK_MICROPHONE_SOURCE=piulink_mic_source_$$
+            if [[ -n "$previous_sink" && "$(pactl get-default-sink)" == "$PIULINK_MICROPHONE_SINK" ]]; then
+                pactl set-default-sink "$previous_sink" || true
+            fi
+            if [[ -n "$previous_source" && "$(pactl get-default-source)" == "$PIULINK_MICROPHONE_SOURCE" ]]; then
+                pactl set-default-source "$previous_source" || true
+            fi
+        else
+            echo 'Remote microphone unavailable. Check the user PulseAudio or pipewire-pulse server, pactl, and pacat.' >&2
+            if [[ -n "$mic_sink_module" ]]; then pactl unload-module "$mic_sink_module" || true; mic_sink_module=; fi
+        fi
+    fi
+    host_port=48989
+    custom_port_file="$base/config/custom-port"
+    if [[ -f "$custom_port_file" ]]; then
+        raw_port=$(tr -d '[:space:]' < "$custom_port_file" 2>/dev/null || true)
+        if [[ "$raw_port" =~ ^[1-9][0-9]{3,4}$ ]] && (( 10#$raw_port >= 1024 && 10#$raw_port <= 65514 )); then
+            p=$((10#$raw_port))
+            conflict=0
+            for derived in "$p" "$((p-5))" "$((p+1))" "$((p+9))" "$((p+10))" "$((p+11))" "$((p+21))"; do
+                if (( derived == 48011 || derived == 48012 )); then
+                    conflict=1
+                    break
+                fi
+            done
+            if (( conflict == 0 )); then
+                host_port=$p
+            fi
+        fi
+    fi
+    printf '%s\n' "$host_port" > "$active_port_file"
+
+    config="$PIULINK_ENGINE_CONFIG/sunshine.conf"
+    if [[ ! -f "$config" ]]; then
+        cat > "$config" <<EOF
+sunshine_name = PiuLink Linux $(hostname -s)
+port = 48989
+origin_web_ui_allowed = pc
+upnp = disabled
+address_family = both
+install_steam_drivers = disabled
+lan_encryption_mode = 1
+EOF
+    fi
+    if [[ ! -f "$PIULINK_ENGINE_CONFIG/apps.json" ]]; then
+        printf '%s\n' '{"env":{},"apps":[{"name":"Desktop"},{"name":"Terminal","cmd":"xterm"}]}' > "$PIULINK_ENGINE_CONFIG/apps.json"
+    fi
+    auth="$base/engine-auth"
+    verifier_file="$PIULINK_ENGINE_CONFIG/piulink-control-credentials.json"
+    if [[ ! -s "$auth" ]]; then
+        # An inherited exported variable must not carry the new credential into child environments.
+        unset piulink_engine_secret
+        piulink_engine_secret=$(openssl rand -hex 32)
+        salt=$(openssl rand -hex 16)
+        # The shell builtin writes the password only to stdin. Sunshine serializes SHA-256 in reverse byte order.
+        digest=$(printf '%s%s' "$piulink_engine_secret" "$salt" | openssl dgst -sha256 -r)
+        digest=${digest%% *}
+        [[ "$digest" =~ ^[[:xdigit:]]{64}$ ]] || { echo 'Could not prepare engine credentials.' >&2; exit 1; }
+        verifier=
+        for ((i=62; i>=0; i-=2)); do verifier+=${digest:i:2}; done
+        printf '{"username":"piulink","salt":"%s","password":"%s"}\n' "$salt" "${verifier^^}" > "$verifier_file.new"
+        mv -f "$verifier_file.new" "$verifier_file"
+        printf 'piulink\n%s\n' "$piulink_engine_secret" > "$auth.new"
+        mv -f "$auth.new" "$auth"
+        unset piulink_engine_secret
+    fi
+    # Resolve once so Sunshine and Companion use the same output for this service lifetime.
+    capture_output=$("${host[@]}" capture-output)
+    if [[ "$PIULINK_CAPTURE_BACKEND" == niri ]]; then
+        export PIULINK_OUTPUT_NAME="$capture_output"
+    else
+        export PIULINK_OUTPUT_INDEX="$capture_output"
+    fi
+    options=(
+        "port=$host_port" "origin_web_ui_allowed=pc" "upnp=disabled" "address_family=both" "lan_encryption_mode=1"
+        "capture=$capture" "output_name=$capture_output"
+        "file_apps=$PIULINK_ENGINE_CONFIG/apps.json"
+    )
+    export PIULINK_X11_GAMEPAD=0
+    if [[ -f "$base/config/gamepad" ]]; then
+        controller=$(cat "$base/config/gamepad")
+        valid_controller "$controller" || { echo 'Invalid saved gamepad type.' >&2; exit 2; }
+        if [[ "$controller" == off ]]; then
+            options+=("controller=disabled")
+        elif [[ "$PIULINK_SESSION_MODE" == headless ]]; then
+            if [[ "$controller" == auto ]]; then
+                options+=("controller=disabled")
+            elif [[ -w /dev/uinput || ( "$controller" == ds5 && -w /dev/uhid ) ]]; then
+                export PIULINK_X11_GAMEPAD=1
+                options+=("controller=enabled" "gamepad=$controller")
+            else
+                echo 'The selected virtual gamepad needs access to /dev/uinput or the DualSense UHID backend.' >&2
+                exit 2
+            fi
+        else
+            options+=("controller=enabled" "gamepad=$controller")
+        fi
+    fi
+    # Existing installations keep their original Sunshine credentials and paired-device state.
+    if [[ -s "$verifier_file" ]]; then options+=("credentials_file=$verifier_file"); fi
+    if [[ "$PIULINK_ENCODER" != auto ]]; then options+=("encoder=$PIULINK_ENCODER"); fi
+    if [[ -n "$sink_module" ]]; then options+=("audio_sink=piulink_desktop" "virtual_sink=piulink_desktop"); fi
+    if [[ "$PIULINK_SESSION_MODE" == headless ]]; then
+        env LD_PRELOAD="$input_bridge" PIULINK_X11_INPUT_DISPLAY="$DISPLAY" PIULINK_X11_INPUT_READY="$input_ready" \
+            "$sunshine" "$config" "${options[@]}" &
+    else
+        "$sunshine" "$config" "${options[@]}" &
+    fi
+    pids+=("$!")
+    core_pids+=("$!")
+    for _ in {1..100}; do
+        if [[ -s "$PIULINK_ENGINE_CONFIG/credentials/cacert.pem" && -s "$PIULINK_ENGINE_CONFIG/credentials/cakey.pem" ]] &&
+            [[ "$PIULINK_SESSION_MODE" != headless || -s "$input_ready" ]]; then break; fi
+        kill -0 "$!" 2>/dev/null || { echo 'Sunshine stopped before completing startup.' >&2; exit 1; }
+        sleep .1
+    done
+    if [[ "$PIULINK_SESSION_MODE" == headless && ! -s "$input_ready" ]]; then
+        echo 'Sunshine did not initialize keyboard and mouse for the private X11 session.' >&2
+        exit 1
+    fi
+    "${host[@]}" serve &
+    pids+=("$!")
+    core_pids+=("$!")
+    if wait -n "${core_pids[@]}"; then
+        echo 'A required PiuLink process stopped.' >&2
+    fi
+    exit 1
+    ;;
+*)
+    exec "${host[@]}" "$@"
+    ;;
+esac

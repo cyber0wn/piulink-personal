@@ -1,0 +1,58 @@
+[package]
+name = "piulink-stream-host"
+version = "0.1.0"
+edition = "2021"
+publish = false
+default-run = "piulink-stream-host"
+
+[[test]]
+name = "macos-host-protocol"
+path = "../integration/macos-host/tests/headless_protocol.rs"
+
+[dependencies]
+aes-gcm = "0.10"
+anyhow = "1"
+base64ct = { version = "1", features = ["alloc"] }
+cbc = "0.1.2"
+form_urlencoded = "1"
+fs2 = "0.4"
+hex = "0.4"
+httparse = "1"
+piulink-client-core = { path = "../client-core" }
+piulink-stream-rate = { version = "0.1.0", path = ".." }
+rand = "0.8"
+roxmltree = "0.21"
+rsa = { version = "0.9", features = ["sha2"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-pemfile = "2"
+rusty_enet = "0.4.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+sha1 = "0.10"
+sha2 = "0.10"
+socket2 = "0.6"
+subtle = "2"
+tempfile = "3"
+ureq = { version = "=3.5.2", default-features = false }
+uuid = { version = "1", features = ["v4"] }
+x509-parser = "0.18"
+zeroize = { version = "1", features = ["derive"] }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+piulink-macos-capture = { path = "../integration/macos-host" }
+
+[target.'cfg(windows)'.dependencies]
+mini-nvcodec = "=0.1.0"
+vigem-rust = "=0.2.1"
+windows = { version = "0.62", features = ["Win32_UI_Input_KeyboardAndMouse","Win32_UI_Input_Pointer","Win32_UI_Controls","Win32_UI_WindowsAndMessaging","Win32_Graphics_Direct3D_Fxc","Win32_Graphics_Direct3D11","Win32_Graphics_Dxgi_Common","Win32_Graphics_Gdi", "Win32_Media_Audio", "Win32_Devices_FunctionDiscovery", "Win32_UI_Shell_PropertiesSystem", "Win32_System_Com","Win32_System_Com_StructuredStorage","Win32_System_Diagnostics_ToolHelp","Win32_System_Variant", "Win32_System_Threading", "Win32_Security", "Win32_Security_Credentials", "Win32_System_LibraryLoader", "Graphics_Capture", "Graphics_DirectX_Direct3D11", "Win32_System_WinRT_Direct3D11", "Win32_System_WinRT_Graphics_Capture"] }
+windows-core = "0.62"
+windows-sys = { version = "0.61", features = ["Win32_System_Kernel","Win32_System_Diagnostics_Debug","Win32_Devices_Properties","Win32_Security_Cryptography_Catalog","Win32_Security_WinTrust","Wdk_Graphics_Direct3D","Win32_NetworkManagement_Dns","Win32_NetworkManagement_IpHelper","Win32_NetworkManagement_Ndis","Win32_NetworkManagement_QoS","Win32_NetworkManagement_WiFi","Win32_Networking_WinHttp","Win32_Networking_WinSock","Win32_System_IO","Win32_System_Pipes","Win32_System_Memory","Win32_System_LibraryLoader","Win32_System_Services","Win32_System_RemoteDesktop","Win32_System_Environment","Win32_System_JobObjects","Win32_System_StationsAndDesktops","Win32_System_Power","Win32_System_SystemInformation","Win32_Security","Win32_Security_Authorization","Win32_Security_Cryptography","Win32_System_Threading","Win32_Graphics_Gdi","Win32_Devices_Display","Win32_Devices_DeviceAndDriverInstallation","Win32_Storage_FileSystem","Win32_System_Registry","Win32_Media","Win32_Graphics_Dwm","Win32_UI_Accessibility","Win32_UI_HiDpi","Win32_UI_WindowsAndMessaging","Win32_UI_Shell"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

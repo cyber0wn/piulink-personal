@@ -1,0 +1,70 @@
+--- a/entry/src/main/ets/pages/StreamPage.ets
++++ b/entry/src/main/ets/pages/StreamPage.ets
+@@ -1791,7 +1791,31 @@
+     this.startStreamFrameDiagnostics(displayHz);
+   }
+ 
++  private confirmingPeer: boolean = false;
++
++  private async confirmStreamPeer(): Promise<boolean> {
++    if (this.confirmingPeer || this.pageDisposed || this.streamExiting) return false;
++    this.confirmingPeer = true;
++    try {
++      const computer = ComputerManager.getInstance().getComputer(this.computerId);
++      if (!computer) return false;
++      const result = await this.getUIContext().getPromptAction().showDialog({
++        title: '核对本次连接',
++        message: `${computer.name}\n设备标识  ${computer.uuid}\n\n反诈骗提醒：请核对目标电脑。有人以退款、贷款或办案为由要求远程操作时，请取消连接。`,
++        buttons: [{ text: '取消', color: '#666666' }, { text: '连接此电脑', color: '#1F8AFF' }]
++      });
++      if (result.index === 1) return !this.pageDisposed && !this.streamExiting;
++    } catch {
++      // Closing the dialog also cancels this connection.
++    } finally {
++      this.confirmingPeer = false;
++    }
++    if (!this.pageDisposed && !this.streamExiting) await this.exitStreamAndReturn();
++    return false;
++  }
++
+   async startStreaming(): Promise<void> {
++    if (!await this.confirmStreamPeer()) return;
+     try {
+       // 加载设置
+       if (!(await this.viewModel.loadSettings())) return;
+@@ -2423,6 +2447,7 @@
+    * 静默停止当前会话，然后重新启动串流，不导航离开页面
+    */
+   async reconnectStreaming(): Promise<void> {
++    if (!await this.confirmStreamPeer()) return;
+     Logger.info('StreamPage', '[StreamPage] 开始重连串流...');
+     try {
+       this.stopClipboardSync();
+--- a/entry/src/main/ets/pages/PcListPageV2.ets
++++ b/entry/src/main/ets/pages/PcListPageV2.ets
+@@ -950,6 +950,14 @@
+     }
+ 
+     const address = portStr ? `${host}:${portStr}` : host;
++    if (address.length >= 0) {
++      this.showConfirmDialog({
++        title: '请改用设备授权连接',
++        message: `${serverName}\n${address}\n\n旧版 4 位配对码方式已移除。请扫描电脑首页的 PiuLink 邀请二维码，或手动添加主机后通过密码/主机确认授权。`,
++        confirmButton: { text: '知道了', onClick: () => {} }
++      });
++      return;
++    }
+     ToastQueue.show({ message: `正在连接 ${serverName}...`, duration: 2000 });
+ 
+     try {
+--- a/entry/src/main/ets/components/dialogs/PcListDialogs.ets
++++ b/entry/src/main/ets/components/dialogs/PcListDialogs.ets
+@@ -50,7 +50,7 @@
+           .fontColor(AppColors.TextPrimary)
+           .margin({ bottom: AppSpacing.Medium })
+ 
+-        Text(`请在 ${this.computerName} 上输入以下 PIN 码：`)
++        Text(`旧版 4 位配对码方式已停用，请升级主机端 PiuLink 并使用设备授权连接。`)
+           .fontSize(AppSizes.FontBody)
+           .fontColor(AppColors.TextSecondary)
+           .textAlign(TextAlign.Center)

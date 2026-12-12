@@ -1,0 +1,40 @@
+name: Build Linux ARM64 client
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04-arm
+    container: ubuntu:26.04
+    timeout-minutes: 40
+    steps:
+      - name: Install native receiver and packaging tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates git curl unzip xz-utils python3 build-essential cargo pkg-config dpkg-dev libasound2-dev libavcodec-dev libavformat-dev libdrm-dev libegl-dev libnss3-dev libopus-dev libplacebo-dev libpulse-dev libsdl2-dev libsdl2-ttf-dev libssl-dev libswscale-dev libva-dev libvdpau-dev libxkbcommon-dev qt6-base-dev qt6-declarative-dev qt6-svg-dev
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Build pinned Qt receiver and native ARM64 packages
+        run: |
+          set -eu
+          stage=$(mktemp -d)
+          git clone --depth 1 --branch v6.2.0 https://github.com/moonlight-stream/moonlight-qt.git "$stage/source"
+          test "$(git -C "$stage/source" rev-parse HEAD)" = de2467e433821664cdd2224aad8c89a625be1ad9
+          git -C "$stage/source" submodule update --init --recursive --depth 1
+          python3 apps/linux-client/build-engine.py "$stage/source" "$stage/build" "$stage/payload"
+          python3 apps/linux-client/build.py --runtime linux-arm64 --engine-payload "$stage/payload" --output dist
+          curl -fsSL --retry 3 https://github.com/ATIpiu/PiuLink-Community/releases/download/linux-client-0.1.17/piulink-client_0.1.17-1_arm64.deb -o "$stage/prior.deb"
+          dpkg-deb -x "$stage/prior.deb" "$stage/prior"
+          python3 tools/build-linux-deb.py --packages dist --licenses licenses --client-notices "$stage/prior/usr/share/doc/piulink-client/third-party" --client-arch arm64
+      - uses: actions/upload-artifact@v5
+        with:
+          name: piulink-linux-arm64
+          path: dist/*
+          if-no-files-found: error

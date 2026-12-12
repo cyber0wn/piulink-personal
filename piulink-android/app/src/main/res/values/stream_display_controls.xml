@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stream_super_screen">Super Screen</string>
+    <string name="stream_super_screen_explained">Turns off the physical monitors and moves app windows to one virtual screen.</string>
+    <string name="stream_enable_super_screen">Enable</string>
+    <string name="stream_disable_super_screen">Turn off</string>
+    <string name="stream_super_screen_enabling_live">Switching to Super Screen…</string>
+    <string name="stream_super_screen_disabling_live">Returning to physical monitor…</string>
+    <string name="stream_super_screen_transition">Turn off all physical monitors and move app windows to Super Screen? The current stream will restart briefly.</string>
+    <string name="stream_only_display">Use only this monitor and gather windows</string>
+    <string name="stream_only_display_transition">Turn off the other monitors and move app windows here? The current stream will restart briefly.</string>
+    <string name="stream_restore_displays">Restore physical monitors</string>
+    <string name="stream_restore_displays_transition">Restore the physical monitor layout? The current stream will restart briefly.</string>
+    <string name="stream_switch_display_now">Switch</string>
+    <string name="stream_device_frame_rate_explained">Higher frame rates make motion smoother and need more network and device capacity.</string>
+    <string name="stream_session_resolution">Resolution</string>
+    <string name="stream_session_resolution_value">Resolution · %1$d × %2$d</string>
+    <string name="stream_session_resolution_explained">Changes the Windows desktop and streamed video resolution together.</string>
+    <string name="stream_session_resolution_changing">Changing resolution…</string>
+    <string name="stream_device_frame_rate_changing">Changing frame rate…</string>
+    <string name="stream_virtual_extension">Extra virtual display</string>
+    <string name="stream_virtual_extension_explained">Adds a Windows display for this stream and keeps the physical displays active.</string>
+    <string name="stream_virtual_extension_move_to_physical">Switch to a physical display before closing this one.</string>
+    <string name="stream_virtual_extension_open">Add</string>
+    <string name="stream_virtual_extension_close">Close</string>
+    <string name="stream_virtual_extension_opening">Adding virtual display…</string>
+    <string name="stream_virtual_extension_closing">Closing virtual display…</string>
+    <string name="stream_virtual_extension_switch">Switch to the virtual display</string>
+    <string name="stream_device_frame_rate_value">Frame rate · %1$d FPS</string>
+    <string name="stream_mode_fps">%1$d FPS</string>
+</resources>

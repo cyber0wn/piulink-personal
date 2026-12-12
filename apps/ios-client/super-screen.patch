@@ -1,0 +1,35 @@
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -1492,10 +1492,13 @@
+                 MobileHostDisplay *display = [inventory displayAt:i];
+                 NSString *deviceID = display.deviceID;
+-                NSString *dimensions = [NSString stringWithFormat:@"%ld × %ld", (long)display.width, (long)display.height];
++                NSString *dimensions = display.width > 0 && display.height > 0
++                    ? [NSString stringWithFormat:@"%ld × %ld", (long)display.width, (long)display.height]
++                    : PLClientText(@"Starts when you connect", @"连接时启动");
+                 if (display.refreshRate > 0) {
+                     dimensions = [dimensions stringByAppendingFormat:@" · %.2f Hz", display.refreshRate];
+                 }
+-                NSString *title = [NSString stringWithFormat:@"%@ · %@%@%@", display.name, dimensions,
+-                    display.isVirtual ? PLClientText(@" · Virtual", @" · 虚拟") : @"",
++                NSString *name = display.managedVirtual ? PLClientText(@"Super Screen", @"超级屏幕") : display.name;
++                NSString *title = [NSString stringWithFormat:@"%@ · %@%@%@", name, dimensions,
++                    display.isVirtual && !display.managedVirtual ? PLClientText(@" · Virtual", @" · 虚拟") : @"",
+                     [saved isEqualToString:deviceID] ? @" ✓" : @""];
+                 [chooser addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+--- a/Limelight/Stream/StreamManager.m
++++ b/Limelight/Stream/StreamManager.m
+@@ -107,6 +107,11 @@
+                     displayFailure = @"无法确认原串流使用的屏幕，请在主机上检查后重试。";
+                 }
+-            } else if (![inventory hasActiveDisplay:displayID]) {
+-                displayFailure = @"之前选择的屏幕当前不可用。请在主机应用库的“选择屏幕”中重新选择。";
++            } else {
++                MobileHostDisplay *display = [inventory displayWithID:displayID];
++                if (display) {
++                    exclusive = display.managedVirtual;
++                } else {
++                    displayID = nil; exclusive = NO;
++                }
+             }
+         }

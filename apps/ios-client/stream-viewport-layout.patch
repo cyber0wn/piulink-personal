@@ -1,0 +1,91 @@
+diff --git a/Limelight/ViewControllers/StreamFrameViewController.m b/Limelight/ViewControllers/StreamFrameViewController.m
+--- a/Limelight/ViewControllers/StreamFrameViewController.m
++++ b/Limelight/ViewControllers/StreamFrameViewController.m
+@@ -158,7 +158,7 @@
+     _controllerSupport = [[ControllerSupport alloc] initWithConfig:self.streamConfig delegate:self];
+     _inactivityTimer = nil;
+     
+-    _streamView = [[StreamView alloc] initWithFrame:self.view.frame];
++    _streamView = [[StreamView alloc] initWithFrame:self.view.bounds];
+     [_streamView setupStreamView:_controllerSupport interactionDelegate:self config:self.streamConfig];
+     
+ #if TARGET_OS_TV
+@@ -288,13 +288,13 @@
+ #if !TARGET_OS_TV
+ - (void)insertAbsoluteStreamScrollView {
+     _scrollView = [[UIScrollView alloc] initWithFrame:self.view.bounds];
+-    _scrollView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+     _scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+     _scrollView.showsHorizontalScrollIndicator = NO;
+     _scrollView.showsVerticalScrollIndicator = NO;
+     _scrollView.delegate = self;
+     _scrollView.maximumZoomScale = 10.0;
+-    _streamView.frame = _scrollView.bounds;
++    _streamView.frame = (CGRect){CGPointZero, _scrollView.bounds.size};
++    _scrollView.contentSize = _streamView.bounds.size;
+     [_scrollView addSubview:_streamView];
+     [self.view insertSubview:_scrollView atIndex:0];
+ }
+@@ -1221,10 +1221,46 @@
+ - (void)endStreamFromMenu {
+     [self closeStreamMenu];
+     [self returnToMainFrame];
++}
++
++- (void)layoutStreamViewport {
++    CGRect viewport = self.view.bounds;
++    if (!_streamView || CGRectIsEmpty(viewport)) return;
++
++    if (!_scrollView) {
++        if (!CGRectEqualToRect(_streamView.frame, viewport)) _streamView.frame = viewport;
++        return;
++    }
++
++    if (CGRectEqualToRect(_scrollView.frame, viewport) &&
++        CGSizeEqualToSize(_streamView.bounds.size, viewport.size)) return;
++
++    CGFloat zoom = _scrollView.zoomScale;
++    CGPoint center = CGPointMake(0.5, 0.5);
++    if (zoom > 1 && _scrollView.contentSize.width > 0 && _scrollView.contentSize.height > 0) {
++        center.x = CGRectGetMidX(_scrollView.bounds) / _scrollView.contentSize.width;
++        center.y = CGRectGetMidY(_scrollView.bounds) / _scrollView.contentSize.height;
++        [_scrollView setZoomScale:1 animated:NO];
++    }
++
++    _scrollView.frame = viewport;
++    _streamView.frame = (CGRect){CGPointZero, viewport.size};
++    _scrollView.contentSize = viewport.size;
++    if (zoom > 1) {
++        [_scrollView setZoomScale:zoom animated:NO];
++        CGSize content = _scrollView.contentSize;
++        CGPoint offset = CGPointMake(center.x * content.width - viewport.size.width / 2,
++                                     center.y * content.height - viewport.size.height / 2);
++        _scrollView.contentOffset = CGPointMake(MAX(0, MIN(offset.x, content.width - viewport.size.width)),
++                                                MAX(0, MIN(offset.y, content.height - viewport.size.height)));
++    } else {
++        _scrollView.contentOffset = CGPointZero;
++    }
+ }
+ 
+ - (void)viewDidLayoutSubviews {
+     [super viewDidLayoutSubviews];
++    [self layoutStreamViewport];
+     _streamMenuBackground.frame = _streamMenuPanel.bounds;
+ }
+ #endif
+diff --git a/Limelight/Stream/VideoDecoderRenderer.m b/Limelight/Stream/VideoDecoderRenderer.m
+--- a/Limelight/Stream/VideoDecoderRenderer.m
++++ b/Limelight/Stream/VideoDecoderRenderer.m
+@@ -72,7 +72,11 @@
+     else {
+         [_view.layer addSublayer:displayLayer];
+     }
+-    
++#if !TARGET_OS_TV
++    // StreamView also applies user Fit/Fill and zoom when replacing a failed layer.
++    [_view setNeedsLayout];
++    [_view layoutIfNeeded];
++#endif
+     if (formatDesc != nil) {
+         CFRelease(formatDesc);
+         formatDesc = nil;

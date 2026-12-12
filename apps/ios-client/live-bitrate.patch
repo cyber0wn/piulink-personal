@@ -1,0 +1,33 @@
+--- a/Limelight/ViewControllers/SettingsViewController.m
++++ b/Limelight/ViewControllers/SettingsViewController.m
+@@ -372,0 +373,6 @@
++- (void)plChangeBitrateMode:(UISegmentedControl *)control {
++    [NSUserDefaults.standardUserDefaults setInteger:control.selectedSegmentIndex
++                                             forKey:PLBitrateModePreference];
++    [self updateBitrateText];
++}
++
+@@ -395,0 +402,18 @@
++    UISegmentedControl *rateMode = [[UISegmentedControl alloc] initWithItems:@[
++        PLClientText(@"Fixed", @"固定"), PLClientText(@"Balanced", @"均衡"),
++        PLClientText(@"Quality", @"画质"), PLClientText(@"Stable", @"稳定")
++    ]];
++    rateMode.selectedSegmentIndex = PLBitrateMode(NSUserDefaults.standardUserDefaults);
++    rateMode.accessibilityIdentifier = @"piulink.settings.bitrate-mode";
++    rateMode.accessibilityLabel = PLClientText(@"Bitrate mode", @"码率模式");
++    [rateMode addTarget:self action:@selector(plChangeBitrateMode:)
++       forControlEvents:UIControlEventValueChanged];
++    PLSettingsAddControl(picture, rateMode.accessibilityLabel, rateMode);
++    UILabel *modeNote = [[UILabel alloc] init];
++    modeNote.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
++    modeNote.adjustsFontForContentSizeCategory = YES;
++    modeNote.textColor = PLClientMuted();
++    modeNote.numberOfLines = 0;
++    modeNote.text = PLClientText(@"Automatic modes use live feedback on compatible local PiuLink hosts.",
++                                  @"自动档在兼容的局域网 PiuLink 主机上根据串流质量调节。");
++    [picture addArrangedSubview:modeNote];
+@@ -922 +946,3 @@
+-    NSString *format = PLClientText(bitrateFormat, @"码率：%.1f Mbps");
++    NSString *format = PLBitrateMode(NSUserDefaults.standardUserDefaults) == 0
++        ? PLClientText(bitrateFormat, @"码率：%.1f Mbps")
++        : PLClientText(@"Maximum bitrate: %.1f Mbps", @"码率上限：%.1f Mbps");

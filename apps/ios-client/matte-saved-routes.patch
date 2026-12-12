@@ -1,0 +1,371 @@
+--- a/Limelight/Database/TemporaryHost.h
++++ b/Limelight/Database/TemporaryHost.h
+@@ -17,6 +17,10 @@
+ @property (atomic) State state;
+ @property (atomic) PairState pairState;
+ @property (atomic, nullable, retain) NSString * activeAddress;
++#if !TARGET_OS_TV
++// An explicit route is scoped to the library/stream opened by the route picker.
++@property (atomic, nullable, copy) NSString *selectedConnectionRoute;
++#endif
+ @property (atomic, nullable, retain) NSString * currentGame;
+ @property (atomic) unsigned short httpsPort;
+ @property (atomic) BOOL isNvidiaServerSoftware;
+--- a/Limelight/Network/DiscoveryManager.m
++++ b/Limelight/Network/DiscoveryManager.m
+@@ -602,7 +602,8 @@
+         NSString *saved = [PiuLinkInvite savedLink:existingHost.uuid];
+         // An mDNS refresh must not replace an explicit invitation endpoint with
+         // an unrelated cached, advertised, or loopback route for the same UUID.
+-        if ([PiuLinkInvite isLANOnly:saved] && ![[PiuLinkInvite localAddresses:saved] containsObject:host.activeAddress]) {
++        if (existingHost.selectedConnectionRoute.length ||
++            ([PiuLinkInvite isLANOnly:saved] && ![[PiuLinkInvite localAddresses:saved] containsObject:host.activeAddress])) {
+             return NO;
+         }
+ #endif
+--- a/Limelight/Network/DiscoveryWorker.m
++++ b/Limelight/Network/DiscoveryWorker.m
+@@ -114,11 +114,14 @@
+ #if !TARGET_OS_TV
+     NSString *saved = [PiuLinkInvite savedLink:_host.uuid];
+     BOOL lanOnly = [PiuLinkInvite isLANOnly:saved];
+-    if (lanOnly) addresses = [PiuLinkInvite localAddresses:saved];
++    NSString *explicitRoute = _host.selectedConnectionRoute;
++    if (explicitRoute.length) addresses = @[explicitRoute];
++    else if (lanOnly) addresses = [PiuLinkInvite localAddresses:saved];
+ #else
+     BOOL lanOnly = NO;
+-#endif
+-    if (!lanOnly && _host.state == StateOffline && _host.uuid &&
++    NSString *explicitRoute = nil;
++#endif
++    if (!lanOnly && !explicitRoute.length && _host.state == StateOffline && _host.uuid &&
+         NSProcessInfo.processInfo.systemUptime >= _nextInviteLookup) {
+         NSString* invite = [PiuLinkInvite savedLink:_host.uuid];
+         if (invite) {
+@@ -145,6 +148,10 @@
+             ServerInfoResponse* serverInfoResp = [self requestInfoAtAddress:address cert:_host.serverCert];
+             receivedResponse = [self checkResponse:serverInfoResp];
+             if (receivedResponse) {
++#if !TARGET_OS_TV
++                NSString *selectedRoute = _host.selectedConnectionRoute;
++                if (self.cancelled || (selectedRoute.length && ![selectedRoute isEqualToString:address])) return;
++#endif
+                 _host.activeAddress = address;
+                 [serverInfoResp populateHost:_host];
+                 
+@@ -166,6 +173,10 @@
+         if (address && !self.cancelled) {
+             ServerInfoResponse* info = [self requestInfoAtAddress:address cert:_host.serverCert];
+             if ((receivedResponse = [self checkResponse:info])) {
++#if !TARGET_OS_TV
++                NSString *selectedRoute = _host.selectedConnectionRoute;
++                if (self.cancelled || (selectedRoute.length && ![selectedRoute isEqualToString:address])) return;
++#endif
+                 _host.activeAddress = address;
+                 [info populateHost:_host];
+                 [[[DataManager alloc] init] updateHost:_host];
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -13,6 +13,7 @@
+ #import "../PLUpdate.h"
+ #import "../PLDeviceAccess.h"
+ #import "../PLInviteScanner.h"
++#import "../Network/PiuLinkInvite.h"
+ #define PL_ANDROID_HOME_IMPLEMENTATION
+ #import "../PLAndroidHome.h"
+ #else
+@@ -132,6 +133,7 @@
+     SettingsViewController *_plSettingsPage;
+     CGFloat _plHostCardWidth, _plHomeCoverHeight;
+     UIButton *_plHomeBrand;
++    BOOL _plResolvingRoute;
+     PLHomeMatteBackdrop *_plHomeBackdrop;
+     __weak UIStackView *_plDiscoveryRows;
+     UIBarButtonItem *_plBack, *_plMore;
+@@ -417,6 +419,9 @@
+     
+     [_appManager stopRetrieving];
+     _showHiddenApps = NO;
++#if !TARGET_OS_TV
++    _selectedHost.selectedConnectionRoute = nil;
++#endif
+     _selectedHost = nil;
+     _sortedAppList = nil;
+     
+@@ -797,6 +802,15 @@
+ #endif
+ #if !TARGET_OS_TV
+     if (host.uuid.length) {
++        [longClickAlert addAction:[UIAlertAction actionWithTitle:PLClientText(@"Connection routes", @"连接路线")
++            style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) { [self plShowRoutesForHost:host]; }]];
++        NSString *invite = [PiuLinkInvite savedLink:host.uuid];
++        if (invite.length && ![PiuLinkInvite isLANOnly:invite]) {
++            [longClickAlert addAction:[UIAlertAction actionWithTitle:PLClientText(@"Reconnect over P2P only", @"仅用 P2P 邀请重连")
++                style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
++                    [self plConnectHost:host usingRoute:nil p2pOnly:YES];
++                }]];
++        }
+         [longClickAlert addAction:[UIAlertAction actionWithTitle:PLClientText(@"Set Device Remark", @"设置设备备注")
+             style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) { [self plEditRemarkForHost:host]; }]];
+     }
+@@ -811,6 +825,8 @@
+ #if !TARGET_OS_TV
+             NSString *remarkKey = PLHostRemarkKey(host);
+             if (remarkKey) [NSUserDefaults.standardUserDefaults removeObjectForKey:remarkKey];
++            [NSUserDefaults.standardUserDefaults removeObjectForKey:[self plRouteHistoryKey:host]];
++            [NSUserDefaults.standardUserDefaults removeObjectForKey:[self plSavedRoutesKey:host]];
+ #endif
+             @synchronized(hostList) {
+                 [hostList removeObject:host];
+@@ -2163,6 +2179,22 @@
+     [self plFilterAppsForHost:_selectedHost];
+ }
+
++- (NSString *)plRouteHistoryKey:(TemporaryHost *)host {
++    return [@"PiuLink.RouteHistory." stringByAppendingString:host.uuid.lowercaseString];
++}
++
++- (NSString *)plSavedRoutesKey:(TemporaryHost *)host {
++    return [@"PiuLink.SavedRoutes." stringByAppendingString:host.uuid.lowercaseString];
++}
++
++- (BOOL)plIsDirectRoute:(NSString *)route {
++    if (!route.length || route.length > 512 || [route containsString:@"://"]) return NO;
++    NSCharacterSet *invalid = [NSCharacterSet characterSetWithCharactersInString:
++        @"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.:[]-%_"].invertedSet;
++    return [route rangeOfCharacterFromSet:invalid].location == NSNotFound &&
++        [Utils gameStreamRoutesForAddress:route preferLegacy:NO].count > 0;
++}
++
+ - (void)plRecordHost:(TemporaryHost *)host {
+     if (!host.uuid.length) return;
+     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+@@ -2171,33 +2203,209 @@
+     [recent insertObject:host.uuid atIndex:0];
+     if (recent.count > 16) [recent removeLastObject];
+     [defaults setObject:recent forKey:@"PiuLink.RecentHosts"];
++
++    NSString *route = host.activeAddress;
++    NSString *address = [Utils addressPortStringToAddress:route];
++    BOOL loopback = [address isEqualToString:@"127.0.0.1"] || [address isEqualToString:@"::1"];
++    if ([self plIsDirectRoute:route] && !loopback) {
++        NSString *key = [self plRouteHistoryKey:host];
++        NSMutableArray *routes = [[defaults stringArrayForKey:key] mutableCopy] ?: [NSMutableArray array];
++        [routes removeObject:route];
++        [routes insertObject:route atIndex:0];
++        if (routes.count > 12) [routes removeLastObject];
++        [defaults setObject:routes forKey:key];
++    }
++}
++
++- (void)plConnectHost:(TemporaryHost *)host usingRoute:(NSString *)route p2pOnly:(BOOL)p2pOnly {
++    if (_plResolvingRoute || !host.uuid.length) return;
++    _plResolvingRoute = YES;
++    NSString *invite = [PiuLinkInvite savedLink:host.uuid];
++    [self showLoadingFrame:^{
++        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
++            NSString *failure = nil;
++            NSArray<NSString *> *candidates = @[];
++            if (p2pOnly) {
++                if (invite.length && ![PiuLinkInvite isLANOnly:invite] &&
++                    [host.uuid caseInsensitiveCompare:[PiuLinkInvite hostID:invite] ?: @""] == NSOrderedSame) {
++                    NSString *tunnelRoute = [PiuLinkInvite punch:invite pin:host.serverCert errorText:&failure];
++                    if (tunnelRoute.length) candidates = @[tunnelRoute];
++                }
++            } else if ([self plIsDirectRoute:route]) {
++                candidates = [Utils gameStreamRoutesForAddress:route preferLegacy:NO];
++                if ([PiuLinkInvite isLANOnly:invite]) {
++                    NSSet *allowed = [NSSet setWithArray:[PiuLinkInvite localAddresses:invite]];
++                    candidates = [candidates filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:
++                        ^BOOL(NSString *candidate, __unused NSDictionary *bindings) { return [allowed containsObject:candidate]; }]];
++                }
++            }
++            NSString *matched = nil;
++            ServerInfoResponse *verified = nil;
++            for (NSString *candidate in candidates) {
++                HttpManager *manager = [[HttpManager alloc] initWithAddress:candidate httpsPort:0 serverCert:host.serverCert];
++                NSURLRequest *request = [manager newServerInfoRequest:true];
++                if (!request) continue;
++                ServerInfoResponse *response = [[ServerInfoResponse alloc] init];
++                [manager executeRequestSynchronously:[HttpRequest requestForResponse:response withUrlRequest:request]];
++                NSString *returnedID = [[response getStringTag:TAG_UNIQUE_ID] trim];
++                if ([response isStatusOk] && returnedID.length && [host.uuid caseInsensitiveCompare:returnedID] == NSOrderedSame) {
++                    matched = candidate;
++                    verified = response;
++                    break;
++                }
++            }
++            if (!matched.length && p2pOnly && candidates.count) [PiuLinkInvite closeForHost:host.uuid];
++            dispatch_async(dispatch_get_main_queue(), ^{
++                [self hideLoadingFrame:^{
++                    self->_plResolvingRoute = NO;
++                    if (!matched.length) {
++                        UIAlertController *alert = [UIAlertController alertControllerWithTitle:PLClientText(@"Route unavailable", @"连接路线不可用")
++                            message:failure ?: PLClientText(@"This route did not return the selected host.", @"此路线未返回所选主机。")
++                            preferredStyle:UIAlertControllerStyleAlert];
++                        [alert addAction:[UIAlertAction actionWithTitle:PLClientText(@"OK", @"确定") style:UIAlertActionStyleCancel handler:nil]];
++                        [[self activeViewController] presentViewController:alert animated:YES completion:nil];
++                        return;
++                    }
++                    host.selectedConnectionRoute = matched;
++                    host.activeAddress = matched;
++                    [verified populateHost:host];
++                    host.state = StateOnline;
++                    self->_plDesktopHostID = host.uuid;
++                    [self hostClicked:host view:self->_plHome];
++                }];
++            });
++        });
++    }];
++}
++
++- (void)plShowRoutesForHost:(TemporaryHost *)host {
++    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
++    NSString *key = [self plSavedRoutesKey:host];
++    NSArray<NSString *> *saved = [defaults stringArrayForKey:key] ?: @[];
++    NSArray<NSString *> *recent = [defaults stringArrayForKey:[self plRouteHistoryKey:host]] ?: @[];
++    NSString *invite = [PiuLinkInvite savedLink:host.uuid];
++    BOOL lanOnly = [PiuLinkInvite isLANOnly:invite];
++    NSArray<NSString *> *advertised = lanOnly ? [PiuLinkInvite localAddresses:invite] :
++        @[host.activeAddress ?: @"", host.address ?: @"", host.localAddress ?: @"", host.ipv6Address ?: @"", host.externalAddress ?: @""];
++    NSMutableOrderedSet<NSString *> *routes = [NSMutableOrderedSet orderedSetWithArray:saved];
++    [routes addObjectsFromArray:recent];
++    [routes addObjectsFromArray:advertised];
++    NSMutableArray<UIView *> *rows = [NSMutableArray array];
++    NSMutableArray<UIButton *> *routeButtons = [NSMutableArray array];
++    NSMutableArray<void (^)(void)> *routeActions = [NSMutableArray array];
++
++    UIButton *automatic = PLHomeButton(PLClientText(@"Automatic route", @"自动选择路线"), @"point.topleft.down.to.point.bottomright.curvepath", YES, NO);
++    automatic.accessibilityIdentifier = @"piulink.routes.automatic";
++    [routeButtons addObject:automatic];
++    [routeActions addObject:^{ self->_plDesktopHostID = host.uuid; [self hostClicked:host view:self->_plHome]; }];
++    if (invite.length && !lanOnly) {
++        UIButton *p2p = PLHomeButton(PLClientText(@"Reconnect over P2P only", @"仅用 P2P 邀请重连"), @"antenna.radiowaves.left.and.right", NO, NO);
++        p2p.accessibilityIdentifier = @"piulink.routes.p2p";
++        [routeButtons addObject:p2p];
++        [routeActions addObject:^{ [self plConnectHost:host usingRoute:nil p2pOnly:YES]; }];
++    }
++    for (NSString *route in routes) {
++        if (![self plIsDirectRoute:route] || (lanOnly && ![advertised containsObject:route])) continue;
++        NSString *address = [Utils addressPortStringToAddress:route];
++        if (invite.length && ([address isEqualToString:@"127.0.0.1"] || [address isEqualToString:@"::1"])) continue;
++        UIButton *row = PLHomeButton(route, @"network", NO, NO);
++        row.accessibilityIdentifier = @"piulink.routes.address";
++        [routeButtons addObject:row];
++        [routeActions addObject:^{ [self plConnectHost:host usingRoute:route p2pOnly:NO]; }];
++    }
++    [rows addObjectsFromArray:routeButtons];
++    UITextField *address = nil;
++    UIButton *save = nil;
++    if (!lanOnly) {
++        address = [UITextField new];
++        address.placeholder = PLClientText(@"Add an IP or hostname", @"添加 IP 或主机名");
++        address.borderStyle = UITextBorderStyleRoundedRect;
++        address.backgroundColor = PLClientSurface();
++        address.textColor = PLClientInk();
++        address.keyboardType = UIKeyboardTypeURL;
++        address.autocorrectionType = UITextAutocorrectionTypeNo;
++        address.autocapitalizationType = UITextAutocapitalizationTypeNone;
++        address.accessibilityIdentifier = @"piulink.routes.newAddress";
++        [address.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
++        save = PLHomeButton(PLClientText(@"Save route", @"保存路线"), @"plus", NO, NO);
++        save.accessibilityIdentifier = @"piulink.routes.save";
++        save.enabled = NO;
++        [rows addObjectsFromArray:@[address, save]];
++    }
++    UIButton *clear = nil;
++    if (saved.count || recent.count) {
++        clear = PLHomeButton(PLClientText(@"Clear saved and recent routes", @"清除已保存和历史路线"), @"trash", NO, NO);
++        clear.accessibilityIdentifier = @"piulink.routes.clear";
++        [rows addObject:clear];
++    }
++    PLMatteSheet *sheet = [[PLMatteSheet alloc] initWithTitle:PLClientText(@"Connection routes", @"连接路线") content:rows];
++    sheet.view.accessibilityIdentifier = @"piulink.routes";
++    __weak PLMatteSheet *weakSheet = sheet;
++    for (NSUInteger index = 0; index < routeButtons.count; ++index) {
++        void (^connect)(void) = routeActions[index];
++        [routeButtons[index] addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
++            [weakSheet dismissViewControllerAnimated:!PLMatteReducedMotion() completion:connect];
++        }] forControlEvents:UIControlEventTouchUpInside];
++    }
++    __weak UITextField *weakAddress = address;
++    __weak UIButton *weakSave = save;
++    [address addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
++        weakSave.enabled = [self plIsDirectRoute:[weakAddress.text trim]];
++    }] forControlEvents:UIControlEventEditingChanged];
++    [save addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
++        NSString *value = [weakAddress.text trim];
++        if (![self plIsDirectRoute:value]) return;
++        NSMutableArray<NSString *> *updated = [saved mutableCopy];
++        [updated removeObject:value];
++        [updated insertObject:value atIndex:0];
++        if (updated.count > 12) [updated removeLastObject];
++        [defaults setObject:updated forKey:key];
++        [weakAddress resignFirstResponder];
++        [weakSheet dismissViewControllerAnimated:!PLMatteReducedMotion() completion:^{ [self plShowRoutesForHost:host]; }];
++    }] forControlEvents:UIControlEventTouchUpInside];
++    [clear addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
++        UIAlertController *confirm = [UIAlertController alertControllerWithTitle:PLClientText(@"Clear route history?", @"清除路线记录？")
++            message:nil preferredStyle:UIAlertControllerStyleAlert];
++        [confirm addAction:[UIAlertAction actionWithTitle:PLClientText(@"Cancel", @"取消") style:UIAlertActionStyleCancel handler:nil]];
++        [confirm addAction:[UIAlertAction actionWithTitle:PLClientText(@"Clear", @"清除") style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *clearAction) {
++            [defaults removeObjectForKey:key];
++            [defaults removeObjectForKey:[self plRouteHistoryKey:host]];
++            [weakSheet dismissViewControllerAnimated:!PLMatteReducedMotion() completion:^{ [self plShowRoutesForHost:host]; }];
++        }]];
++        [weakSheet presentViewController:confirm animated:YES completion:nil];
++    }] forControlEvents:UIControlEventTouchUpInside];
++    [[self activeViewController] presentViewController:sheet animated:!PLMatteReducedMotion() completion:nil];
+ }
+
+ - (void)plShowHistory {
+     NSArray *recent = [NSUserDefaults.standardUserDefaults stringArrayForKey:@"PiuLink.RecentHosts"];
+-    NSDictionary *byID;
++    NSMutableDictionary<NSString *, TemporaryHost *> *byID = [NSMutableDictionary dictionary];
+     @synchronized (hostList) {
+-        NSMutableDictionary *index = [NSMutableDictionary dictionary];
+         for (TemporaryHost *host in hostList) {
+-            if (host.uuid.length) index[host.uuid] = host;
+-        }
+-        byID = [index copy];
+-    }
+-    UIAlertController *history = [UIAlertController alertControllerWithTitle:PLClientText(@"Connection history", @"连接历史")
+-        message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+-    __weak typeof(self) weakSelf = self;
++            if (host.uuid.length) byID[host.uuid] = host;
++        }
++    }
++    NSMutableArray<UIView *> *rows = [NSMutableArray array];
++    NSMutableArray<TemporaryHost *> *listed = [NSMutableArray array];
+     for (NSString *hostID in recent) {
+         TemporaryHost *host = byID[hostID];
+         if (!host) continue;
+-        [history addAction:[UIAlertAction actionWithTitle:PLHostDisplayName(host) style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+-            [weakSelf hostClicked:host view:weakSelf.view];
+-        }]];
+-    }
+-    if (history.actions.count == 0) history.message = PLClientText(@"No recent connections", @"没有最近连接");
+-    [history addAction:[UIAlertAction actionWithTitle:PLClientText(@"Close", @"关闭") style:UIAlertActionStyleCancel handler:nil]];
+-    history.popoverPresentationController.sourceView = _plHistoryButton;
+-    history.popoverPresentationController.sourceRect = _plHistoryButton.bounds;
+-    [[self activeViewController] presentViewController:history animated:YES completion:nil];
++        [listed addObject:host];
++        [rows addObject:PLHomeButton(PLHostDisplayName(host), @"clock.arrow.circlepath", NO, NO)];
++    }
++    if (!listed.count) {
++        UILabel *empty = PLHomeLabel(PLClientText(@"No recent connections", @"没有最近连接"),
++            15, UIFontWeightRegular, UIFontTextStyleBody);
++        [rows addObject:empty];
++    }
++    PLMatteSheet *sheet = [[PLMatteSheet alloc] initWithTitle:PLClientText(@"Connection history", @"连接历史") content:rows];
++    __weak PLMatteSheet *weakSheet = sheet;
++    [listed enumerateObjectsUsingBlock:^(TemporaryHost *host, NSUInteger index, __unused BOOL *stop) {
++        [(UIButton *)rows[index] addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
++            [weakSheet dismissViewControllerAnimated:!PLMatteReducedMotion() completion:^{ [self plShowRoutesForHost:host]; }];
++        }] forControlEvents:UIControlEventTouchUpInside];
++    }];
++    [[self activeViewController] presentViewController:sheet animated:!PLMatteReducedMotion() completion:nil];
+ }
+
+ - (NSString *)plDisplayKeyForHost:(TemporaryHost *)host {

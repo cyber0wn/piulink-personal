@@ -1,0 +1,582 @@
+diff --git a/Limelight/ViewControllers/MainFrameViewController.m b/Limelight/ViewControllers/MainFrameViewController.m
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -12,6 +12,7 @@
+ #import "../PLDiagnostics.h"
+ #import "../PLUpdate.h"
+ #import "../PLDeviceAccess.h"
++#import "../PLAndroidTheme.h"
+ #endif
+ #import "CryptoManager.h"
+ #import "HttpManager.h"
+@@ -57,6 +58,13 @@
+     NSString *_grantAddress;
+     NSTimeInterval _grantTime;
+     BOOL _awaitingAccess;
++    UIView *_plHome;
++    UIStackView *_plHostCards, *_plHomeLayout, *_plHomeTabs;
++    NSLayoutConstraint *_plTabRailWidth, *_plBottomTabHeight;
++    UIBarButtonItem *_plAdd, *_plHistory, *_plBack, *_plMore;
++    UISearchController *_plSearch;
++    NSString *_plDesktopHostID;
++    NSString *_plLibraryFilter;
+ #endif
+     UIAlertController* _pairAlert;
+     LoadingFrameViewController* _loadingFrame;
+@@ -133,13 +141,16 @@
+ 
+ - (void)disableUpButton {
+ #if !TARGET_OS_TV
+-    [self->_upButton setTitle:nil];
++    self.navigationItem.leftBarButtonItem = nil;
++    self.navigationItem.rightBarButtonItems = @[_plAdd, _plHistory, _plMore];
++    self.navigationItem.searchController = nil;
+ #endif
+ }
+ 
+ - (void)enableUpButton {
+ #if !TARGET_OS_TV
+-    [self->_upButton setTitle:@"Select New Host"];
++    self.navigationItem.leftBarButtonItem = _plBack;
++    self.navigationItem.rightBarButtonItems = @[_plMore];
+ #endif
+ }
+ 
+@@ -147,12 +158,18 @@
+     if (_selectedHost != nil) {
+         self.title = _selectedHost.name;
+     }
++#if TARGET_OS_TV
+     else if ([hostList count] == 0) {
+         self.title = @"Searching for PCs on your network...";
+     }
+     else {
+         self.title = @"Select Host";
+     }
++#else
++    else {
++        self.title = @"PiuLink";
++    }
++#endif
+ }
+ 
+ - (void)alreadyPaired {
+@@ -166,7 +183,11 @@
+         return;
+     }
+     
+-    if ([host.appList count] > 0) {
++    if ([host.appList count] > 0
++#if !TARGET_OS_TV
++        && ![_plDesktopHostID isEqualToString:host.uuid]
++#endif
++    ) {
+         usingCachedAppList = true;
+         dispatch_async(dispatch_get_main_queue(), ^{
+             if (host != self->_selectedHost) {
+@@ -218,7 +239,11 @@
+                 [self updateAppsForHost:host];
+                 [self->_appManager stopRetrieving];
+                 [self->_appManager retrieveAssetsFromHost:host];
+-                [self hideLoadingFrame: nil];
++#if !TARGET_OS_TV
++                [self hideLoadingFrame:^{ [self plOpenDesktopForHost:host]; }];
++#else
++                [self hideLoadingFrame:nil];
++#endif
+             });
+         }
+     });
+@@ -318,7 +343,16 @@
+     [self disableUpButton];
+     
+     [self.collectionView reloadData];
++#if TARGET_OS_TV
+     [self.view addSubview:hostScrollView];
++#else
++    _plDesktopHostID = nil;
++    _plLibraryFilter = nil;
++    _plSearch.searchBar.text = nil;
++    [self.collectionView setContentOffset:CGPointMake(0, -self.collectionView.adjustedContentInset.top) animated:NO];
++    _plHome.hidden = NO;
++    [self.view bringSubviewToFront:_plHome];
++#endif
+ }
+ 
+ - (void) receivedAssetForApp:(TemporaryApp*)app {
+@@ -475,7 +509,7 @@
+ }
+ 
+ - (UIViewController*) activeViewController {
+-    UIViewController *topController = [UIApplication sharedApplication].keyWindow.rootViewController;
++    UIViewController *topController = self.viewIfLoaded.window.rootViewController ?: self;
+ 
+     while (topController.presentedViewController) {
+         topController = topController.presentedViewController;
+@@ -833,9 +867,20 @@
+             [self prepareToStreamApp:app];
+         }
+ 
++#if !TARGET_OS_TV
++        [self plRecordApp:currentApp ?: app];
++#endif
+         [self openPreparedStream];
+     }]];
+     
++#if !TARGET_OS_TV
++    BOOL favorite = [[self plStoredAppsForHost:app.host favorite:YES] containsObject:app.id];
++    NSString *favoriteTitle = favorite ? PLClientText(@"Remove from favorites", @"取消收藏") : PLClientText(@"Add to favorites", @"收藏");
++    [alertController addAction:[UIAlertAction actionWithTitle:favoriteTitle style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
++        [self plToggleFavorite:app];
++    }]];
++#endif
++
+     if (currentApp != nil) {
+         [alertController addAction:[UIAlertAction actionWithTitle:
+                                     [app.id isEqualToString:currentApp.id] ? @"Quit App" : @"Quit Running App and Start" style:UIAlertActionStyleDestructive handler:^(UIAlertAction* action){
+@@ -998,6 +1043,353 @@
+     [self adjustScrollViewForSafeArea:self->hostScrollView];
+ }
+ 
++
++#if !TARGET_OS_TV
++- (void)plInstallHome {
++    self.view.backgroundColor = PLClientCanvas();
++    self.collectionView.backgroundColor = PLClientCanvas();
++    self.definesPresentationContext = YES;
++
++    UINavigationBarAppearance *appearance = [UINavigationBarAppearance new];
++    [appearance configureWithOpaqueBackground];
++    appearance.backgroundColor = PLClientSurface();
++    appearance.titleTextAttributes = @{NSForegroundColorAttributeName: PLClientInk()};
++    self.navigationItem.standardAppearance = appearance;
++    self.navigationItem.scrollEdgeAppearance = appearance;
++    self.navigationItem.compactAppearance = appearance;
++    self.navigationController.navigationBar.tintColor = PLClientAccent();
++
++    _plAdd = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"plus"]
++        style:UIBarButtonItemStylePlain target:self action:@selector(addHostClicked)];
++    _plAdd.accessibilityLabel = PLClientText(@"Add host", @"添加电脑");
++    _plHistory = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"clock.arrow.circlepath"]
++        style:UIBarButtonItemStylePlain target:self action:@selector(plShowHistory)];
++    _plHistory.accessibilityLabel = PLClientText(@"Connection history", @"连接历史");
++    _plBack = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"chevron.left"]
++        style:UIBarButtonItemStylePlain target:self action:@selector(showHostSelectionView)];
++    _plBack.accessibilityLabel = PLClientText(@"Computers", @"电脑");
++    _plMore = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"ellipsis.circle"] menu:nil];
++    _plMore.accessibilityLabel = PLClientText(@"More actions", @"更多操作");
++    [self plUpdateLibraryMenu];
++
++    _plSearch = [[UISearchController alloc] initWithSearchResultsController:nil];
++    _plSearch.obscuresBackgroundDuringPresentation = NO;
++    _plSearch.hidesNavigationBarDuringPresentation = NO;
++    _plSearch.searchBar.placeholder = PLClientText(@"Search apps", @"搜索应用");
++    _plSearch.searchResultsUpdater = (id<UISearchResultsUpdating>)self;
++
++    _plHome = [UIView new];
++    _plHome.translatesAutoresizingMaskIntoConstraints = NO;
++    _plHome.backgroundColor = PLClientCanvas();
++    [self.collectionView addSubview:_plHome];
++    NSLayoutConstraint *matchWidth = [_plHome.widthAnchor constraintEqualToAnchor:self.collectionView.frameLayoutGuide.widthAnchor];
++    [NSLayoutConstraint activateConstraints:@[
++        [_plHome.leadingAnchor constraintEqualToAnchor:self.collectionView.frameLayoutGuide.leadingAnchor],
++        [_plHome.topAnchor constraintEqualToAnchor:self.collectionView.frameLayoutGuide.topAnchor],
++        matchWidth,
++        [_plHome.heightAnchor constraintEqualToAnchor:self.collectionView.frameLayoutGuide.heightAnchor],
++    ]];
++
++    hostScrollView = [UIScrollView new];
++    hostScrollView.alwaysBounceVertical = YES;
++    hostScrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
++    _plHostCards = [UIStackView new];
++    _plHostCards.axis = UILayoutConstraintAxisVertical;
++    _plHostCards.spacing = 16;
++    _plHostCards.translatesAutoresizingMaskIntoConstraints = NO;
++    [hostScrollView addSubview:_plHostCards];
++    NSLayoutConstraint *fill = [_plHostCards.widthAnchor constraintEqualToAnchor:hostScrollView.frameLayoutGuide.widthAnchor constant:-32];
++    fill.priority = UILayoutPriorityDefaultHigh;
++    [NSLayoutConstraint activateConstraints:@[
++        [_plHostCards.topAnchor constraintEqualToAnchor:hostScrollView.contentLayoutGuide.topAnchor constant:16],
++        [_plHostCards.bottomAnchor constraintEqualToAnchor:hostScrollView.contentLayoutGuide.bottomAnchor constant:-16],
++        [_plHostCards.centerXAnchor constraintEqualToAnchor:hostScrollView.frameLayoutGuide.centerXAnchor],
++        [_plHostCards.widthAnchor constraintLessThanOrEqualToConstant:640],
++        [_plHostCards.widthAnchor constraintLessThanOrEqualToAnchor:hostScrollView.frameLayoutGuide.widthAnchor constant:-32],
++        fill,
++    ]];
++
++    UIButton *computers = PLClientButton(PLClientText(@"Computers", @"电脑"), @"desktopcomputer", YES);
++    [computers addTarget:self action:@selector(showHostSelectionView) forControlEvents:UIControlEventTouchUpInside];
++    UIButton *settings = PLClientButton(PLClientText(@"Settings", @"设置"), @"gearshape", NO);
++    [settings addTarget:self action:@selector(plToggleSettings) forControlEvents:UIControlEventTouchUpInside];
++    settings.accessibilityIdentifier = @"piulink.home.settings";
++    for (UIButton *tab in @[computers, settings]) {
++        UIButtonConfiguration *configuration = tab.configuration;
++        configuration.imagePlacement = NSDirectionalRectEdgeTop;
++        configuration.imagePadding = 4;
++        configuration.contentInsets = NSDirectionalEdgeInsetsMake(4, 2, 4, 2);
++        tab.configuration = configuration;
++        [tab.heightAnchor constraintGreaterThanOrEqualToConstant:52].active = YES;
++    }
++    _plHomeTabs = [[UIStackView alloc] initWithArrangedSubviews:@[computers, settings]];
++    _plHomeTabs.distribution = UIStackViewDistributionFillEqually;
++    _plHomeTabs.spacing = 8;
++    _plHomeTabs.layoutMarginsRelativeArrangement = YES;
++    _plHomeTabs.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(6, 6, 6, 6);
++    _plHomeTabs.backgroundColor = PLClientSurface();
++    _plTabRailWidth = [_plHomeTabs.widthAnchor constraintEqualToConstant:96];
++    _plBottomTabHeight = [_plHomeTabs.heightAnchor constraintEqualToConstant:64];
++
++    _plHomeLayout = [[UIStackView alloc] initWithArrangedSubviews:@[hostScrollView, _plHomeTabs]];
++    _plHomeLayout.axis = UILayoutConstraintAxisVertical;
++    _plHomeLayout.translatesAutoresizingMaskIntoConstraints = NO;
++    [_plHome addSubview:_plHomeLayout];
++    [NSLayoutConstraint activateConstraints:@[
++        [_plHomeLayout.topAnchor constraintEqualToAnchor:_plHome.safeAreaLayoutGuide.topAnchor constant:18],
++        [_plHomeLayout.leadingAnchor constraintEqualToAnchor:_plHome.safeAreaLayoutGuide.leadingAnchor],
++        [_plHomeLayout.trailingAnchor constraintEqualToAnchor:_plHome.safeAreaLayoutGuide.trailingAnchor],
++        [_plHomeLayout.bottomAnchor constraintEqualToAnchor:_plHome.safeAreaLayoutGuide.bottomAnchor],
++        _plBottomTabHeight,
++    ]];
++}
++
++- (void)viewDidLayoutSubviews {
++    [super viewDidLayoutSubviews];
++    CGSize size = self.view.bounds.size;
++    BOOL usesRail = size.width >= 600 && size.width > size.height;
++    if (_plTabRailWidth.active == usesRail) return;
++
++    [NSLayoutConstraint deactivateConstraints:@[_plBottomTabHeight, _plTabRailWidth]];
++    [_plHomeLayout removeArrangedSubview:_plHomeTabs];
++    _plHomeLayout.axis = usesRail ? UILayoutConstraintAxisHorizontal : UILayoutConstraintAxisVertical;
++    _plHomeTabs.axis = usesRail ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
++    if (usesRail) {
++        [_plHomeLayout insertArrangedSubview:_plHomeTabs atIndex:0];
++        _plTabRailWidth.active = YES;
++    } else {
++        [_plHomeLayout addArrangedSubview:_plHomeTabs];
++        _plBottomTabHeight.active = YES;
++    }
++}
++
++- (void)plToggleSettings {
++    [self.revealViewController revealToggle:nil];
++}
++
++- (void)plRefreshHostCards {
++    for (UIView *view in _plHostCards.arrangedSubviews) {
++        [_plHostCards removeArrangedSubview:view];
++        [view removeFromSuperview];
++    }
++    NSArray<TemporaryHost *> *hosts;
++    @synchronized (hostList) {
++        hosts = [[hostList allObjects] sortedArrayUsingSelector:@selector(compareName:)];
++    }
++
++    if (!hosts.count) {
++        UILabel *empty = [UILabel new];
++        empty.text = PLClientText(@"No computers yet", @"还没有电脑");
++        empty.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
++        empty.textColor = PLClientInk();
++        empty.textAlignment = NSTextAlignmentCenter;
++        empty.numberOfLines = 0;
++        [_plHostCards addArrangedSubview:empty];
++        UIButton *add = PLClientButton(PLClientText(@"Add Host Manually", @"手动添加电脑"), @"plus", YES);
++        [add addTarget:self action:@selector(addHostClicked) forControlEvents:UIControlEventTouchUpInside];
++        [_plHostCards addArrangedSubview:add];
++        return;
++    }
++
++    __weak typeof(self) weakSelf = self;
++    for (TemporaryHost *host in hosts) {
++        UIImageView *cover = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"PLHostCover"]];
++        cover.contentMode = UIViewContentModeScaleAspectFill;
++        cover.clipsToBounds = YES;
++        NSLayoutConstraint *coverProportion = [cover.heightAnchor constraintEqualToAnchor:cover.widthAnchor multiplier:0.30];
++        coverProportion.priority = UILayoutPriorityDefaultHigh;
++        [NSLayoutConstraint activateConstraints:@[coverProportion, [cover.heightAnchor constraintLessThanOrEqualToConstant:112]]];
++
++        UILabel *title = [UILabel new];
++        title.text = host.name;
++        title.font = [UIFont preferredFontForTextStyle:UIFontTextStyleTitle2];
++        title.adjustsFontForContentSizeCategory = YES;
++        title.textColor = PLClientInk();
++        title.numberOfLines = 2;
++        UILabel *detail = [UILabel new];
++        NSString *status = host.state == StateOnline ? PLClientText(@"Online", @"在线") :
++            (host.state == StateOffline ? PLClientText(@"Offline", @"离线") : PLClientText(@"Connecting", @"正在探测"));
++        NSString *address = host.activeAddress ?: host.localAddress ?: host.address ?: @"";
++        detail.text = address.length ? [NSString stringWithFormat:@"%@  ·  %@", status, address] : status;
++        detail.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
++        detail.adjustsFontForContentSizeCategory = YES;
++        detail.textColor = host.state == StateOnline ? PLClientAccent() : PLClientMuted();
++        detail.numberOfLines = 2;
++
++        UIButton *desktop = PLClientButton(PLClientText(@"Open desktop", @"打开桌面"), @"desktopcomputer", YES);
++        desktop.accessibilityIdentifier = @"piulink.home.desktop";
++        [desktop addAction:[UIAction actionWithHandler:^(UIAction *action) {
++            MainFrameViewController *owner = weakSelf;
++            if (!owner) return;
++            owner->_plDesktopHostID = host.state == StateOnline ? host.uuid : nil;
++            [owner hostClicked:host view:(UIView *)action.sender];
++        }] forControlEvents:UIControlEventTouchUpInside];
++        UIButton *library = PLClientButton(PLClientText(@"App library", @"应用库"), @"square.grid.2x2", NO);
++        library.accessibilityIdentifier = @"piulink.home.library";
++        [library addAction:[UIAction actionWithHandler:^(UIAction *action) {
++            MainFrameViewController *owner = weakSelf;
++            if (!owner) return;
++            owner->_plDesktopHostID = nil;
++            [owner hostClicked:host view:(UIView *)action.sender];
++        }] forControlEvents:UIControlEventTouchUpInside];
++        UIButton *more = PLClientButton(PLClientText(@"Details", @"详情"), @"ellipsis", NO);
++        [more addAction:[UIAction actionWithHandler:^(UIAction *action) {
++            [weakSelf hostLongClicked:host view:(UIView *)action.sender];
++        }] forControlEvents:UIControlEventTouchUpInside];
++        UIStackView *actions = [[UIStackView alloc] initWithArrangedSubviews:@[library, more]];
++        actions.spacing = 8;
++        actions.distribution = UIStackViewDistributionFillEqually;
++
++        UIStackView *body = [[UIStackView alloc] initWithArrangedSubviews:@[title, detail, desktop, actions]];
++        body.axis = UILayoutConstraintAxisVertical;
++        body.spacing = 8;
++        body.layoutMarginsRelativeArrangement = YES;
++        body.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(14, 14, 14, 14);
++        NSArray *cardContents = host == hosts.firstObject ? @[cover, body] : @[body];
++        UIStackView *card = [[UIStackView alloc] initWithArrangedSubviews:cardContents];
++        card.axis = UILayoutConstraintAxisVertical;
++        card.backgroundColor = PLClientSurface();
++        card.layer.cornerRadius = 16;
++        card.clipsToBounds = YES;
++        [_plHostCards addArrangedSubview:card];
++    }
++}
++
++- (void)plOpenDesktopForHost:(TemporaryHost *)host {
++    if (_selectedHost != host || ![_plDesktopHostID isEqualToString:host.uuid]) return;
++    _plDesktopHostID = nil;
++    for (TemporaryApp *app in host.appList) {
++        if ([app.name caseInsensitiveCompare:@"Desktop"] != NSOrderedSame) continue;
++        TemporaryApp *running = [self findRunningApp:host];
++        if (running && ![running.id isEqualToString:app.id]) {
++            [self appClicked:app view:nil];
++            return;
++        }
++        [self plRecordApp:app];
++        [self prepareToStreamApp:app];
++        [self openPreparedStream];
++        return;
++    }
++}
++
++- (NSString *)plAppKeyForHost:(TemporaryHost *)host favorite:(BOOL)favorite {
++    return [NSString stringWithFormat:@"PiuLink.%@.%@", favorite ? @"FavoriteApps" : @"RecentApps", host.uuid];
++}
++
++- (NSArray<NSString *> *)plStoredAppsForHost:(TemporaryHost *)host favorite:(BOOL)favorite {
++    return [NSUserDefaults.standardUserDefaults stringArrayForKey:[self plAppKeyForHost:host favorite:favorite]] ?: @[];
++}
++
++- (void)plRecordApp:(TemporaryApp *)app {
++    if (!app.id.length || !app.host.uuid.length) return;
++    NSMutableArray *recent = [[self plStoredAppsForHost:app.host favorite:NO] mutableCopy];
++    [recent removeObject:app.id];
++    [recent insertObject:app.id atIndex:0];
++    if (recent.count > 24) [recent removeLastObject];
++    [NSUserDefaults.standardUserDefaults setObject:recent forKey:[self plAppKeyForHost:app.host favorite:NO]];
++}
++
++- (void)plToggleFavorite:(TemporaryApp *)app {
++    if (!app.id.length || !app.host.uuid.length) return;
++    NSMutableArray *favorite = [[self plStoredAppsForHost:app.host favorite:YES] mutableCopy];
++    if ([favorite containsObject:app.id]) [favorite removeObject:app.id];
++    else [favorite addObject:app.id];
++    [NSUserDefaults.standardUserDefaults setObject:favorite forKey:[self plAppKeyForHost:app.host favorite:YES]];
++    [self plFilterAppsForHost:_selectedHost];
++}
++
++- (void)plRecordHost:(TemporaryHost *)host {
++    if (!host.uuid.length) return;
++    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
++    NSMutableArray *recent = [[defaults stringArrayForKey:@"PiuLink.RecentHosts"] mutableCopy] ?: [NSMutableArray array];
++    [recent removeObject:host.uuid];
++    [recent insertObject:host.uuid atIndex:0];
++    if (recent.count > 16) [recent removeLastObject];
++    [defaults setObject:recent forKey:@"PiuLink.RecentHosts"];
++}
++
++- (void)plShowHistory {
++    NSArray *recent = [NSUserDefaults.standardUserDefaults stringArrayForKey:@"PiuLink.RecentHosts"];
++    NSDictionary *byID;
++    @synchronized (hostList) {
++        NSMutableDictionary *index = [NSMutableDictionary dictionary];
++        for (TemporaryHost *host in hostList) {
++            if (host.uuid.length) index[host.uuid] = host;
++        }
++        byID = [index copy];
++    }
++    UIAlertController *history = [UIAlertController alertControllerWithTitle:PLClientText(@"Connection history", @"连接历史")
++        message:nil preferredStyle:UIAlertControllerStyleActionSheet];
++    __weak typeof(self) weakSelf = self;
++    for (NSString *hostID in recent) {
++        TemporaryHost *host = byID[hostID];
++        if (!host) continue;
++        [history addAction:[UIAlertAction actionWithTitle:host.name style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
++            [weakSelf hostClicked:host view:weakSelf.view];
++        }]];
++    }
++    if (history.actions.count == 0) history.message = PLClientText(@"No recent connections", @"没有最近连接");
++    [history addAction:[UIAlertAction actionWithTitle:PLClientText(@"Close", @"关闭") style:UIAlertActionStyleCancel handler:nil]];
++    history.popoverPresentationController.barButtonItem = _plHistory;
++    [[self activeViewController] presentViewController:history animated:YES completion:nil];
++}
++
++- (void)plUpdateLibraryMenu {
++    __weak typeof(self) weakSelf = self;
++    NSMutableArray<UIMenuElement *> *items = [NSMutableArray array];
++    if (_selectedHost) {
++        NSArray *filters = @[@"all", @"favorites", @"recent"];
++        NSArray *titles = @[PLClientText(@"All apps", @"全部"), PLClientText(@"Favorites", @"收藏"),
++                            PLClientText(@"Recent", @"最近")];
++        for (NSUInteger i = 0; i < filters.count; i++) {
++            NSString *filter = filters[i];
++            UIAction *item = [UIAction actionWithTitle:titles[i] image:nil identifier:nil handler:^(UIAction *action) {
++                MainFrameViewController *owner = weakSelf;
++                if (!owner) return;
++                owner->_plLibraryFilter = filter;
++                [owner plUpdateLibraryMenu];
++                [owner plFilterAppsForHost:owner->_selectedHost];
++            }];
++            item.state = [(_plLibraryFilter ?: @"all") isEqualToString:filter] ? UIMenuElementStateOn : UIMenuElementStateOff;
++            [items addObject:item];
++        }
++    }
++    [items addObject:[UIAction actionWithTitle:PLClientText(@"Diagnostics", @"日志") image:[UIImage systemImageNamed:@"doc.text"]
++        identifier:nil handler:^(UIAction *action) { [weakSelf uploadDiagnosticReport]; }]];
++    [items addObject:[UIAction actionWithTitle:PLClientText(@"Updates", @"更新") image:[UIImage systemImageNamed:@"arrow.down.circle"]
++        identifier:nil handler:^(UIAction *action) { [weakSelf checkPiuLinkUpdate]; }]];
++    _plMore.menu = [UIMenu menuWithTitle:@"" children:items];
++}
++
++- (void)updateSearchResultsForSearchController:(UISearchController *)searchController {
++    [self plFilterAppsForHost:_selectedHost];
++}
++
++- (void)plFilterAppsForHost:(TemporaryHost *)host {
++    if (!host) return;
++    NSString *search = [_plSearch.searchBar.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
++    NSArray *favorite = [self plStoredAppsForHost:host favorite:YES];
++    NSArray *recent = [self plStoredAppsForHost:host favorite:NO];
++    NSMutableArray *visible = [NSMutableArray array];
++    for (TemporaryApp *app in [host.appList allObjects]) {
++        if (!_showHiddenApps && app.hidden) continue;
++        if (search.length && ![app.name localizedCaseInsensitiveContainsString:search]) continue;
++        if ([_plLibraryFilter isEqualToString:@"favorites"] && ![favorite containsObject:app.id]) continue;
++        if ([_plLibraryFilter isEqualToString:@"recent"] && ![recent containsObject:app.id]) continue;
++        [visible addObject:app];
++    }
++    if ([_plLibraryFilter isEqualToString:@"recent"]) {
++        [visible sortUsingComparator:^NSComparisonResult(TemporaryApp *one, TemporaryApp *two) {
++            return [@([recent indexOfObject:one.id]) compare:@([recent indexOfObject:two.id])];
++        }];
++    } else {
++        [visible sortUsingSelector:@selector(compareName:)];
++    }
++    _sortedAppList = visible;
++    [self.collectionView reloadData];
++}
++#endif
++
+ #if !TARGET_OS_TV
+ - (void)checkPiuLinkUpdate { PLCheckUpdate(self); }
+ - (void)uploadDiagnosticReport { PLConfirmDiagnosticUpload(self); }
+@@ -1009,16 +1401,7 @@
+         
+ #if !TARGET_OS_TV
+     // Set the side bar button action. When it's tapped, it'll show the sidebar.
+-    [_settingsButton setTarget:self.revealViewController];
+-    [_settingsButton setAction:@selector(revealToggle:)];
+-    UIBarButtonItem *logs = [[UIBarButtonItem alloc] initWithTitle:@"日志" style:UIBarButtonItemStylePlain
+-        target:self action:@selector(uploadDiagnosticReport)];
+-    UIBarButtonItem *updates = [[UIBarButtonItem alloc] initWithTitle:@"更新" style:UIBarButtonItemStylePlain target:self action:@selector(checkPiuLinkUpdate)];
+-    self.navigationItem.leftBarButtonItems = @[_settingsButton, logs, updates];
+-    
+-    // Set the host name button action. When it's tapped, it'll show the host selection view.
+-    [_upButton setTarget:self];
+-    [_upButton setAction:@selector(showHostSelectionView)];
++    [self plInstallHome];
+     [self disableUpButton];
+     
+     // Set the gesture
+@@ -1066,10 +1449,12 @@
+     
+     _boxArtCache = [[NSCache alloc] init];
+         
++#if TARGET_OS_TV
+     hostScrollView = [[ComputerScrollView alloc] init];
+     hostScrollView.frame = CGRectMake(0, self.navigationController.navigationBar.frame.origin.y + self.navigationController.navigationBar.frame.size.height, self.view.frame.size.width, self.view.frame.size.height / 2);
+     [hostScrollView setShowsHorizontalScrollIndicator:NO];
+     hostScrollView.delaysContentTouches = NO;
++#endif
+     
+     self.collectionView.delaysContentTouches = NO;
+     self.collectionView.allowsMultipleSelection = NO;
+@@ -1085,6 +1470,7 @@
+     [self retrieveSavedHosts];
+     _discMan = [[DiscoveryManager alloc] initWithHosts:[hostList allObjects] andCallback:self];
+         
++#if TARGET_OS_TV
+     if ([hostList count] == 1) {
+         [self hostClicked:[hostList anyObject] view:nil];
+     }
+@@ -1092,6 +1478,9 @@
+         [self updateTitle];
+         [self.view addSubview:hostScrollView];
+     }
++#else
++    [self updateHosts];
++#endif
+ }
+ 
+ #if TARGET_OS_TV
+@@ -1315,6 +1704,11 @@
+ 
+ - (void)updateHosts {
+     Log(LOG_I, @"Updating hosts...");
++#if !TARGET_OS_TV
++    [self plRefreshHostCards];
++    [self updateHostShortcuts];
++    [self updateTitle];
++#else
+     [[hostScrollView subviews] makeObjectsPerformSelector:@selector(removeFromSuperview)];
+     UIComputerView* addComp = [[UIComputerView alloc] initForAddWithCallback:self];
+     UIComputerView* compView;
+@@ -1348,6 +1742,7 @@
+     
+     [hostScrollView addSubview:addComp];
+     [hostScrollView setContentSize:CGSizeMake(prevEdge + addComp.frame.size.width, hostScrollView.frame.size.height)];
++#endif
+ }
+ 
+ - (float) getCompViewX:(UIComputerView*)comp addComp:(UIComputerView*)addComp prevEdge:(float)prevEdge {
+@@ -1419,6 +1814,14 @@
+         return;
+     }
+     
++#if !TARGET_OS_TV
++    [self plRecordHost:host];
++    _plHome.hidden = YES;
++    self.navigationItem.searchController = _plSearch;
++    self.navigationItem.hidesSearchBarWhenScrolling = NO;
++    [self plUpdateLibraryMenu];
++    [self plFilterAppsForHost:host];
++#else
+     _sortedAppList = [host.appList allObjects];
+     _sortedAppList = [_sortedAppList sortedArrayUsingSelector:@selector(compareName:)];
+     
+@@ -1434,6 +1837,7 @@
+     
+     [hostScrollView removeFromSuperview];
+     [self.collectionView reloadData];
++#endif
+ }
+ 
+ - (UICollectionViewCell *)collectionView:(UICollectionView *)collectionView cellForItemAtIndexPath:(NSIndexPath *)indexPath {

@@ -1,0 +1,107 @@
+name: Build Personal (Windows + Android + Server)
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_windows:
+        description: "编译 Windows Host 与 Windows Client"
+        type: boolean
+        default: true
+      build_android:
+        description: "编译 Android APK (nonRootDebug 免签名可直接安装)"
+        type: boolean
+        default: true
+      android_abis:
+        description: "Android ABI（仅 arm64-v8a 最快，留空编全部）"
+        type: string
+        default: "arm64-v8a"
+
+permissions:
+  contents: read
+
+jobs:
+  server-go:
+    name: Server (Go Test & Linux Build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+      - name: Run Go unit tests
+        working-directory: services/rendezvous
+        run: go test -v ./...
+      - name: Build Linux amd64 server binary
+        working-directory: services/rendezvous
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: amd64
+        run: go build -trimpath -ldflags="-s -w" -o ../../dist/piulink-rendezvous-linux-amd64 .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: piulink-rendezvous-linux-amd64
+          path: dist/piulink-rendezvous-linux-amd64
+
+  windows-build:
+    name: Windows (Host + Client + Tunnel)
+    if: ${{ inputs.build_windows != false }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Test Rust tunnel crate
+        shell: pwsh
+        run: cargo test --manifest-path engines/rust/tunnel/Cargo.toml
+      - name: Build Windows Host (Release)
+        shell: pwsh
+        run: |
+          dotnet publish apps/windows-host/src/PiuLink.Host/PiuLink.Host.csproj `
+            -c Release -r win-x64 --self-contained false `
+            -o dist/windows-host
+      - name: Build Windows Client Rust (Release)
+        shell: pwsh
+        run: |
+          cargo build --release --manifest-path apps/windows-client/rust-client/Cargo.toml
+          New-Item -ItemType Directory -Force -Path dist/windows-client | Out-Null
+          Copy-Item apps/windows-client/rust-client/target/release/piulink-windows-client.exe dist/windows-client/PiuLink.Client.Rust.exe
+          Copy-Item apps/windows-client/rust-client/target/release/piulink.exe dist/windows-client/piulink.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: piulink-windows-x64
+          path: |
+            dist/windows-host
+            dist/windows-client
+
+  android-build:
+    name: Android APK (nonRootDebug)
+    if: ${{ inputs.build_android != false }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK 36 & NDK 27
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973"
+      - name: Add Rust Android targets
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
+      - name: Configure local.properties and assemble APK
+        working-directory: piulink-android
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
+        run: |
+          echo "sdk.dir=${ANDROID_SDK_ROOT}" > local.properties
+          chmod +x ./gradlew
+          ./gradlew :app:assembleNonRootDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: piulink-android-apk
+          path: piulink-android/app/build/outputs/apk/nonRoot/debug/*.apk

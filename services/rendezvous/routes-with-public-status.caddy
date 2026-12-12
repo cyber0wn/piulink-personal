@@ -1,0 +1,15 @@
+@piulink_public_status path /piulink/v2/host /piulink/v2/identity
+handle @piulink_public_status {
+	reverse_proxy 127.0.0.1:5087 127.0.0.1:5086 {
+		lb_policy first
+		lb_try_duration 2s
+		header_up X-PiuLink-Peer {http.request.remote.host}
+	}
+}
+
+@piulink_invite path /piulink/join /piulink/v1/publish /piulink/v1/resolve /piulink/v2/open /piulink/v2/exchange /piulink/v3/signal /piulink/v3/poll /piulink/web /piulink/web.js /piulink/web/v1/host /piulink/web/v1/connect
+handle @piulink_invite {
+	reverse_proxy 127.0.0.1:5086 {
+		header_up X-PiuLink-Peer {http.request.remote.host}
+	}
+}

@@ -1,0 +1,996 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+/* PIULINK_CANONICAL_THEME */
+</style>
+<style>
+/* WebKit isolates the wallpaper behind #p-window's backdrop root. Filter that
+   layer directly so the Windows 23px frosted backdrop retains the same edge falloff. */
+#piulink-demo:not(.p-solid) .p-wallpaper { filter: blur(23px) saturate(112%); }
+#p-context { max-height: calc(100% - 72px); overflow-y: auto; }
+.p-host-head-right { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); max-width: 170px; }
+.p-host-head-right span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-host-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--subtle, #7c8d94); flex: 0 0 auto; }
+.p-host-dot.is-running { background: #2e7d5b; }
+.p-host-dot.is-changing { background: #a86820; }
+.p-host-dot.is-error { background: #ae5550; }
+.p-banner.is-success { background: rgba(46,125,91,.14); border-color: rgba(46,125,91,.32); color: #24684b; }
+.p-banner.is-warning { background: rgba(168,104,32,.14); border-color: rgba(168,104,32,.32); color: #8c5416; }
+#piulink-demo[data-piu-theme="dark"] .p-banner.is-success { color: #7ed4ab; }
+#piulink-demo[data-piu-theme="dark"] .p-banner.is-warning { color: #f0b872; }
+.p-banner-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; align-items: center; }
+.p-compact-pill { min-height: 28px; padding: 4px 10px; font-size: 12px; border-radius: 999px; }
+.p-quick-tools-section { margin-top: 18px; }
+.p-quick-tools-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 820px) { .p-quick-tools-grid { grid-template-columns: 1fr; } }
+.p-tool-tile { display: flex; align-items: center; gap: 10px; width: 100%; padding: 13px 15px; border-radius: 16px; border: 1px solid var(--rim, rgba(255,255,255,.55)); background: var(--panel, rgba(255,255,255,.52)); color: var(--text); font: inherit; font-size: 13.5px; font-weight: 500; text-align: left; cursor: pointer; transition: transform .16s ease, background .16s ease; }
+.p-tool-tile:hover:not(:disabled) { transform: translateY(-1px); background: var(--panel-strong, rgba(255,255,255,.72)); }
+.p-tool-tile span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-tool-tile:disabled { opacity: .55; cursor: default; }
+.p-engine-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.p-engine-row .p-field { flex: 1; min-width: 180px; }
+.p-summary-box { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--divider, rgba(0,0,0,.08)); background: rgba(127,145,152,.08); font-size: 12.5px; color: var(--muted); line-height: 1.5; word-break: break-word; }
+.p-host-skill-note { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(40,83,92,.08); border: 1px solid rgba(40,83,92,.18); }
+.p-host-skill-note strong { font-size: 12px; line-height: 1.4; color: var(--ink, var(--text)); }
+.p-host-skill-note small { font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+.p-host-skill-note-actions { display: flex; justify-content: flex-end; margin-top: 2px; }
+#piulink-demo[data-piu-theme="dark"] .p-host-skill-note { background: rgba(45,212,191,.09); border-color: rgba(45,212,191,.22); }
+</style>
+</head>
+<body>
+<div id="main">
+<div id="piulink-demo">
+<div id="p-stage">
+<div class="p-wallpaper" aria-hidden="true">
+<div class="p-wallpaper-fold p-fold-cool"></div><div class="p-wallpaper-fold p-fold-light"></div><div class="p-wallpaper-fold p-fold-warm"></div>
+</div>
+<section id="p-window" class="p-windows" aria-label="PiuLink">
+<header id="p-titlebar"></header>
+<main id="p-home"><div id="p-home-content"></div><footer id="p-footer" class="p-footer-bar"></footer></main>
+<div id="p-overlay" hidden><section id="p-modal" role="dialog" aria-modal="true"><div id="p-modal-content"></div></section></div>
+<div id="p-context" hidden role="menu"></div>
+<div id="p-toast" role="status" aria-live="polite" hidden></div>
+</section></div></div></div>
+<script>
+'use strict';
+const names = /* PIULINK_CANONICAL_ICONS */;
+const $ = selector => document.querySelector(selector);
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const glyph = (name, size = 17) => '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (names[name] || '') + '</svg>';
+const mark = size => '<svg width="' + size + '" height="' + size + '" viewBox="0 0 1024 1024" role="img" aria-label="PiuLink">' + names.Mark + '</svg>';
+const msg = (action, fields = {}) => window.webkit?.messageHandlers.piulink.postMessage(JSON.stringify({ action, ...fields }));
+const seen = new WeakMap();
+const focusable = 'button:not(:disabled),input:not(:disabled),select:not(:disabled),[tabindex="0"]';
+const focusKey = node => node?.id || (node?.dataset.setting ? 'setting:'+node.dataset.setting :
+  node?.dataset.action ? [node.dataset.action,node.dataset.id,node.dataset.tab,node.dataset.app].join(':') : '');
+const findFocus = (node, key) => key && [...node.querySelectorAll(focusable)].find(item => focusKey(item) === key);
+function paint(selector, html) {
+  const node = $(selector);
+  if (seen.get(node) === html) return;
+  const active = node.contains(document.activeElement) ? focusKey(document.activeElement) : '';
+  node.innerHTML = html;
+  seen.set(node, html);
+  if (active) findFocus(node, active)?.focus({preventScroll:true});
+}
+const withAction = (action, text, icon, style = 'p-btn p-secondary', extra = '') =>
+  '<button type="button" class="' + style + '" data-action="' + action + '" ' + extra + '>' +
+  (icon ? glyph(icon, style.startsWith('p-community') ? 14 : ['minimize','quit','new','settings','close'].includes(action) ? 16 : action==='maximize' ? 14 : 17) : '') + (text ? '<span>' + esc(text) + '</span>' : '') + '</button>';
+const disabled = disabled => disabled ? 'disabled' : '';
+const label = (title, description) => '<span><strong>' + esc(title) + '</strong><small>' + esc(description) + '</small></span>';
+const row = (action, title, description, icon, attrs = '', tail = 'ChevronRight') =>
+  '<button type="button" class="p-list-item" data-action="' + action + '" ' + attrs + '>' +
+  glyph(icon) + label(title, description) + glyph(tail, 16) + '</button>';
+const foot = html => '<div class="p-modal-foot">' + html + '</div>';
+const group = (title, html) => '<section class="p-modal-group"><div class="p-modal-group-title">' + esc(title) + '</div>' + html + '</section>';
+const close = () => withAction('close', '关闭', null, 'p-btn p-primary');
+const formError = () => state.formError ? '<p class="p-form-error" role="alert">'+esc(state.formError)+'</p>' : '';
+const field = (title, id, value, placeholder, max = 2048) =>
+  '<label class="p-form-field" for="' + id + '">' + esc(title) + '</label>' +
+  '<input class="p-field" id="' + id + '" value="' + esc(value) + '" placeholder="' + esc(placeholder) + '" maxlength="' + max + '" autocomplete="off">';
+const deviceArt = '<div class="p-device-art" aria-hidden="true"><div class="p-display-object"><div class="p-glass-screen"></div><div class="p-glass-neck"></div><div class="p-glass-foot"></div></div></div>';
+const links = [
+  ['GitHub 开源仓库','ATIpiu/PiuLink-Community · 源代码、发布版本与 GPL-3.0 协议','Github'],
+  ['QQ 交流与 BUG 反馈群','blog.atipiu.org/community · 玩家交流、联机答疑与问题反馈','MessageCircle'],
+  ['提交 GitHub Issue','报告客户端 / 被控端 BUG 或提交新功能建议','CircleAlert'],
+  ['ATIPIU 个人博客','blog.atipiu.org','Globe'], ['哔哩哔哩','B 站主页 · 演示与教程','Sparkles'],
+  ['小红书','@ATIPIU · 桌面与日常动态','Sparkles'], ['抖音','@ATIPIU · 更新速览','Globe']
+];
+function community() {
+  return group('开源仓库与交流反馈', links.slice(0,3).map(([title, desc, icon],index) => row('link',title,desc,icon,'data-index="'+index+'"','ArrowUpRight')).join('')) +
+    group('作者博客与社交媒体','<div class="p-social-grid">' +
+      links.slice(3).map(([title,desc,icon],index)=>'<button type="button" class="p-social-card" data-action="link" data-index="'+(index+3)+'"><span class="p-social-card-icon">'+glyph(icon,16)+'</span><span class="p-social-card-body"><strong>'+esc(title)+'</strong><small>'+esc(desc)+'</small></span>'+glyph('ArrowUpRight',14)+'</button>').join('') + '</div>');
+}
+let state = {}, scope = 'client', tab = 'stream', hostTab = 'security', filter = 'all', search = '', lastModal = '';
+let seenToast = '', toastTimeout;
+let streamDraft, newName = '', newAddress = '', newPort = '', newMode = 'invite', inputRevision;
+let routeAddress = '', routeName = '', routeTunnel = false, renameRouteId = '', renameRouteValue = '';
+let remarkDraft = '', addressDraft = '', wakeMacDraft = '', hostPwdDraft = '', hostPortDraft = '48989', opener = '', lastMenu = false;
+let customPortEnabled = false, customPortDraft = '48989', hostPwdRevealed = false, hostPortCustom = false, inviteCopied = false;
+function hostHomeCard() {
+  const hs = state.hostSummary || {};
+  const available = state.isMac && hs.available !== false;
+  const running = !!hs.running;
+  const changing = !!hs.changing;
+  const inviteActive = !!hs.inviteActive;
+  const inviteBusy = !!hs.inviteBusy || changing || state.busy;
+  const inviteLink = hs.inviteLink || '';
+  const machineName = hs.machineName || state.machineName || 'PiuLink Host';
+  const dotClass = hs.error && !changing ? 'is-error' : changing ? 'is-changing' : running ? 'is-running' : '';
+  const serviceStatusText = changing ? '正在切换被控服务状态…'
+    : running ? '被控服务运行中 · 局域网可连接'
+    : '被控服务已停止 · 不可连接';
+  if (!available) {
+    return '<aside class="p-host-home-card" aria-label="接收连接">' +
+      '<div><div class="p-host-home-head"><h2>接收连接</h2><small class="p-host-sub">' +
+      (state.isMac ? '开启邀请，分享二维码或链接。' : 'Linux 独立主机模式，可在设置中查看。') +
+      '</small></div></div>' +
+      '<div class="p-host-footer-rows"><button type="button" class="p-host-row-btn" data-action="host">' +
+      glyph('Shield', 16) + '<span>连接设置</span>' + glyph('ChevronRight', 15) + '</button></div></aside>';
+  }
+  const subText = changing ? '正在切换主机状态…'
+    : !running ? '开启上方被控服务后，即可通过局域网或 P2P 邀请接收连接。'
+    : inviteLink ? 'P2P 邀请已开启；关闭邀请仅停用 P2P 链接，不影响局域网直连。'
+    : inviteBusy ? '正在生成二维码与邀请链接…'
+    : '局域网直连已就绪；如需跨网段连接，可开启 P2P 邀请。';
+  const hostErrHtml = !changing && hs.error
+    ? '<div class="p-banner p-error" role="alert" style="margin:8px 0 0">' + glyph('CircleAlert') + '<span>' + esc(hs.error) + '</span></div>'
+    : !changing && running && hs.inviteStatus && !inviteLink
+      ? '<div class="p-banner" role="status" style="margin:8px 0 0">' + glyph('CircleAlert') + '<span>' + esc(hs.inviteStatus) + '</span></div>'
+      : '';
+  const permMissing = state.isMac && (hs.inputAccessAllowed === false || hs.screenAccessAllowed === false);
+  const permBannerHtml = permMissing
+    ? '<div class="p-banner is-warning" role="alert" style="margin:8px 0 0">' +
+      '<span><strong>' +
+      (hs.screenAccessAllowed === false && hs.inputAccessAllowed === false
+        ? '缺少录屏与辅助功能权限'
+        : hs.screenAccessAllowed === false
+          ? '未开启录屏权限（无法采集画面）'
+          : '未开启辅助功能权限（远端仅可观看，无法操作键鼠）') +
+      '</strong></span>' +
+      '<div class="p-banner-actions">' +
+      (hs.screenAccessAllowed === false
+        ? '<button type="button" class="p-btn p-primary p-compact-pill" data-action="host-settings-cmd" data-cmd="open-screen-access">录屏设置</button>'
+        : '') +
+      (hs.inputAccessAllowed === false
+        ? '<button type="button" class="p-btn p-primary p-compact-pill" data-action="host-settings-cmd" data-cmd="request-input-access" ' + disabled(!!hs.checkingPermissions) + '>授权键鼠</button>'
+        : '') +
+      '<button type="button" class="p-btn p-ghost p-compact-pill" data-action="host-settings-cmd" data-cmd="recheck-permissions" ' + disabled(!!hs.checkingPermissions) + '>重检</button>' +
+      '</div></div>'
+    : '';
+  const serviceSwitchHtml = '<div class="p-host-toggle-row" style="margin-top:10px">' +
+    '<span><strong>被控服务</strong><small style="display:block;color:var(--subtle);font-size:11.5px">' + esc(serviceStatusText) + '</small></span>' +
+    '<input id="p-host-service-switch" class="p-switch" type="checkbox" aria-label="被控服务" ' + (running ? 'checked ' : '') + disabled(changing || state.busy || (!running && hs.canStart === false)) + '>' +
+    '</div>';
+  const switchRowHtml = '<div class="p-host-toggle-row">' +
+    '<span><strong>开启邀请（仅 P2P 链接/二维码）</strong></span>' +
+    '<input id="p-host-invite-switch" class="p-switch" type="checkbox" aria-label="开启邀请（仅 P2P 链接/二维码）" ' + (inviteActive ? 'checked ' : '') + disabled(!running || inviteBusy) + '>' +
+    '</div>';
+  const activeSessionHtml = hs.activeSessionPeer
+    ? '<div class="p-banner is-success" role="status" style="margin:8px 0 0">' +
+      '<span><strong>正在被远程连接</strong>' + (typeof hs.activeSessionPeer === 'string' && hs.activeSessionPeer !== 'true' ? ' · ' + esc(hs.activeSessionPeer) : '') + '</span>' +
+      '<div class="p-banner-actions">' + withAction('host-disconnect-session', '断开串流', null, 'p-btn p-danger p-compact-pill', disabled(state.busy)) + '</div></div>'
+    : '';
+  const approvalAttrs = 'data-id="' + esc(hs.pendingApprovalId || '') + '" ' + disabled(state.busy);
+  const approvalHtml = hs.pendingApproval && hs.pendingApprovalId
+    ? '<div class="p-banner is-warning" role="alert" style="margin:8px 0 0">' +
+      '<span><strong>收到远程配对请求</strong>' + (typeof hs.pendingApproval === 'string' && hs.pendingApproval !== 'true' ? '<small> · ' + esc(hs.pendingApproval) + '</small>' : '') + '</span>' +
+      '<div class="p-banner-actions">' +
+      withAction('host-approval-allow', '允许本次', null, 'p-btn p-primary p-compact-pill', approvalAttrs) +
+      (hs.pendingApprovalCanTrust !== false ? withAction('host-approval-trust', '信任', null, 'p-btn p-secondary p-compact-pill', approvalAttrs) : '') +
+      withAction('host-approval-ignore', '忽略', null, 'p-btn p-ghost p-compact-pill', approvalAttrs) +
+      '</div></div>'
+    : '';
+  const qrSize = Number(hs.inviteQrSize || 0);
+  const qrPath = typeof hs.inviteQrPath === 'string' && /^[MmHhVvZz0-9.,\s-]+$/.test(hs.inviteQrPath) ? hs.inviteQrPath : '';
+  const inlineInviteHtml = (running && (inviteActive || inviteLink))
+    ? '<div class="p-invite-inline">' +
+        ((inviteLink && qrSize > 0 && qrPath)
+          ? '<div class="p-qr-inline-frame"><svg width="128" height="128" viewBox="0 0 ' + qrSize + ' ' + qrSize + '" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#ffffff"/><path fill="#24343a" d="' + qrPath + '"/></svg></div>'
+          : '<div class="p-qr-inline-wait">' + glyph('LoaderCircle', 22, 'p-spinner') + '<span>正在生成二维码…</span></div>') +
+        (inviteLink
+          ? '<div class="p-invite-inline-actions">' +
+            withAction('host-invite-copy', inviteCopied ? '已复制' : '复制邀请链接', inviteCopied ? 'CircleCheck' : 'Copy', 'p-btn p-primary p-compact-pill', disabled(inviteBusy)) +
+            withAction('host-invite-rotate', '', 'RefreshCw', 'p-icon-button', 'title="刷新二维码" aria-label="刷新二维码" ' + disabled(inviteBusy)) +
+            '</div>'
+          : '') +
+      '</div>' +
+      '<div class="p-invite-view-wrap">' +
+        withAction('host-invite-view', '查看邀请', 'QrCode', 'p-invite-view-pill') +
+      '</div>'
+    : '';
+  const footerRows = '<button type="button" class="p-host-row-btn" id="p-host-settings-btn" data-action="host-settings">' + glyph('Shield', 16) +
+    '<span style="display:flex;flex-direction:column;align-items:flex-start;line-height:1.25"><span>连接设置</span><small style="font-size:11px;color:var(--subtle)">安全密码、授权设备、网络与端口</small></span>' +
+    glyph('ChevronRight', 15) + '</button>';
+
+  return '<aside class="p-host-home-card" aria-label="接收连接">' +
+    '<div><div class="p-host-home-head" style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
+    '<h2>接收连接</h2>' +
+    '<span class="p-host-head-right" title="' + esc(machineName) + '"><span class="p-host-dot ' + dotClass + '"></span><span>' + esc(machineName) + '</span></span>' +
+    '</div>' +
+    serviceSwitchHtml +
+    '<small class="p-host-sub" style="display:block;margin-top:4px">' + esc(subText) + '</small>' +
+    hostErrHtml + permBannerHtml + switchRowHtml + inlineInviteHtml + activeSessionHtml + approvalHtml +
+    '<div class="p-host-skill-note">' +
+      '<strong>遇到问题了？用 AI 导出诊断 Skill 试着自己解决一下</strong>' +
+      '<small>Skill 支持自动上传诊断日志，上传前会先征求你的同意，并让你检查是否包含个人隐私内容。</small>' +
+      '<div class="p-host-skill-note-actions">' + withAction('export-skill', '导出诊断 Skill', 'ArrowDownToLine', 'p-btn p-secondary p-compact-pill') + '</div>' +
+    '</div></div>' +
+    '<div class="p-host-footer-rows">' + footerRows + '</div></aside>';
+}
+function hostInviteModal() {
+  const hs = state.hostSummary || {};
+  const inviteLink = hs.inviteLink || '';
+  const inviteBusy = !!hs.inviteBusy || !!hs.changing || state.busy;
+  const qrSize = Number(hs.inviteQrSize || 0);
+  const qrPath = typeof hs.inviteQrPath === 'string' && /^[MmHhVvZz0-9.,\s-]+$/.test(hs.inviteQrPath) ? hs.inviteQrPath : '';
+  const qrHtml = (inviteLink && qrSize > 0 && qrPath)
+    ? '<div class="p-qr-modal-frame"><svg width="180" height="180" viewBox="0 0 ' + qrSize + ' ' + qrSize + '" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#ffffff"/><path fill="#24343a" d="' + qrPath + '"/></svg></div>'
+    : '<div class="p-qr-modal-wait">' + glyph('LoaderCircle', 28, 'p-spinner') + '<small>正在生成二维码与邀请链接…</small></div>';
+  const linkActions = inviteLink
+    ? '<div class="p-host-qr-actions">' +
+      withAction('host-invite-copy', inviteCopied ? '已复制' : '复制邀请链接', inviteCopied ? 'CircleCheck' : 'Copy', 'p-btn p-primary', disabled(inviteBusy)) +
+      '<div class="p-host-qr-secondary-row">' +
+      withAction('host-invite-rotate', '刷新二维码', 'RefreshCw', 'p-btn p-ghost', disabled(inviteBusy)) +
+      '</div></div>'
+    : '<p class="p-note" style="margin-top:0;text-align:center">正在登记本机连接地址，请稍候…</p>';
+  const errHtml = hs.error ? '<p class="p-form-error">' + esc(hs.error) + '</p>' : '';
+  return '<div class="p-modal-body"><div class="p-qr-modal-stage">' +
+    '<span class="p-qr-subtitle">这台电脑</span>' + qrHtml +
+    '<span class="p-qr-caption">扫描二维码，或复制链接</span>' +
+    linkActions + errHtml +
+    '<p class="p-qr-footer-note">关闭邀请后，此链接失效。关闭此窗口不会停用当前邀请。</p>' +
+    '</div></div>';
+}
+function home() {
+  const d = state.selected;
+  let left;
+  let othersSection = '';
+  if (!d) {
+    left = '<div class="p-empty">' + deviceArt +
+      '<span class="p-eyebrow">控制端 · 从这里开始</span>' +
+      '<h1>连接第一台电脑</h1>' +
+      '<p class="p-note">输入 IP 或邀请链接、导入二维码图片，或扫描局域网中的 PiuLink 主机。</p>' +
+      '<div class="p-inline-actions" style="justify-content: center; margin-top: 4px;">' +
+        withAction('new','新建连接','Plus','p-btn p-primary',disabled(state.busy)) +
+        withAction('discover','发现附近电脑','Radar','p-btn p-secondary',disabled(state.busy)) +
+      '</div></div>';
+  } else {
+    const connecting = state.connecting;
+    const title = connecting ? (state.status || '正在连接…') : state.error ? '重新连接' : '连接桌面';
+    const moreBtn = withAction('menu','','Ellipsis','p-icon-button p-hero-more',
+      'id="p-feature-menu" aria-label="'+esc(d.name)+'的更多操作" aria-haspopup="menu" aria-expanded="'+!!state.menu+'" '+disabled(state.busy && !connecting));
+    const buttons = withAction('connect',title,connecting ? 'LoaderCircle' : state.error ? 'RotateCw' : 'ArrowUpRight',
+      'p-btn p-primary p-connect-button','id="p-connect-main" '+disabled(state.busy)) +
+      (connecting || state.busy ? withAction('cancel-startup','取消',null,'p-btn p-ghost p-cancel') : '');
+    const live = connecting
+      ? '<p class="p-connect-status" role="status">正在通过加密通道启动 PiuLink 串流，可随时取消</p>'
+      : d.authorizationRequired ? '<span class="p-status pending" role="status"><span class="p-dot pending"></span>等待授权</span>' : '';
+    const ls = state.liveStream || {};
+    const tel = ls.telemetry;
+    const telText = tel ? ' · ' + esc(tel.fps) + ' FPS · ' + esc(tel.receivedMbps) + ' Mb/s · RTT ' + esc(tel.rttMs) + ' ms' : '';
+    const liveStreamBanner = (ls.active || ls.available)
+      ? '<div class="p-banner is-success" role="status" style="margin-top:10px;flex-wrap:wrap;gap:8px">' +
+        '<span><strong>' + (ls.available ? '串流进行中' : '正在启动串流') + '</strong>' + telText + '</span>' +
+        '<div class="p-banner-actions">' +
+        (ls.available ? withAction('live-drawer', '串流控制', 'SlidersHorizontal', 'p-btn p-primary p-compact-pill', disabled(ls.busy)) : '') +
+        (ls.available ? withAction('live-stream-mode', '桌面浮动条', 'Monitor', 'p-btn p-secondary p-compact-pill', disabled(ls.busy)) : '') +
+        withAction('disconnect-stream', '断开串流', 'Power', 'p-btn p-danger p-compact-pill') +
+        '</div></div>'
+      : '';
+    const historyRecoveryBtn = d.id
+      ? '<button type="button" class="p-text-button" data-action="history" data-id="'+esc(d.id)+'">历史线路</button>'
+      : '';
+    const failure = state.error ? '<div class="p-banner p-error" role="alert">'+glyph('CircleAlert')+'<span>'+esc(state.error)+'</span>'+historyRecoveryBtn+'</div>' : '';
+    const progressBar = '<div class="p-progress'+(connecting ? ' is-active' : '')+'" role="progressbar" aria-label="正在连接" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+(connecting ? 45 : 0)+'"><span style="transform:scaleX('+(connecting ? .45 : 0)+')"></span></div>';
+    left = '<section class="p-hero-card">'+moreBtn+'<div class="p-hero"><div class="p-hero-text">'+
+      (d.recent ? '<div class="p-eyebrow"><span>最近使用</span></div>' : '')+
+      '<h1>'+esc(d.name)+'</h1>'+live+'<div class="p-connect-row">'+buttons+'</div>'+
+      progressBar+liveStreamBanner+failure+'</div>'+deviceArt+'</div></section>';
+    const others = (state.devices || []).filter(item => item.id !== d.id);
+    if (others.length) {
+      const cls = others.length > 6 ? 'p-device-grid is-compact' : 'p-device-grid';
+      othersSection = '<section class="p-devices-section"><div class="p-section-head">其他设备</div><div class="' + cls + '">' +
+        others.map(item => '<div class="p-device-card"><button type="button" class="p-device-main" data-action="select" data-id="'+esc(item.id)+'" '+disabled(state.busy)+'>'+
+          glyph('Monitor',18)+'<span class="p-device-name">'+esc(item.name)+'</span>'+glyph('ChevronRight',15).replace('<svg ','<svg class="p-device-chevron" ')+'</button></div>').join('') +
+        '</div></section>';
+    }
+  }
+  const totalDevices = (state.devices || []).length;
+  const shellClass = totalDevices <= 3 ? 'p-home-shell is-few-devices' : 'p-home-shell is-many-devices';
+  return '<div class="' + shellClass + '"><h2 class="p-home-label">设备</h2><div class="p-home-top">'+left+(state.appStore ? '' : hostHomeCard())+'</div>'+othersSection+'</div>';
+}
+function inputNew() {
+  const isInvite = newMode === 'invite';
+  const segmented = '<div class="p-segmented" role="tablist" aria-label="连接方式">' +
+    '<button type="button" role="tab" aria-selected="' + isInvite + '" class="p-seg-btn' + (isInvite ? ' is-active' : '') + '" data-action="new-mode" data-tab="invite">邀请链接</button>' +
+    '<button type="button" role="tab" aria-selected="' + !isInvite + '" class="p-seg-btn' + (!isInvite ? ' is-active' : '') + '" data-action="new-mode" data-tab="manual">手动地址</button>' +
+    '</div>';
+  const primaryField = isInvite
+    ? '<div class="p-invite-box"><textarea class="p-field p-invite-textarea" id="p-new-addr" placeholder="粘贴邀请链接" maxlength="2048">' + esc(newAddress) + '</textarea>' +
+      withAction('paste', '', 'ClipboardPaste', 'p-icon-button p-invite-paste-btn', 'title="粘贴邀请链接" aria-label="粘贴邀请链接" ' + disabled(state.busy)) + '</div>' +
+      '<p class="p-note">在另一台电脑上开启邀请，即可获取链接。</p>'
+    : '<label class="p-form-field" style="margin-top:2px" for="p-new-addr">设备地址</label>' +
+      '<input class="p-field" id="p-new-addr" value="' + esc(newAddress) + '" placeholder="192.168.1.26" maxlength="2048" autocomplete="off">' +
+      '<label class="p-form-field" for="p-new-port">端口</label>' +
+      '<input class="p-field" id="p-new-port" value="' + esc(newPort) + '" placeholder="按连接配置填写（默认 ' + esc(state.defaultPort || 48989) + '）" inputmode="numeric" maxlength="5" autocomplete="off">';
+  const submitDisabled = state.busy || !String(newAddress || '').trim();
+  const submitLabel = state.busy ? '正在验证并保存…' : isInvite ? '继续' : '连接';
+  return '<div class="p-modal-body">' +
+    '<p class="p-note" style="margin-top:0">' + (isInvite ? '粘贴邀请链接，连接另一台电脑。' : '输入设备地址，连接另一台电脑。') + '</p>' +
+    segmented +
+    '<form id="p-new-form">' + primaryField +
+    field('设备名称（可选）', 'p-new-name', newName, '留空则自动根据地址命名', 128) +
+    formError() + '</form>' +
+    '<div class="p-divider-label"><span>或通过以下方式添加</span></div>' +
+    row('qr', '导入二维码图片', '', 'ImagePlus', disabled(state.busy)) +
+    row('discover', '发现附近电脑', '', 'Radar', disabled(state.busy)) +
+    row('history', '连接历史', '', 'History') + '</div>' +
+    foot(withAction('close', '取消', null, 'p-btn p-secondary') +
+      '<button type="submit" form="p-new-form" id="p-new-submit" class="p-btn p-primary" ' + disabled(submitDisabled) + '>' + submitLabel + '</button>');
+}
+function about() {
+  return '<div class="p-modal-body">'+group('', '<div class="p-about-hero"><div class="p-about-id"><span class="p-about-mark">'+mark(22)+
+    '</span><div class="p-about-meta"><h3>PiuLink macOS 客户端</h3><p>开源跨平台低延迟远程桌面与游戏串流</p></div></div><span class="p-badge">v'+
+    esc(state.version)+'</span></div>')+community()+'</div>'+foot((state.appStore ? '' : withAction('open-updates','检查版本更新'))+close());
+}
+function toggle(key, title, on, description = '') {
+  return '<label class="p-setting-row"><span>'+esc(title)+(description?'<small>'+esc(description)+'</small>':'')+
+    '</span><input class="p-switch" type="checkbox" data-setting="'+key+'" '+(on?'checked':'')+'></label>';
+}
+function choice(key, title, value, options) {
+  const normalized = options.map(item => Array.isArray(item) ? item : [item,item]);
+  if (value != null && !normalized.some(item => String(item[0]) === String(value))) normalized.push([value,value]);
+  return '<label class="p-setting-row"><span>'+esc(title)+'</span><select class="p-field" data-setting="'+key+'">'+
+    normalized.map(([option,label])=>'<option value="'+esc(option)+'" '+(String(option)===String(value)?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>';
+}
+function renderHostSettingsBody() {
+  const hsLoaded = state.hostSettings != null;
+  const hs = state.hostSettings || {};
+  const portNow = hs.port || state.defaultPort || 48989;
+  const addrs = hs.addresses || [];
+  const netState = hs.tailscaleStatus || (addrs.length ? addrs[0] : '局域网');
+  const pwdState = hs.hasPassword ? '已设连接密码' : '未设连接密码';
+  const authCount = hs.authorizedDeviceCount ?? ((hs.authorizedDevices || []).length);
+  const streamCount = hs.activeStreamCount ?? (hs.activeSessionPeer ? 1 : 0);
+  const devices = hs.authorizedDevices || [];
+
+  const statusBanner = '<div class="p-banner" style="margin-top:2px">' +
+    '<span class="p-dot' + (hs.running ? ' online' : '') + '"></span>' +
+    '<span>' + (!hsLoaded ? '正在读取本机被控状态…' : !hs.installed ? '未检测到本机被控组件' : hs.running ? (streamCount > 0 ? '正在被远程连接 (' + streamCount + ') · 端口 ' + portNow : '本机被控服务已就绪 · 端口 ' + portNow) : '本机被控服务未启动') + '</span>' +
+    '<div style="margin-left:auto;display:inline-flex;align-items:center;gap:8px">' +
+      (hs.fingerprint ? '<small>' + esc(hs.fingerprint) + '</small>' : '') +
+      '<button type="button" class="p-text-button" data-action="host-settings-cmd" data-cmd="refresh">刷新</button>' +
+    '</div></div>';
+
+  const statusGrid = '<div class="p-host-status-grid">' +
+    '<div class="p-host-stat"><small>安全密码</small><strong>' + esc(pwdState) + '</strong></div>' +
+    '<div class="p-host-stat"><small>监听端口</small><strong>:' + esc(portNow) + '</strong></div>' +
+    '<div class="p-host-stat"><small>网络地址</small><strong>' + esc(netState) + '</strong></div>' +
+    '<div class="p-host-stat"><small>虚拟显示</small><strong>' + esc(hs.virtualDisplayStatus || '物理屏采集') + '</strong></div>' +
+    '<div class="p-host-stat"><small>虚拟麦克风</small><strong>' + esc(hs.microphoneStatus || '未配置') + '</strong></div>' +
+    '<div class="p-host-stat"><small>OpenSSH</small><strong>' + esc(hs.openSshStatus || '系统设置') + '</strong></div>' +
+    '<div class="p-host-stat"><small>已授权设备</small><strong>' + esc(authCount) + ' 台</strong></div>' +
+    '<div class="p-host-stat"><small>活跃串流</small><strong>' + esc(streamCount) + ' 路</strong></div>' +
+    '</div>';
+
+  const hostTabs = [['security','安全与授权'],['display','显示与运行'],['network','网络与端口'],['files','文件与服务']];
+  const tabsHtml = '<div class="p-tabs">' + hostTabs.map(([k, text]) =>
+    '<button type="button" class="p-tab' + (k === hostTab ? ' is-active' : '') + '" data-action="host-tab" data-tab="' + k + '">' + text + '</button>').join('') + '</div>';
+
+  let tabBody = '';
+  if (hostTab === 'display') {
+    tabBody = group('运行与守护',
+      '<label class="p-setting-row"><span>登录时打开 PiuLink<small>登录 macOS 时启动应用</small></span><input class="p-switch" type="checkbox" data-host-toggle="toggle-autostart" ' + (hs.autoStart ? 'checked' : '') + '></label>' +
+      '<label class="p-setting-row"><span>随应用启动本机被控<small>开启后启动被控服务，以后打开 PiuLink 时也会启动服务</small></span><input class="p-switch" type="checkbox" data-host-toggle="toggle-silentstart" ' + (hs.silentStart ? 'checked' : '') + '></label>' +
+      '<label class="p-setting-row"><span>残留会话自动守护<small>客户端异常断开后自动清理残留会话</small></span><input class="p-switch" type="checkbox" data-host-toggle="toggle-session-guardian" ' + (hs.sessionGuardian ? 'checked' : '') + '></label>') +
+      group('虚拟屏幕与会话控制',
+        '<div class="p-inline-actions" style="flex-wrap:wrap;margin-top:0">' +
+        '<button type="button" class="p-btn p-secondary" data-action="host-settings-cmd" data-cmd="create-vdd" ' + disabled(!hs.canCreateVirtualDisplay) + '>创建虚拟屏幕</button>' +
+        (hs.virtualDisplays || []).map(v =>
+          '<button type="button" class="p-btn p-secondary" data-action="host-settings-cmd" data-cmd="remove-vdd" data-val="' + esc(v.id) + '">移除虚拟屏幕 #' + esc(v.id) + ' (' + esc(v.width) + '×' + esc(v.height) + ')</button>'
+        ).join('') +
+        (streamCount > 0 ? '<button type="button" class="p-btn p-danger" data-action="host-settings-cmd" data-cmd="disconnect-stream">断开当前串流</button>' : '') +
+        '</div>') +
+      group('系统权限状态（macOS）',
+        '<p class="p-note" style="margin-top:0">辅助功能（远程键鼠）：<strong>' + esc(hs.inputAccessStatus || '检测中') + '</strong> · 屏幕录制（画面采集）：<strong>' + esc(hs.screenAccessStatus || '检测中') + '</strong></p>' +
+        '<div class="p-inline-actions" style="flex-wrap:wrap;margin-top:4px">' +
+        '<button type="button" class="p-btn p-secondary" data-action="host-settings-cmd" data-cmd="request-input-access">请求辅助功能权限</button>' +
+        '<button type="button" class="p-btn p-secondary" data-action="host-settings-cmd" data-cmd="open-screen-access">打开录屏设置</button>' +
+        '<button type="button" class="p-btn p-ghost" data-action="host-settings-cmd" data-cmd="recheck-permissions">重新检测</button>' +
+        '</div>') +
+      group('远端麦克风',
+        '<p class="p-note" style="margin-top:0">当前状态：' + esc(hs.microphoneStatus || '未知') + '</p>' +
+        '<div class="p-inline-actions" style="margin-top:4px">' +
+        '<button type="button" class="p-btn p-secondary" data-action="host-settings-cmd" data-cmd="mic-settings">麦克风权限与设备设置</button>' +
+        '</div>');
+  } else if (hostTab === 'network') {
+    tabBody = group('连接地址与组网',
+      '<p class="p-note" style="margin-top:0">局域网地址：' + esc(addrs.length ? addrs.join(' · ') : '启动被控服务后显示') +
+      (hs.tailscaleStatus ? '<br>私有组网：' + esc(hs.tailscaleStatus) : '') + '</p>' +
+      '<label class="p-setting-row"><span>跨网 P2P 邀请<small>开启后登记跨网邀请，关闭后撤销当前邀请</small></span><input class="p-switch" type="checkbox" data-host-toggle="toggle-public-direct" ' + (hs.allowPublicDirect ? 'checked' : '') + '></label>') +
+      group('监听端口与 OpenSSH',
+        '<label class="p-setting-row"><span>启用自定义被控端口<small>默认端口 ' + esc(state.defaultPort || 48989) + '</small></span><input class="p-switch" type="checkbox" id="p-host-port-custom" ' + (hostPortCustom ? 'checked' : '') + '></label>' +
+        (hostPortCustom ? '<div class="p-setting-row"><span>目标端口（1024–65514）</span><div class="p-inline-actions" style="margin-top:0"><input class="p-field" id="p-host-port-input" style="width:110px" inputmode="numeric" maxlength="5" value="' + esc(hostPortDraft) + '"><button type="button" class="p-btn p-secondary" data-action="host-save-port">应用端口</button></div></div>' : '') +
+        '<div class="p-inline-actions" style="margin-top:8px">' +
+        '<button type="button" class="p-btn p-secondary" data-action="host-settings-cmd" data-cmd="toggle-openssh">' + (hs.openSshRunning ? '管理 OpenSSH（已开启）' : '打开系统共享 / OpenSSH') + '</button>' +
+        '</div>');
+  } else if (hostTab === 'files') {
+    const curHostLang = hs.hostLanguage || 'system';
+    tabBody = group('文件传输与收件目录',
+      '<p class="p-note" style="margin-top:0">Companion 48011：' + esc(hs.companionStatus || '就绪') + ' · 文件接收 48012：' + esc(hs.fileTransferStatus || '就绪') +
+      (hs.inboxPath ? '<br>收件目录：' + esc(hs.inboxPath) : '') + '</p>' +
+      '<div class="p-inline-actions" style="margin-top:4px">' +
+      '<button type="button" class="p-btn p-secondary" data-action="host-settings-cmd" data-cmd="send-files">发送文件到设备…</button>' +
+      '<button type="button" class="p-btn p-secondary" data-action="host-settings-cmd" data-cmd="open-inbox">打开收件目录</button>' +
+      '</div>') +
+      group('被控端界面语言与日志',
+        '<label class="p-setting-row"><span>被控端界面语言</span><select class="p-field" id="p-host-lang-select">' +
+        [['system','跟随系统'],['zh-CN','简体中文'],['zh-TW','繁體中文'],['en-US','English']].map(([v, l]) =>
+          '<option value="' + v + '"' + (curHostLang === v ? ' selected' : '') + '>' + l + '</option>').join('') +
+        '</select></label>' +
+        '<div class="p-inline-actions" style="margin-top:8px">' +
+        '<button type="button" class="p-btn p-secondary" data-action="host-settings-cmd" data-cmd="open-logs">打开被控端日志</button>' +
+        '</div>');
+  } else {
+    tabBody = group('统一连接密码',
+      '<p class="p-note" style="margin-top:0">' + (hs.hasPassword ? '已配置统一连接密码。输入新密码（8–128 位）可直接更新。' : '尚未设置连接密码。P2P 邀请和受控端设备授权需要 8–128 位连接密码。') + '</p>' +
+      (hs.hasPassword ? '<button type="button" class="p-btn p-secondary" data-action="host-settings-cmd" data-cmd="view-current-password">查看或复制当前连接密码</button>' : '') +
+      '<div class="p-engine-row">' +
+      '<input class="p-field" id="p-host-pwd-input" type="' + (hostPwdRevealed ? 'text' : 'password') + '" placeholder="输入 8–128 位连接密码" value="' + esc(hostPwdDraft) + '" maxlength="128" autocomplete="off">' +
+      '<button type="button" class="p-btn p-ghost" data-action="host-toggle-pwd">' + (hostPwdRevealed ? '隐藏新密码' : '显示新密码') + '</button>' +
+      '<button type="button" class="p-btn p-primary" data-action="host-save-pwd">保存密码</button>' +
+      '</div>') +
+      group('已授权设备 (' + authCount + ')',
+        devices.length
+          ? devices.map(d => '<div class="p-setting-row"><span><strong>' + esc(d.name || '已授权设备') + '</strong>' +
+              '<small>' + (d.kind === 'trusted' ? '已记住信任' : d.enabled ? '已配对 · 允许连接' : '已配对 · 已禁用') +
+              (d.fingerprint ? ' · ' + esc(d.fingerprint.slice(0, 12)) : '') + '</small></span>' +
+              '<div class="p-inline-actions">' +
+              (d.kind === 'paired' ? '<button type="button" class="p-btn p-secondary p-compact-pill" data-action="host-device-cmd" data-cmd="toggle-device" data-val="' + esc(d.pairedId || d.key) + '" data-flag="' + (d.enabled ? '0' : '1') + '">' + (d.enabled ? '禁用' : '启用') + '</button>' : '') +
+              '<button type="button" class="p-btn p-danger p-compact-pill" data-action="host-device-cmd" data-cmd="remove-device" data-val="' + esc(d.kind === 'paired' ? (d.pairedId || d.key) : (d.fingerprint || d.key)) + '">移除</button>' +
+              '</div></div>').join('')
+          : '<p class="p-note" style="margin-top:0">暂无已授权或已配对设备。</p>');
+  }
+
+  return statusBanner + statusGrid + tabsHtml + tabBody;
+}
+function settings() {
+  const scopeSwitch = '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">' +
+    '<div class="p-scope-switch" style="margin-bottom:0">' +
+      '<button type="button" class="p-scope-btn' + (scope === 'client' ? ' is-active' : '') + '" data-action="settings-scope" data-scope="client">客户端设置</button>' +
+      '<button type="button" class="p-scope-btn' + (scope === 'host' ? ' is-active' : '') + '" data-action="settings-scope" data-scope="host">被控端设置</button>' +
+    '</div>' +
+    '<span class="p-note" style="margin-top:0">默认端口 ' + esc(state.defaultPort || 48989) + '</span></div>';
+
+  if (state.appStore) {
+    scope = 'client';
+    if (tab === 'updates') tab = 'stream';
+  }
+  if (scope === 'host') {
+    return '<div class="p-modal-body">' + scopeSwitch + renderHostSettingsBody() + '</div>' + foot(close());
+  }
+
+  const tabs = [['stream','画面与连接'],['appearance','外观体验'],['diagnostics','日志与诊断']]
+    .concat(state.appStore ? [] : [['updates','版本与更新']])
+    .concat([['community','社区与反馈']]);
+  let body;
+  const curTheme = state.theme || 'light';
+  if (tab === 'appearance') body = group('主题',
+    '<div class="p-theme-grid">' +
+      [['light','浅色','is-light'],['dark','深色','is-dark'],['system','跟随系统','is-system']].map(([val, text, thumb]) =>
+        '<button type="button" class="p-theme-card' + (curTheme === val ? ' is-active' : '') + '" data-action="set-theme" data-tab="' + val + '">' +
+        '<div class="p-theme-thumb ' + thumb + '"><div class="p-theme-mini-card"></div><div class="p-theme-mini-card"></div>' +
+        (curTheme === val ? '<span class="p-theme-check">✓</span>' : '') + '</div>' +
+        '<span class="p-theme-label">' + text + '</span></button>').join('') +
+    '</div>') +
+    group('界面效果',
+      toggle('transparent','透明效果',state.transparent,'关闭后使用更实的雾面底色')+
+      toggle('reducedMotion','减少动态效果',state.reducedMotion,'减弱弹窗动画与过渡位移')+
+      '<p class="p-note">设置自动保存</p>');
+  else if (tab === 'diagnostics') body = group('客户端运行日志',
+    '<div class="p-inline-actions" style="margin-top:0;flex-wrap:wrap">' +
+      withAction('refresh-logs','刷新日志',null,'p-btn p-secondary') +
+      withAction('copy-logs','复制日志',null,'p-btn p-ghost') +
+      withAction('open-log-dir','打开日志目录',null,'p-btn p-ghost') +
+      withAction('clear-logs','清空',null,'p-btn p-danger') +
+      withAction('export-skill','导出 AI 诊断 Skill','ArrowDownToLine','p-btn p-secondary') +
+    '</div>' +
+    '<pre class="p-log-box">' + esc(state.logsText || '点击「刷新日志」查看本机客户端运行记录。') + '</pre>') +
+    group('本机摘要与脱敏诊断',
+    '<div class="p-summary-box" style="margin-bottom:8px">' + esc(state.diagnosticsSummary || '正在收集本机环境与系统摘要…') + '</div>' +
+    row('logs','打开日志窗口','在独立窗口查看完整日志','File') +
+    row('diagnostics','上传脱敏诊断摘要','自动过滤 IP、路径与链接，仅在确认后上传','Upload'));
+  else if (tab === 'updates') {
+    const upd = state.updates || {};
+    body = group('客户端版本','<p class="p-note">当前版本 v'+esc(state.version)+'</p>' +
+      (upd.hasOffered ? '<p class="p-note">发现可用更新，可选择本机旧安装包进行增量复用下载。' +
+        (upd.previousInstaller ? '<br>已选旧包：<strong>' + esc(upd.previousInstaller) + '</strong>' : '') + '</p>' : '') +
+      '<div class="p-inline-actions">' +
+      withAction('updates', upd.hasOffered ? '下载更新' : '检查更新', 'RefreshCw', 'p-btn p-primary', disabled(state.busy)) +
+      (upd.hasOffered ? withAction('choose-update-base', '选择旧安装包', 'Folder', 'p-btn p-secondary', disabled(state.busy)) : '') +
+      '</div>');
+  }
+  else if (tab === 'community') body = community()+foot(withAction('export-skill','导出诊断 Skill','ArrowDownToLine','p-btn p-secondary')+withAction('about','关于 PiuLink'));
+  else {
+    const s = streamDraft || {};
+    const displayOptions = (state.displays || []).length
+      ? (state.displays || []).map(item => [item.id || '', item.label])
+      : [['', '主机默认屏幕']];
+    body = group('画面与码率',
+      '<p class="p-note" style="margin-top:0">'+ (state.selected?'当前配置设备：'+esc(state.selected.name):'先保存一台设备后可持久化该设备的串流参数。')+'</p>'+
+      choice('resolution','分辨率',s.resolution,['1280x720','1920x1080','1920x1200','2560x1440','2560x1600','3440x1440','3840x2160'])+
+      choice('fps','目标帧率',s.fps,[30,60,90,120,144,165].map(fps=>[fps,fps+' FPS']))+
+      choice('bitrate','视频码率',s.bitrate,[10000,20000,40000,80000].map(kbps=>[kbps,kbps/1000+' Mbps']))+
+      choice('bitrateMode','码率模式',s.bitrateMode,[['fixed','固定'],['balanced','均衡'],['quality','画质优先'],['stable','稳定优先']])+
+      choice('codec','视频编码',s.codec,['auto','H.264','HEVC','AV1'])+
+      choice('hostGamepad','主机手柄类型',s.hostGamepad || 'default',[['default','主机默认'],['ds5','DualSense（USB/IP）'],['ds4','DualShock 4'],['x360','Xbox 360']])+
+      choice('hostMicrophone','主机麦克风后端',s.hostMicrophone || 'auto',[['auto','主机默认'],['usbip','USB/IP 麦克风'],['wasapi','Windows 虚拟音频']])+
+      toggle('hdr','高动态范围画面（HDR）',s.hdr)+toggle('yuv444','4:4:4 色度采样',s.yuv444))+
+      group('音频与输入',
+        choice('displayMode','窗口模式',s.displayMode,[['windowed','窗口'],['fullscreen','全屏'],['borderless','无边框']])+
+        choice('audioMode','声道',s.audioMode||'stereo',[['stereo','立体声'],['5.1-surround','5.1 环绕声'],['7.1-surround','7.1 环绕声']])+
+        toggle('vsync','垂直同步 (VSync)',s.vsync)+
+        toggle('framePacing','减少画面抖动',s.framePacing)+
+        toggle('audioOnHost','两端同时播放声音',s.audioOnHost)+
+        toggle('muteOnBlur','切到其他窗口时静音',s.muteOnBlur)+
+        toggle('desktopMouse','桌面鼠标模式',s.desktopMouse)+
+        toggle('multipleGamepads','允许多个手柄',s.multipleGamepads)+
+        (state.isMac ? toggle('macClipboard','串流时双向同步文字剪贴板',s.macClipboard,'仅与支持此功能的主机同步串流期间新复制的文字') : '')+
+        toggle('sharedRust','优先使用共享 Rust 接收器',s.sharedRust)+
+        '<div class="p-inline-actions" style="margin-top:8px">' +
+        withAction('key-mappings','键盘按键映射','Terminal','p-btn p-secondary') +
+        withAction('native-settings','更多 macOS 串流选项',null,'p-btn p-ghost') +
+        '</div>' +
+        '<p class="p-note">串流快捷键：Ctrl+Alt+Shift+Q 退出串流 · Ctrl+Alt+Shift+Z 释放鼠标</p>')+
+      group('主机屏幕与接收器路径',
+        choice('displayId','连接时使用的屏幕',s.displayId||'',displayOptions)+
+        '<div class="p-inline-actions" style="margin:6px 0 10px">' +
+        withAction('refresh-displays','读取主机屏幕','RefreshCw','p-btn p-secondary',disabled(!state.selected||state.busy)) +
+        '</div>'+
+        '<label class="p-form-field" for="p-engine-path">PiuLink 接收器路径</label>'+
+        '<div class="p-engine-row">'+
+        '<input class="p-field" id="p-engine-path" value="'+esc(s.enginePath||'')+'" placeholder="默认随包接收器路径" maxlength="1024" autocomplete="off">'+
+        withAction('pick-engine','浏览…','Folder','p-btn p-secondary',disabled(state.busy))+
+        withAction('reset-engine','恢复默认','RotateCw','p-btn p-ghost',disabled(state.busy))+
+        '</div>')+
+      group('默认与发现端口（高级）',
+        '<p class="p-note" style="margin-top:0">PiuLink 默认端口为 '+esc(state.defaultPort||48989)+'。未开启自定义时，局域网扫描和裸 IP 连接均优先使用默认端口。</p>'+
+        '<label class="p-setting-row"><span>启用自定义发现端口<small>开启后将优先使用下方端口扫描局域网及解析未写端口号的地址</small></span><input class="p-switch" type="checkbox" id="p-custom-port-enabled" '+(customPortEnabled?'checked':'')+'></label>'+
+        (customPortEnabled?'<div class="p-setting-row"><span><span>目标端口（1024–65514）</span><small>需与被控端 Host 监听端口一致</small></span><div class="p-inline-actions" style="margin-top:0"><input class="p-field" id="p-custom-port-value" style="width:110px" inputmode="numeric" maxlength="5" value="'+esc(customPortDraft)+'"><button type="button" class="p-btn p-secondary" data-action="save-custom-port">应用端口</button></div></div>'
+          :'<div class="p-inline-actions" style="margin-top:4px">'+withAction('save-custom-port','使用默认端口 '+(state.defaultPort||48989),null,'p-btn p-secondary')+'</div>')+
+        formError());
+  }
+  return '<div class="p-modal-body">' + (state.appStore ? '' : scopeSwitch) + '<div class="p-tabs">'+tabs.map(([key,text])=>withAction('settings-tab',text,null,'p-tab'+(key===tab?' is-active':''),'data-tab="'+key+'"')).join('')+
+    '</div>'+body+'</div>'+foot(tab==='stream'?withAction('close','关闭')+
+      withAction('save-settings','保存设置',null,'p-btn p-primary',disabled(!state.selected||state.busy)):close());
+}
+function apps() {
+  if (!state.appsVerified) {
+    const recovery = !state.busy && state.appsError;
+    return '<div class="p-modal-body"><p class="p-note" role="status">'+esc(recovery||'正在读取远端应用…')+'</p></div>'+
+      foot((recovery?withAction('connect','重新授权并连接','KeyRound','p-btn p-primary')+
+        withAction('refresh-apps','刷新应用','RefreshCw','p-btn p-secondary'):'')+close());
+  }
+  const values = state.apps || [];
+  const matches = values.filter(item => item.name.toLowerCase().includes(search.toLowerCase()) &&
+    (filter==='all'||(filter==='recent'?item.recent:item.favorite)));
+  return '<div class="p-modal-body"><div class="p-tabs">'+[['all','全部'],['recent','最近'],['favorites','收藏']].map(([key,text])=>
+    withAction('app-filter',text,null,'p-tab'+(filter===key?' is-active':''),'data-filter="'+key+'"')).join('')+'</div>'+
+    '<input class="p-field" id="p-app-search" placeholder="搜索应用" value="'+esc(search)+'" aria-label="搜索应用">'+
+    '<div id="p-app-results">'+ appResults(matches) + '</div></div>'+foot(withAction('refresh-apps','刷新应用','RefreshCw','p-btn p-secondary',disabled(state.busy))+close());
+}
+function appResults(items) {
+  return items.length ? items.map(item=>'<div class="p-connection-row">'+row('open-app',item.name,'','LayoutGrid','data-app="'+esc(item.name)+'" '+disabled(state.busy),'ArrowRight')+
+      withAction('toggle-favorite',item.favorite?'已收藏':'收藏','Star','p-icon-button','data-app="'+esc(item.name)+'" '+disabled(state.busy))+'</div>').join('') :
+    '<div class="p-empty-state">'+glyph('LayoutGrid',30)+'<p>没有符合筛选的应用</p></div>';
+}
+function routeList() {
+  const routes = state.routes || [];
+  return '<div class="p-modal-body">'+
+    '<div class="p-setting-row"><span><strong>默认线路'+(!state.selected?.preferredRouteId?'<span class="p-badge">默认</span>':'')+
+    '</strong><small>'+esc(state.selected?.address)+'</small></span><div class="p-inline-actions">'+
+      (!state.selected?.invite?withAction('edit-address','编辑地址',null,'p-btn p-secondary',disabled(state.busy)):'')+
+      (state.selected?.preferredRouteId?withAction('route-select','设为主线',null,'p-btn p-secondary'):'')+'</div></div>'+
+    routes.map(route=>'<div class="p-setting-row"><span><strong>'+esc(route.label)+' · '+(route.invite?'邀请':'直连')+
+      (route.active?'<span class="p-badge">默认</span>':'')+'</strong><small>'+esc(route.detail)+'</small></span><div class="p-inline-actions">'+
+      (!route.active?withAction('route-select','设为主线',null,'p-btn p-secondary','data-id="'+esc(route.id)+'"'):'')+
+      withAction('rename-route','重命名',null,'p-btn p-secondary','data-id="'+esc(route.id)+'"')+
+      withAction('delete-route','删除',null,'p-btn p-danger','data-id="'+esc(route.id)+'"')+'</div></div>').join('')+
+    '<div class="p-divider-label"><span>添加备用线路</span></div><form id="p-route-form">'+
+    field('地址或邀请链接','p-route-addr',routeAddress,'例如 192.168.1.26 或 https://…/piulink/join#…')+
+    field('线路名称（可选）','p-route-label',routeName,'例如 客厅 Wi-Fi',80)+
+    '<label class="p-setting-row"><span>优先使用 P2P 直连</span><input type="checkbox" class="p-switch" id="p-route-tunnel" '+(routeTunnel?'checked':'')+'></label>'+
+    formError()+
+    '<button type="submit" class="p-btn p-primary p-wide" '+disabled(state.busy)+'>添加备用线路</button></form>'+
+    '<div class="p-divider-label"><span>远程唤醒 (Wake-on-LAN)</span></div>'+
+    '<label class="p-form-field" for="p-wake-mac">主机的 MAC 地址</label>'+
+    '<input class="p-field" id="p-wake-mac" value="'+esc(wakeMacDraft)+'" placeholder="例如 AA:BB:CC:DD:EE:00" maxlength="32" autocomplete="off">'+
+    '<div class="p-inline-actions" style="margin-top:8px">'+
+      withAction('read-wake-mac','从已配对主机读取',null,'p-btn p-secondary',disabled(state.busy))+
+      withAction('save-wake-mac','保存 MAC',null,'p-btn p-secondary',disabled(state.busy))+
+      withAction('wake','发送唤醒包','Power','p-btn p-primary',disabled(state.busy || !state.selected?.macAddress))+
+    '</div>'+
+    '<div class="p-divider-label"><span>文件传输</span></div>'+
+    '<div class="p-inline-actions">'+
+      withAction('transfer','发送文件','Send','p-btn p-secondary',disabled(state.busy))+
+      withAction('transfer-folder','发送文件夹','Folder','p-btn p-secondary',disabled(state.busy))+
+    '</div></div>'+foot(close());
+}
+function liveStreamModal() {
+  const ls = state.liveStream || {};
+  const tel = ls.telemetry;
+  const presets = ls.bitratePresetsMbps || [];
+  const resList = ls.resolutions || ['1280x720', '1920x1080', '2560x1440', '3840x2160'];
+  const fpsList = ls.fpsOptions || [30, 60, 90, 120, 144, 165];
+  const outputs = ls.outputs || [];
+  const curRes = ls.currentW && ls.currentH ? (ls.currentW + 'x' + ls.currentH) : '1920x1080';
+  const curFps = ls.currentFps || 60;
+  const telHtml = tel
+    ? '<div class="p-summary-box">实时遥测：' + esc(tel.fps) + ' / ' + esc(tel.renderedFps) + ' FPS · ' + esc(tel.receivedMbps) + ' Mb/s · 丢帧 ' + esc(tel.lossPercent) + '% · RTT ' + esc(tel.rttMs) + ' ms</div>'
+    : '';
+  const bitrateSection = group('视频码率控制',
+    '<p class="p-note" style="margin-top:0">' +
+      (ls.autoBitrate ? '当前：自动码率' : '当前固定：' + esc(Math.round((ls.bitrateKbps || 0) / 100) / 10) + ' Mbps') +
+      (ls.ceilingKbps ? ' · 会话上限 ' + esc(Math.round(ls.ceilingKbps / 1000)) + ' Mbps' : '') +
+      (ls.bitrateStatus ? ' · ' + esc(ls.bitrateStatus) : '') + '</p>' +
+    '<div class="p-inline-actions" style="flex-wrap:wrap">' +
+      '<button type="button" class="p-btn ' + (ls.autoBitrate ? 'p-primary' : 'p-secondary') + ' p-compact-pill" data-action="live-cmd" data-cmd="set-auto-bitrate">自动</button>' +
+      presets.map(mbps => '<button type="button" class="p-btn ' + (!ls.autoBitrate && ls.bitrateKbps === mbps * 1000 ? 'p-primary' : 'p-secondary') + ' p-compact-pill" data-action="live-cmd" data-cmd="set-bitrate" data-val="' + (mbps * 1000) + '">' + mbps + ' Mbps</button>').join('') +
+      (ls.ceilingKbps ? '<button type="button" class="p-btn ' + (!ls.autoBitrate && ls.bitrateKbps === ls.ceilingKbps ? 'p-primary' : 'p-secondary') + ' p-compact-pill" data-action="live-cmd" data-cmd="set-bitrate" data-val="' + ls.ceilingKbps + '">会话上限</button>' : '') +
+    '</div>');
+  const displaySection = group('画面分辨率、帧率与显示器',
+    '<p class="p-note" style="margin-top:0">' + esc(ls.displayDetail || '正在读取主机画面…') + '</p>' +
+    '<div class="p-inline-actions" style="flex-wrap:wrap;margin-bottom:8px">' +
+      '<select class="p-field" id="p-live-res" style="width:auto">' + resList.map(r => '<option value="' + esc(r) + '"' + (r === curRes ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select>' +
+      '<select class="p-field" id="p-live-fps" style="width:auto">' + fpsList.map(f => '<option value="' + f + '"' + (f === curFps ? ' selected' : '') + '>' + f + ' FPS</option>').join('') + '</select>' +
+      '<button type="button" class="p-btn p-primary p-compact-pill" data-action="live-apply-mode">应用画面</button>' +
+      '<button type="button" class="p-btn p-secondary p-compact-pill" data-action="live-cmd" data-cmd="refresh">刷新列表</button>' +
+    '</div>' +
+    outputs.map(o => '<div class="p-setting-row"><span><strong>' + esc(o.name) + '</strong><small>' + (o.virtual ? '虚拟屏幕' : '物理屏幕') + (o.capture ? ' · 串流中' : '') + '</small></span><div class="p-inline-actions">' +
+      (!o.capture && o.active && o.captureAllowed ? '<button type="button" class="p-btn p-secondary p-compact-pill" data-action="live-cmd" data-cmd="capture-output" data-val="' + esc(o.key) + '">切换到此屏</button>' : '') +
+      (!o.capture && o.virtual && o.removeAllowed ? '<button type="button" class="p-btn p-danger p-compact-pill" data-action="live-cmd" data-cmd="remove-virtual" data-val="' + esc(o.key) + '">移除</button>' : '') +
+      '</div></div>').join('') +
+    (ls.canCreateVirtualDisplay || ls.windowsSuperScreen != null ? '<div class="p-inline-actions" style="margin-top:8px">' +
+      (ls.canCreateVirtualDisplay ? '<button type="button" class="p-btn p-secondary p-compact-pill" data-action="live-cmd" data-cmd="create-virtual">创建虚拟屏幕</button>' : '') +
+      (ls.windowsSuperScreen != null ? '<button type="button" class="p-btn p-secondary p-compact-pill" data-action="live-cmd" data-cmd="toggle-super-screen">' + (ls.windowsSuperScreen ? '返回实体屏幕' : '切换到超级屏幕') + '</button>' : '') +
+      '</div>' : ''));
+  const controlsSection = group('音频、麦克风与窗口控制',
+    '<div class="p-inline-actions" style="flex-wrap:wrap">' +
+      '<button type="button" class="p-btn ' + (ls.muted ? 'p-primary' : 'p-secondary') + ' p-compact-pill" data-action="live-cmd" data-cmd="toggle-mute">' + (ls.muted ? '取消静音' : '静音串流声音') + '</button>' +
+      '<button type="button" ' + (ls.micAvailable && ls.micState !== 'stopping' ? '' : 'disabled ') + 'class="p-btn p-secondary p-compact-pill" data-action="live-cmd" data-cmd="toggle-mic">' + (!ls.micAvailable ? '麦克风回传不可用' : ['on','starting','stopping'].includes(ls.micState) ? '停止共享麦克风' : '共享本机麦克风') + '</button>' +
+      '<button type="button" class="p-btn ' + (ls.localCursor ? 'p-primary' : 'p-secondary') + ' p-compact-pill" data-action="live-cmd" data-cmd="toggle-cursor">' + (ls.localCursor ? '隐藏本地鼠标' : '显示本地鼠标') + '</button>' +
+      '<button type="button" class="p-btn ' + (ls.hud ? 'p-primary' : 'p-secondary') + ' p-compact-pill" data-action="live-cmd" data-cmd="toggle-hud">' + (ls.hud ? '隐藏性能 HUD' : '显示性能 HUD') + '</button>' +
+      '<button type="button" class="p-btn ' + (ls.compact ? 'p-primary' : 'p-secondary') + ' p-compact-pill" data-action="live-cmd" data-cmd="toggle-compact">' + (ls.compact ? '退出小窗' : '进入小窗') + '</button>' +
+      '<button type="button" class="p-btn ' + (ls.fullscreen ? 'p-primary' : 'p-secondary') + ' p-compact-pill" data-action="live-cmd" data-cmd="toggle-fullscreen">' + (ls.fullscreen ? '退出全屏' : '进入全屏') + '</button>' +
+    '</div>' +
+    '<p class="p-note">串流快捷键：Ctrl+Alt+Shift+Q 退出串流 · Ctrl+Alt+Shift+Z 释放鼠标</p>' +
+    (ls.micDetail ? '<p class="p-note">' + esc(ls.micDetail) + '</p>' : ''));
+  return '<div class="p-modal-body">' + telHtml + bitrateSection + displaySection + controlsSection + '</div>' +
+    foot(withAction('disconnect-stream', '断开串流', 'Power', 'p-btn p-danger') + close());
+}
+function hostTrustedModal() {
+  const data = state.hostTrusted || {};
+  const trusted = data.trusted || [];
+  const paired = data.paired || [];
+  const errHtml = data.error ? '<div class="p-banner p-error" role="alert" style="margin-bottom:10px">' + glyph('CircleAlert') + '<span>' + esc(data.error) + '</span></div>' : '';
+  const trustedHtml = group('已记住的受控端信任设备',
+    trusted.length
+      ? trusted.map(item => '<div class="p-setting-row"><span><strong>' + esc(item.name || '已信任设备') + '</strong>' +
+          '<small>指纹 ' + esc((item.fingerprint || '').slice(0, 12)) + (item.createdAt ? ' · ' + esc(item.createdAt) : '') + '</small></span>' +
+          '<div class="p-inline-actions">' +
+          '<button type="button" class="p-btn p-danger p-compact-pill" data-action="host-trusted-revoke" data-id="' + esc(item.fingerprint || '') + '" ' + disabled(state.busy) + '>撤销信任</button>' +
+          '</div></div>').join('')
+      : '<p class="p-note" style="margin-top:0">暂无已记住的受控端信任设备。</p>');
+  const pairedHtml = group('已配对设备',
+    paired.length
+      ? paired.map(item => '<div class="p-setting-row"><span><strong>' + esc(item.name || '已配对设备') + '</strong>' +
+          '<small>' + (item.enabled ? '允许连接' : '已禁用') + '</small></span>' +
+          '<div class="p-inline-actions">' +
+          '<button type="button" class="p-btn p-secondary p-compact-pill" data-action="host-paired-toggle" data-id="' + esc(item.id || '') + '" data-enabled="' + (item.enabled ? '0' : '1') + '" ' + disabled(state.busy) + '>' + (item.enabled ? '禁用' : '启用') + '</button>' +
+          '<button type="button" class="p-btn p-danger p-compact-pill" data-action="host-paired-revoke" data-id="' + esc(item.id || '') + '" ' + disabled(state.busy) + '>移除配对</button>' +
+          '</div></div>').join('') +
+        '<div class="p-inline-actions" style="margin-top:10px">' +
+        '<button type="button" class="p-btn p-danger p-compact-pill" data-action="host-paired-revoke-all" ' + disabled(state.busy) + '>全部撤销</button>' +
+        '</div>'
+      : '<p class="p-note" style="margin-top:0">暂无已配对设备（需先启动被控服务）。</p>');
+  return '<div class="p-modal-body">' + errHtml + trustedHtml + pairedHtml + '</div>' +
+    foot(withAction('host-trusted-refresh', '刷新', 'RefreshCw', 'p-btn p-secondary', disabled(state.busy)) +
+      withAction('host-access', '打开授权设置', 'Shield', 'p-btn p-secondary', disabled(state.busy)) +
+      close());
+}
+function prompt() {
+  const info = state.prompt || {};
+  const auth = state.modal === 'authorization';
+  return '<div class="p-modal-body">'+(auth?'<div class="p-banner">'+glyph('Shield')+'<span><strong>'+esc(info.host)+'</strong><small> · 指纹 '+esc(info.fingerprint)+'…</small></span></div>':'')+
+    '<p>'+esc(info.message).replace(/\n/g,'<br>')+'</p>' + (auth?
+      '<form id="p-auth-form"><label class="p-form-field" for="p-auth-password">连接密码</label><input class="p-field" id="p-auth-password" name="password" maxlength="128" type="password" autocomplete="off" required></form>' : '')+'</div>'+
+    foot(withAction('answer-cancel','取消',null,'p-btn p-ghost')+(auth && info.canRequestOwner?withAction('answer-once','请求 Host 端点击确认'):'' )+
+      (auth?'<button type="submit" form="p-auth-form" data-action="answer-password" class="p-btn p-primary">使用密码连接</button>':withAction('answer-confirm',info.confirm||'确认',null,'p-btn p-primary')));
+}
+function modal() {
+  if (state.modal !== 'settings' || scope !== 'host' || hostTab !== 'security') { hostPwdDraft = ''; hostPwdRevealed = false; }
+  const mode=state.modal||'';
+  $('#p-overlay').hidden=!mode;
+  $('#p-window').className='p-windows'+(state.connecting?' p-connecting':'')+(mode?' is-modal-open':'')+(['about','settings'].includes(mode)?' is-heavy-modal':'');
+  if (!mode) { paint('#p-modal-content',''); return; }
+  const title={new:'新连接',about:'关于 PiuLink · 开源与交流','host-invite':'邀请连接','host-guide':'被控端设置指引',settings:'设置',apps:(state.selected?.name||'电脑')+' · 应用列表',
+    discovered:'发现附近的电脑',history:'连接历史路线',routes:(state.selected?.name||'电脑')+' · 连接线路',
+    renaming:'重命名线路',remark:'编辑设备备注','edit-address':'编辑默认地址',
+    'live-stream':'串流控制 · '+(state.selected?.name||'远程桌面'),
+    'host-trusted':'受控端信任设备',
+    authorization:'连接授权',confirm:state.prompt?.title,displays:(state.selected?.name||'电脑')+' · 显示器'}[mode]||'PiuLink';
+  $('#p-modal').className=mode==='host-invite'?'p-modal-qr':['about','settings','apps','routes','live-stream','host-trusted'].includes(mode)?'p-modal-wide':'';
+  $('#p-modal').setAttribute('aria-label',title);
+  let body;
+  if (mode==='new') body=inputNew();
+  else if (mode==='about') body=about();
+  else if (mode==='host-invite') body=hostInviteModal();
+  else if (mode==='host-guide') body='<div class="p-modal-body">'+group('让电脑接收来自此客户端的连接',
+    '<p class="p-note" style="margin-top:0">1. 在被控端电脑（Windows / macOS）打开 PiuLink，进入「让此电脑被连接」。<br>2. 默认通信端口为 '+esc(state.defaultPort||48989)+'；若主机启用了自定义端口，请在「客户端设置 → 默认与发现端口」同步开启并填写相同端口。<br>3. 生成邀请链接或二维码后，在左侧「新建连接」导入或扫描即可建立直连。</p>')+'</div>'+foot(close());
+  else if (mode==='settings') body=settings();
+  else if (mode==='live-stream') body=liveStreamModal();
+  else if (mode==='host-trusted') body=hostTrustedModal();
+  else if (mode==='apps') body=apps();
+  else if (mode==='routes') body=routeList();
+  else if (mode==='renaming') body='<div class="p-modal-body"><form id="p-route-rename">'+
+    field('线路名称','p-route-rename-value',renameRouteValue,'输入线路名称',80)+formError()+
+    '<button type="submit" class="p-btn p-primary p-wide" '+disabled(state.busy)+'>保存修改</button></form></div>'+foot(withAction('back-routes','返回'));
+  else if (mode==='edit-address') body='<div class="p-modal-body"><form id="p-address-form">'+
+    field('默认地址','p-default-address',addressDraft,'192.168.1.26:48989')+formError()+
+    '<button type="submit" class="p-btn p-primary p-wide" '+disabled(state.busy)+'>保存地址</button></form></div>'+foot(withAction('back-routes','返回'));
+  else if (mode==='remark') body='<div class="p-modal-body"><form id="p-remark-form">'+
+    field('设备名称','p-remark-value',remarkDraft,state.selected?.name || '',64)+formError()+
+    '<button type="submit" class="p-btn p-primary p-wide" '+disabled(state.busy)+'>保存修改</button></form></div>'+foot(withAction('routes','连接线路管理','History'));
+  else if (mode==='authorization'||mode==='confirm') body=prompt();
+  else if (mode==='displays') body='<div class="p-modal-body">'+((state.displays||[]).map(item=>
+    row('select-display',item.label,item.selected?'当前设置':'','Monitor','data-id="'+esc(item.id||'')+'"','ArrowRight')).join('')||
+    '<div class="p-empty-state">'+glyph('MonitorOff',28)+'<p>尚未读取主机显示器</p></div>')+'</div>'+
+    foot(withAction('displays','刷新列表','RefreshCw','p-btn p-secondary',disabled(state.busy))+close());
+  else if (mode==='discovered') body='<div class="p-modal-body">'+
+    (state.busy?'<p class="p-note">正在局域网发现电脑…</p>': (state.discovered||[]).length?
+      '<p class="p-note">点击下方任意主机将其添加到设备列表：</p>'+state.discovered.map((d,i)=>row('save-found',d.name,d.address,'Monitor','data-index="'+i+'"','ArrowRight')).join('') :
+      '<div class="p-empty-state">'+glyph('MonitorOff',30)+'<p>未在当前局域网发现可用的 PiuLink Host</p><small class="p-note">请确认目标电脑已启动 PiuLink Host 并处于同一子网。</small></div>')+
+    formError()+'</div>'+foot(withAction('new','返回',null,'p-btn p-ghost')+withAction('discover','重新扫描',null,'p-btn p-secondary',disabled(state.busy)));
+  else if (mode==='history') body='<div class="p-modal-body">'+((state.history||[]).map((item,i)=>
+    row('use-history',item.name,item.detail+(item.available?'':' · 线路已删除'),'Link','data-index="'+i+'" '+disabled(!item.available||state.busy),'ArrowRight')).join('')||
+    '<div class="p-empty-state">'+glyph('History',28)+'<p>暂无历史连接线路</p></div>')+formError()+'</div>'+foot(close());
+  else return;
+  paint('#p-modal-content','<div class="p-modal-head"><h2>'+esc(title)+'</h2>'+
+    withAction('close','','X','p-icon-button','aria-label="关闭面板"')+'</div>'+body);
+}
+function context() {
+  const context=$('#p-context');
+  context.hidden=!state.menu;
+  if (!state.menu) return;
+  context.className='is-open';
+  paint('#p-context', [
+    ['apps','打开应用列表','LayoutGrid'],['remark','编辑备注','Pencil'],
+    ['displays','显示器列表','Monitor'],['routes','连接线路管理','History'],['wake','发送唤醒包','Power'],
+    ['ssh','SSH 终端','Terminal'],['transfer','发送文件','Send'],['transfer-folder','发送文件夹','Folder'],
+    ...(state.selected?.canDisconnectP2p?[['disconnect-p2p','断开 P2P 连接','Power']]:[]),['remove','移除设备','Trash2'],
+  ].map(([action,text,icon])=>withAction(action,text,icon,'p-menu-item','role="menuitem"')).join(''));
+  const bounds=$('#p-window').getBoundingClientRect();
+  context.style.left=Math.max(16, Math.min(state.menu.x-bounds.left-200, bounds.width-context.offsetWidth-16))+'px';
+  context.style.top=Math.max(56, Math.min(state.menu.y-bounds.top+10, bounds.height-context.offsetHeight-16))+'px';
+}
+window.PiuLinkRender = next => {
+  const nextMode=next.modal||'';
+  const nextMenu=!!next.menu;
+  const focusChanged=nextMode!==lastModal || nextMenu!==lastMenu;
+  if (focusChanged && !lastModal && !lastMenu) opener=focusKey(document.activeElement);
+  const routeModes=['routes','renaming','edit-address'];
+  if (!routeModes.includes(nextMode) || next.selected?.id !== state.selected?.id ||
+      next.routes?.length > state.routes?.length) {
+    routeAddress='';routeName='';routeTunnel=false;
+  }
+  if (nextMode!==lastModal) {
+    if(nextMode==='settings') { scope=next.settingsScope||'client'; tab=next.settingsTab||'stream'; hostTab=next.hostTab||'security'; streamDraft={...next.stream}; customPortEnabled=!!next.customPort; customPortDraft=String(next.customPort||next.defaultPort||48989); hostPortCustom=!!next.hostSettings?.customPortEnabled; hostPortDraft=String(next.hostSettings?.customPort||next.defaultPort||48989); }
+    if(nextMode==='apps') { filter='all'; search=''; }
+    if(nextMode==='new' && lastModal!=='discovered') { newName=''; newAddress=''; newPort=''; newMode='invite'; }
+    if(nextMode==='remark') remarkDraft=next.selected?.remark||'';
+    if(nextMode==='edit-address') addressDraft=next.selected?.address||'';
+    if(nextMode==='routes') wakeMacDraft=next.selected?.macAddress||'';
+    if(nextMode==='host-invite') inviteCopied=false;
+    lastModal=nextMode;
+  }
+  if(nextMode==='routes' && next.selected?.macAddress && next.selected.macAddress !== state.selected?.macAddress) wakeMacDraft=next.selected.macAddress;
+  if(nextMode==='settings' && next.settingsScope && next.settingsScope !== state.settingsScope) scope=next.settingsScope;
+  if(nextMode==='settings' && next.hostTab && next.hostTab !== state.hostTab) hostTab=next.hostTab;
+  if(nextMode==='settings' && next.stream && streamDraft) streamDraft.enginePath = next.stream.enginePath;
+  lastMenu=nextMenu;
+  if(inputRevision!==next.inputRevision) { inputRevision=next.inputRevision; if(next.inputAddress) newAddress=next.inputAddress; }
+  state=next;
+  const demo = $('#piulink-demo');
+  demo.dataset.piuTheme = state.theme || 'light';
+  demo.className=(state.transparent===false?'p-solid ':'')+(state.reducedMotion?'p-reduced-motion':'');
+  const approvalPending = !state.appStore && !!state.hostSummary?.pendingApproval;
+  paint('#p-titlebar',
+    '<div class="p-brand-wrap"><button type="button" class="p-brand-btn" data-action="about" aria-label="关于 PiuLink · 开源与交流">' +
+      '<span class="p-brand-icon">' + mark(17) + '</span><span>PiuLink</span><span class="p-brand-tag">开源 · 关于</span>' +
+    '</button>' + (approvalPending ? '<span class="p-badge p-badge-warn">有待批准的本机连接</span>' : '') + '</div>' +
+    '<div class="p-topbar-right"><div class="p-topbar-actions">' +
+      withAction('new','新连接','Plus','p-btn p-ghost','data-act="new" '+disabled(state.busy)) +
+      '<div class="p-settings-split">' +
+        '<button type="button" class="p-settings-trigger" data-action="settings" data-act="settings" aria-label="设置">' +
+          glyph('Settings2',15) + '<span>设置</span>' + (state.appStore ? '' : glyph('ChevronDown',13)) +
+        '</button>' +
+        (state.appStore ? '' : '<div class="p-settings-popover" role="menu" aria-label="设置分类">' +
+          '<button type="button" class="p-settings-pop-item" data-action="settings" role="menuitem">' + glyph('Monitor',16) + '<span><strong>客户端设置</strong><small>画面、高级连接端口与外观</small></span></button>' +
+          '<button type="button" class="p-settings-pop-item" data-action="host-settings" role="menuitem">' + glyph('Shield',16) + '<span><strong>被控端设置</strong><small>连接密码、公网直连与授权设备</small></span></button>' +
+        '</div>') +
+      '</div>' +
+    '</div></div>');
+  paint('#p-home-content',home());
+  const footerStatus = (state.connecting && state.status)
+    ? state.status
+    : state.error
+      ? ('连接异常：' + state.error)
+      : state.status || ((!state.appStore && state.hostSummary?.running)
+        ? ('客户端与被控端已就绪 · 默认端口 ' + (state.defaultPort || 48989))
+        : ((state.appStore ? '远程桌面客户端 · 默认端口 ' : '客户端与被控端一体化工作台 · 默认端口 ') + (state.defaultPort || 48989)));
+  paint('#p-footer', '<span class="p-note" style="margin-top: 0">' + esc(footerStatus) + '</span>' +
+    '<div class="p-community-strip">' +
+      withAction('link', 'GitHub 开源', 'Github', 'p-community-pill', 'data-index="0"') +
+      withAction('link', 'BUG 反馈群', 'MessageCircle', 'p-community-pill', 'data-index="1"') +
+      withAction('about', '博客与社媒', 'Sparkles', 'p-community-pill is-accent') +
+      withAction('diagnostics', '上传日志反馈', 'Upload', 'p-community-pill', 'title="查看脱敏预览并上传客户端诊断日志"') +
+      withAction('export-skill', '导出诊断 Skill', 'ArrowDownToLine', 'p-community-pill p-skill-export-btn', 'title="导出便携式 AI 诊断 Skill 包 (piulink-diagnose-skill.zip)"') +
+    '</div>');
+  modal();
+  context();
+  $('#p-home').inert=!!nextMode || nextMenu;
+  if (focusChanged) {
+    if (nextMode) {
+      const initial = $('#p-modal [data-action=answer-cancel]') && nextMode==='confirm' ? $('#p-modal [data-action=answer-cancel]') :
+        $('#p-modal input:not([readonly]):not([type=checkbox]), #p-modal select') || $('#p-modal .p-modal-body '+focusable.split(',').join(', #p-modal .p-modal-body ')) || $('#p-modal '+focusable.split(',').join(', #p-modal '));
+      initial?.focus({preventScroll:true});
+    } else if (nextMenu) $('#p-context [role=menuitem]')?.focus({preventScroll:true});
+    else (findFocus($('#p-home'),opener)||$('#p-feature-menu')||$('#p-home [data-act=new]'))?.focus({preventScroll:true});
+  }
+  const nextToast=state.toast||'';
+  if (nextToast!==seenToast) {
+    seenToast=nextToast;
+    clearTimeout(toastTimeout);
+    const toast=$('#p-toast');
+    toast.hidden=!nextToast;
+    toast.classList.toggle('is-visible',!!nextToast);
+    toast.textContent=nextToast;
+    if (nextToast) toastTimeout=setTimeout(()=>{toast.hidden=true;toast.classList.remove('is-visible');},3400);
+  }
+};
+document.addEventListener('click', event => {
+  const button=event.target.closest('button[data-action]');
+  if(!button) { if(event.target.id==='p-overlay'||state.menu&&!event.target.closest('#p-context')) msg('close'); return; }
+  const action=button.dataset.action;
+  if(action==='menu') {
+    const rect=button.getBoundingClientRect();
+    msg(action,{id:button.dataset.id,x:event.detail?event.clientX:rect.right,y:event.detail?event.clientY:rect.bottom});
+    return;
+  }
+  if(action==='settings-tab') { tab=button.dataset.tab;modal();return; }
+  if(action==='settings-scope') { scope=button.dataset.scope==='host'?'host':'client'; msg('settings-scope',{scope}); modal(); return; }
+  if(action==='host-tab') { hostTab=button.dataset.tab||'security'; modal(); return; }
+  if(action==='host-toggle-pwd') { hostPwdRevealed=!hostPwdRevealed; modal(); return; }
+  if(action==='host-save-pwd') { msg('host-settings-action',{cmd:'set-password',value:hostPwdDraft}); hostPwdDraft=''; hostPwdRevealed=false; modal(); return; }
+  if(action==='host-save-port') { msg('host-settings-action',{cmd:'save-host-port',value:hostPortDraft,flag:hostPortCustom}); return; }
+  if(action==='host-settings-cmd' || action==='host-device-cmd') { msg('host-settings-action',{cmd:button.dataset.cmd,value:button.dataset.val,...(button.dataset.flag!=null?{flag:button.dataset.flag==='1'}:{})}); return; }
+  if(action==='new-mode') { newMode=button.dataset.tab==='manual'?'manual':'invite';modal();return; }
+  if(action==='set-theme') { msg('appearance',{key:'theme',value:button.dataset.tab||'light'});return; }
+  if(action==='set-language') { msg('appearance',{key:'language',value:button.dataset.lang||'system'});return; }
+  if(action==='app-filter') { filter=button.dataset.filter;modal();return; }
+  if(action==='save-settings') { msg(action,{draft:streamDraft});return; }
+  if(action==='live-cmd') { msg('live-command',{cmd:button.dataset.cmd,value:button.dataset.val});return; }
+  if(action==='live-apply-mode') { msg('live-command',{cmd:'set-mode',value:($('#p-live-res')?.value||'1920x1080')+'@'+($('#p-live-fps')?.value||'60'),fps:Number($('#p-live-fps')?.value||60)});return; }
+  if(action==='host-paired-toggle') { msg(action,{id:button.dataset.id,enabled:button.dataset.enabled==='1'});return; }
+  if(action==='save-wake-mac') { msg(action,{mac:wakeMacDraft});return; }
+  if(action==='save-custom-port') { msg(action,{enabled:customPortEnabled,port:customPortDraft});return; }
+  if(action==='rename-route') { const route=(state.routes||[]).find(item=>item.id===button.dataset.id); if(route) { renameRouteId=route.id; renameRouteValue=route.label; msg(action); } return; }
+  if(action==='host-invite-copy') { inviteCopied=true; if(state.modal) modal(); else paint('#p-home-content',home()); }
+  if(action==='host-invite-rotate') { inviteCopied=false; }
+  if(action==='answer-password') return;
+  msg(action,{id:button.dataset.id,index:button.dataset.index,app:button.dataset.app});
+});
+document.addEventListener('change', event => {
+  if(event.target.id==='p-host-service-switch') {
+    msg('host-toggle-service', { enabled: event.target.checked });
+    return;
+  }
+  if(event.target.id==='p-host-invite-switch') {
+    inviteCopied=false;
+    msg(event.target.checked ? 'host-invite-enable' : 'host-invite-disable');
+    return;
+  }
+  if(event.target.id==='p-host-port-custom') {
+    hostPortCustom = event.target.checked;
+    if(!hostPortCustom) msg('host-settings-action', { cmd: 'save-host-port', value: '', flag: false });
+    else modal();
+    return;
+  }
+  if(event.target.id==='p-host-lang-select') {
+    msg('host-settings-action', { cmd: 'set-language', value: event.target.value });
+    return;
+  }
+  if(event.target.dataset.hostToggle) {
+    msg('host-settings-action', { cmd: event.target.dataset.hostToggle, flag: event.target.checked });
+    return;
+  }
+  if(event.target.id==='p-route-tunnel') routeTunnel=event.target.checked;
+  if(event.target.id==='p-custom-port-enabled') {
+    customPortEnabled=event.target.checked;
+    if(!customPortEnabled) msg('save-custom-port',{enabled:false,port:''});
+    else modal();
+    return;
+  }
+  const key=event.target.dataset.setting;
+  if(!key) return;
+  const value=event.target.type==='checkbox'?event.target.checked:event.target.value;
+  if(key==='transparent'||key==='reducedMotion') msg('appearance',{key,value});
+  else if(streamDraft) {
+    streamDraft[key]=value;
+    if(state.selected && !state.busy) msg('save-settings',{draft:streamDraft});
+  }
+});
+document.addEventListener('input', event => {
+  if(event.target.id==='p-new-name') newName=event.target.value;
+  if(event.target.id==='p-new-addr') {
+    newAddress=event.target.value;
+    const sub=$('#p-new-submit');
+    if(sub) sub.disabled = !!state.busy || !newAddress.trim();
+  }
+  if(event.target.id==='p-new-port') newPort=event.target.value;
+  if(event.target.id==='p-route-addr') routeAddress=event.target.value;
+  if(event.target.id==='p-route-label') routeName=event.target.value;
+  if(event.target.id==='p-route-rename-value') renameRouteValue=event.target.value;
+  if(event.target.id==='p-default-address') addressDraft=event.target.value;
+  if(event.target.id==='p-custom-port-value') customPortDraft=event.target.value;
+  if(event.target.id==='p-remark-value') remarkDraft=event.target.value;
+  if(event.target.id==='p-host-pwd-input') hostPwdDraft=event.target.value;
+  if(event.target.id==='p-host-port-input') hostPortDraft=event.target.value;
+  if(event.target.id==='p-wake-mac') wakeMacDraft=event.target.value;
+  if(event.target.id==='p-engine-path' && streamDraft) streamDraft.enginePath=event.target.value;
+  if(event.target.id==='p-app-search') {
+    search=event.target.value;
+    paint('#p-app-results',appResults((state.apps||[]).filter(item=>item.name.toLowerCase().includes(search.toLowerCase())&&
+      (filter==='all'||(filter==='recent'?item.recent:item.favorite)))));
+  }
+});
+document.addEventListener('submit', event => {
+  event.preventDefault();
+  if(event.target.id==='p-new-form') {
+    let addr = String(newAddress || '').trim();
+    const port = String(newPort || '').trim();
+    if (newMode === 'manual' && port && addr && !addr.includes('://') && !addr.includes(':')) addr = addr + ':' + port;
+    msg('save-new',{name:newName,address:addr});
+  }
+  if(event.target.id==='p-route-form') msg('route-add',{name:routeName,address:routeAddress,tunnel:routeTunnel});
+  if(event.target.id==='p-route-rename') msg('route-rename',{id:renameRouteId,name:renameRouteValue});
+  if(event.target.id==='p-remark-form') msg('save-remark',{name:remarkDraft});
+  if(event.target.id==='p-address-form') msg('save-address',{address:addressDraft});
+  if(event.target.id==='p-auth-form') {
+    const input=$('#p-auth-password');
+    if(input.value) msg('answer-password',{password:input.value});
+    input.value='';
+  }
+});
+document.addEventListener('keydown', event => {
+  if(event.isComposing) return;
+  if(event.key==='Escape') { event.preventDefault();msg(state.modal||state.menu?'close':'cancel-startup');return; }
+  const surface=state.modal?$('#p-modal'):state.menu?$('#p-context'):null;
+  const arrows=state.menu && ['ArrowUp','ArrowDown','Home','End'].includes(event.key);
+  if(!surface || (event.key!=='Tab' && !arrows)) return;
+  const items=[...surface.querySelectorAll(focusable)].filter(node=>node.getClientRects().length);
+  if(!items.length) return;
+  event.preventDefault();
+  const index=items.indexOf(document.activeElement);
+  const backwards=event.shiftKey||event.key==='ArrowUp';
+  const next=event.key==='Home'?0:event.key==='End'?items.length-1:
+    index<0?(backwards?items.length-1:0):(index+(backwards?-1:1)+items.length)%items.length;
+  items[next].focus();
+});
+</script>
+</body>
+</html>

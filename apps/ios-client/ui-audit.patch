@@ -1,0 +1,450 @@
+diff --git a/Limelight/ViewControllers/MainFrameViewController.m b/Limelight/ViewControllers/MainFrameViewController.m
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -13,6 +13,8 @@
+ #import "../PLUpdate.h"
+ #import "../PLDeviceAccess.h"
+ #import "../PLAndroidTheme.h"
++#else
++#define PLClientText(english, chinese) (english)
+ #endif
+ #import "CryptoManager.h"
+ #import "HttpManager.h"
+@@ -93,8 +95,11 @@
+     // Needs to be synchronous to ensure the alert is shown before any potential
+     // failure callback could be invoked.
+     dispatch_sync(dispatch_get_main_queue(), ^{
+-        self->_pairAlert = [UIAlertController alertControllerWithTitle:@"Pairing"
+-                                                               message:[NSString stringWithFormat:@"PIN: %@\n\nWindows: enter this code on the PiuLink Host pairing page. Linux: run piulink-host pin on the host. For Sunshine, use the PIN page.\n\n反诈骗提醒：仅在自己认识的电脑 %@ 上输入配对码。请勿把配对码交给陌生人。", PIN, self->_selectedHost.name ?: self->_selectedHost.activeAddress]
++        self->_pairAlert = [UIAlertController alertControllerWithTitle:PLClientText(@"Pairing", @"配对电脑")
++                                                               message:[NSString stringWithFormat:PLClientText(
++                                                                   @"PIN: %@\n\nEnter this code in the pairing prompt on %@. Keep it private.",
++                                                                   @"配对码：%@\n\n请在 %@ 的配对页面输入此代码。请勿与陌生人分享。"),
++                                                                   PIN, self->_selectedHost.name ?: self->_selectedHost.activeAddress]
+                                                         preferredStyle:UIAlertControllerStyleAlert];
+         [self->_pairAlert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleDestructive handler:^(UIAlertAction* action) {
+             self->_pairAlert = nil;
+@@ -108,7 +113,7 @@
+ }
+ 
+ - (void)displayPairingFailureDialog:(NSString *)message {
+-    UIAlertController* failedDialog = [UIAlertController alertControllerWithTitle:@"Pairing Failed"
++    UIAlertController* failedDialog = [UIAlertController alertControllerWithTitle:PLClientText(@"Pairing Failed", @"配对失败")
+                                                                           message:message
+                                                                    preferredStyle:UIAlertControllerStyleAlert];
+     [Utils addHelpOptionToDialog:failedDialog];
+@@ -358,6 +363,7 @@
+ #else
+     _plDesktopHostID = nil;
+     _plLibraryFilter = nil;
++    self.collectionView.backgroundView = nil;
+     _plSearch.searchBar.text = nil;
+     [self.collectionView setContentOffset:CGPointMake(0, -self.collectionView.adjustedContentInset.top) animated:NO];
+     _plHome.hidden = NO;
+@@ -535,20 +541,20 @@
+     
+     switch (host.state) {
+         case StateOffline:
+-            message = @"Offline";
++            message = PLClientText(@"Offline", @"离线");
+             break;
+             
+         case StateOnline:
+             if (host.pairState == PairStatePaired) {
+-                message = @"Online - Paired";
++                message = PLClientText(@"Online - Paired", @"在线 · 已配对");
+             }
+             else {
+-                message = @"Online - Not Paired";
++                message = PLClientText(@"Online - Not Paired", @"在线 · 未配对");
+             }
+             break;
+         
+         case StateUnknown:
+-            message = @"Connecting";
++            message = PLClientText(@"Connecting", @"正在探测");
+             break;
+             
+         default:
+@@ -557,9 +563,9 @@
+     
+     UIAlertController* longClickAlert = [UIAlertController alertControllerWithTitle:host.name message:message preferredStyle:UIAlertControllerStyleActionSheet];
+     if (host.state != StateOnline) {
+-        [longClickAlert addAction:[UIAlertAction actionWithTitle:@"Wake PC" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
+-            UIAlertController* wolAlert = [UIAlertController alertControllerWithTitle:@"Wake-On-LAN" message:@"" preferredStyle:UIAlertControllerStyleAlert];
+-            [wolAlert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
++        [longClickAlert addAction:[UIAlertAction actionWithTitle:PLClientText(@"Wake PC", @"唤醒电脑") style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
++            UIAlertController* wolAlert = [UIAlertController alertControllerWithTitle:PLClientText(@"Wake-On-LAN", @"局域网唤醒") message:@"" preferredStyle:UIAlertControllerStyleAlert];
++            [wolAlert addAction:[UIAlertAction actionWithTitle:PLClientText(@"OK", @"确定") style:UIAlertActionStyleDefault handler:nil]];
+             if (host.mac == nil || [host.mac isEqualToString:@"00:00:00:00:00:00"]) {
+                 wolAlert.message = @"Host MAC unknown, unable to send WOL Packet";
+             } else {
+@@ -572,7 +578,7 @@
+         }]];
+     }
+     else if (host.pairState == PairStatePaired) {
+-        [longClickAlert addAction:[UIAlertAction actionWithTitle:@"View All Apps" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
++        [longClickAlert addAction:[UIAlertAction actionWithTitle:PLClientText(@"View All Apps", @"查看所有应用") style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
+             self->_showHiddenApps = YES;
+             [self hostClicked:host view:view];
+         }]];
+@@ -585,7 +591,7 @@
+         }
+ #endif
+     }
+-    [longClickAlert addAction:[UIAlertAction actionWithTitle:@"Test Network" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
++    [longClickAlert addAction:[UIAlertAction actionWithTitle:PLClientText(@"Test Network", @"测试网络") style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+         [self showLoadingFrame:^{
+             dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+                 // Perform the network test on a GCD worker thread. It may take a while.
+@@ -595,19 +601,22 @@
+                         NSString* message;
+                         
+                         if (portTestResult == 0) {
+-                            message = @"This network does not appear to be blocking Moonlight. If you still have trouble connecting, check your PC's firewall settings.\n\nVisit the Moonlight Setup Guide on GitHub for additional setup help and troubleshooting steps.";
++                            message = PLClientText(@"The test found no blocked streaming ports. If you still cannot connect, check your host’s firewall settings.",
++                                                   @"测试未发现串流端口被阻止。如果仍无法连接，请检查主机防火墙设置。");
+                         }
+                         else if (portTestResult == ML_TEST_RESULT_INCONCLUSIVE) {
+-                            message = @"The network test could not be performed because none of Moonlight's connection testing servers were reachable. Check your Internet connection or try again later.";
++                            message = PLClientText(@"The test servers could not be reached. Check your internet connection or try again later.",
++                                                   @"无法连接网络测试服务器。请检查互联网连接或稍后重试。");
+                         }
+                         else {
+                             char blockedPorts[512];
+                             LiStringifyPortFlags(portTestResult, "\n", blockedPorts, sizeof(blockedPorts));
+-                            message = [NSString stringWithFormat:@"Your current network connection seems to be blocking Moonlight. Streaming may not work while connected to this network.\n\nThe following network ports were blocked:\n%s", blockedPorts];
++                            message = [NSString stringWithFormat:PLClientText(@"The network blocked these streaming ports:\n%s",
++                                                                                @"当前网络阻止了以下串流端口：\n%s"), blockedPorts];
+                         }
+                         
+-                        UIAlertController* netTestAlert = [UIAlertController alertControllerWithTitle:@"Network Test Complete" message:message preferredStyle:UIAlertControllerStyleAlert];
+-                        [netTestAlert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
++                        UIAlertController* netTestAlert = [UIAlertController alertControllerWithTitle:PLClientText(@"Network Test Complete", @"网络测试完成") message:message preferredStyle:UIAlertControllerStyleAlert];
++                        [netTestAlert addAction:[UIAlertAction actionWithTitle:PLClientText(@"OK", @"确定") style:UIAlertActionStyleDefault handler:nil]];
+                         [[self activeViewController] presentViewController:netTestAlert animated:YES completion:nil];
+                     }];
+                 });
+@@ -619,12 +628,12 @@
+         [longClickAlert addAction:[UIAlertAction actionWithTitle:@"NVIDIA GameStream End-of-Service" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
+             [Utils launchUrl:@"https://github.com/moonlight-stream/moonlight-docs/wiki/NVIDIA-GameStream-End-Of-Service-Announcement-FAQ"];
+         }]];
+-        [longClickAlert addAction:[UIAlertAction actionWithTitle:@"Connection Help" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
++        [longClickAlert addAction:[UIAlertAction actionWithTitle:PLClientText(@"Connection Help", @"连接帮助") style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
+             [Utils launchUrl:@"https://github.com/moonlight-stream/moonlight-docs/wiki/Troubleshooting"];
+         }]];
+     }
+ #endif
+-    [longClickAlert addAction:[UIAlertAction actionWithTitle:@"Remove Host" style:UIAlertActionStyleDestructive handler:^(UIAlertAction* action) {
++    [longClickAlert addAction:[UIAlertAction actionWithTitle:PLClientText(@"Remove Host", @"移除电脑") style:UIAlertActionStyleDestructive handler:^(UIAlertAction* action) {
+         [self->_discMan removeHostFromDiscovery:host];
+         DataManager* dataMan = [[DataManager alloc] init];
+         [dataMan removeHost:host];
+@@ -634,7 +643,7 @@
+         }
+         
+     }]];
+-    [longClickAlert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
++    [longClickAlert addAction:[UIAlertAction actionWithTitle:PLClientText(@"Cancel", @"取消") style:UIAlertActionStyleCancel handler:nil]];
+     
+     // these two lines are required for iPad support of UIAlertSheet
+     longClickAlert.popoverPresentationController.sourceView = view;
+@@ -645,16 +654,18 @@
+ 
+ - (void) addHostClicked {
+     Log(LOG_D, @"Clicked add host");
+-    UIAlertController* alertController = [UIAlertController alertControllerWithTitle:@"Add Host" message:@"Paste the Host or presentation invitation link, IP address or host name. Confirm the first pairing on the Host." preferredStyle:UIAlertControllerStyleAlert];
+-    [alertController addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+-    [alertController addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
+-        NSString* hostAddress = [((UITextField*)[[alertController textFields] objectAtIndex:0]).text trim];
++    UIAlertController* alertController = [UIAlertController alertControllerWithTitle:PLClientText(@"Add Host", @"添加电脑") message:PLClientText(@"Paste the Host or presentation invitation link, IP address or host name. Confirm the first pairing on the Host.", @"粘贴主机邀请或演示链接，或输入 IP 地址或主机名。首次配对需要在主机上确认。") preferredStyle:UIAlertControllerStyleAlert];
++    [alertController addAction:[UIAlertAction actionWithTitle:PLClientText(@"Cancel", @"取消") style:UIAlertActionStyleCancel handler:nil]];
++    __weak UIAlertController *weakAlert = alertController;
++    UIAlertAction *submit = [UIAlertAction actionWithTitle:PLClientText(@"OK", @"确定") style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
++        NSString *hostAddress = [weakAlert.textFields.firstObject.text trim];
++        if (!hostAddress.length) return;
+         if ([PLDeviceAccess isPresentationLink:hostAddress]) {
+             [UIApplication.sharedApplication openURL:[NSURL URLWithString:hostAddress] options:@{} completionHandler:^(BOOL success) {
+                 if (!success) {
+-                    UIAlertController *error = [UIAlertController alertControllerWithTitle:@"Unable to open presentation"
++                    UIAlertController *error = [UIAlertController alertControllerWithTitle:PLClientText(@"Unable to open presentation", @"无法打开演示")
+                         message:nil preferredStyle:UIAlertControllerStyleAlert];
+-                    [error addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
++                    [error addAction:[UIAlertAction actionWithTitle:PLClientText(@"OK", @"确定") style:UIAlertActionStyleCancel handler:nil]];
+                     [[self activeViewController] presentViewController:error animated:YES completion:nil];
+                 }
+             }];
+@@ -679,8 +690,8 @@
+ #if !TARGET_OS_TV
+                             PLConnectionFailed(@"host", 0);
+ #endif
+-                            UIAlertController* hostNotFoundAlert = [UIAlertController alertControllerWithTitle:@"Couldn’t reach the host" message:error preferredStyle:UIAlertControllerStyleAlert];
+-                            [hostNotFoundAlert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
++                            UIAlertController* hostNotFoundAlert = [UIAlertController alertControllerWithTitle:PLClientText(@"Couldn’t reach the host", @"无法连接主机") message:error preferredStyle:UIAlertControllerStyleAlert];
++                            [hostNotFoundAlert addAction:[UIAlertAction actionWithTitle:PLClientText(@"OK", @"确定") style:UIAlertActionStyleDefault handler:nil]];
+                             [self hideLoadingFrame:^{
+                                 [[self activeViewController] presentViewController:hostNotFoundAlert animated:YES completion:nil];
+                             }];
+@@ -689,8 +700,19 @@
+                 }];
+             });
+         }];
+-    }]];
++    }];
++    submit.enabled = NO;
++    [alertController addAction:submit];
+     [alertController addTextFieldWithConfigurationHandler:^(UITextField* field) {
++#if !TARGET_OS_TV
++        __weak UIAlertAction *weakSubmit = submit;
++        [field addAction:[UIAction actionWithHandler:^(UIAction *action) {
++            UITextField *input = (UITextField *)action.sender;
++            weakSubmit.enabled = [input.text trim].length > 0;
++        }] forControlEvents:UIControlEventEditingChanged];
++#else
++        submit.enabled = YES;
++#endif
+         field.placeholder = @"192.168.1.10";
+         field.autocorrectionType = UITextAutocorrectionTypeNo;
+         field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+@@ -877,7 +899,7 @@
+                                           preferredStyle:UIAlertControllerStyleActionSheet];
+     
+     [alertController addAction:[UIAlertAction
+-                                actionWithTitle:currentApp == nil ? @"Launch App" : ([app.id isEqualToString:currentApp.id] ? @"Resume App" : @"Resume Running App") style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
++                                actionWithTitle:currentApp == nil ? PLClientText(@"Launch App", @"启动应用") : ([app.id isEqualToString:currentApp.id] ? PLClientText(@"Resume App", @"恢复应用") : PLClientText(@"Resume Running App", @"恢复正在运行的应用")) style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
+         if (currentApp != nil) {
+             Log(LOG_I, @"Resuming application: %@", currentApp.name);
+             [self prepareToStreamApp:currentApp];
+@@ -903,7 +925,7 @@
+ 
+     if (currentApp != nil) {
+         [alertController addAction:[UIAlertAction actionWithTitle:
+-                                    [app.id isEqualToString:currentApp.id] ? @"Quit App" : @"Quit Running App and Start" style:UIAlertActionStyleDestructive handler:^(UIAlertAction* action){
++                                    [app.id isEqualToString:currentApp.id] ? PLClientText(@"Quit App", @"退出应用") : PLClientText(@"Quit Running App and Start", @"退出当前应用并启动") style:UIAlertActionStyleDestructive handler:^(UIAlertAction* action){
+                                         Log(LOG_I, @"Quitting application: %@", currentApp.name);
+                                         [self showLoadingFrame: ^{
+                                             dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+@@ -968,7 +990,7 @@
+     }
+ 
+     if (currentApp == nil || ![app.id isEqualToString:currentApp.id] || app.hidden) {
+-        [alertController addAction:[UIAlertAction actionWithTitle:app.hidden ? @"Show App" : @"Hide App"
++        [alertController addAction:[UIAlertAction actionWithTitle:app.hidden ? PLClientText(@"Show App", @"显示应用") : PLClientText(@"Hide App", @"隐藏应用")
+                                                             style:app.hidden ? UIAlertActionStyleDefault : UIAlertActionStyleDestructive
+                                                           handler:^(UIAlertAction* action) {
+             app.hidden = !app.hidden;
+@@ -1546,6 +1568,36 @@
+         [visible sortUsingSelector:@selector(compareName:)];
+     }
+     _sortedAppList = visible;
++    if (visible.count || !_plHome.hidden) {
++        self.collectionView.backgroundView = nil;
++    } else {
++        NSString *message = PLClientText(@"No apps available", @"暂无可用应用");
++        if (search.length) {
++            message = PLClientText(@"No matching apps", @"没有匹配的应用");
++        } else if ([_plLibraryFilter isEqualToString:@"favorites"]) {
++            message = PLClientText(@"No favorites yet", @"还没有收藏的应用");
++        } else if ([_plLibraryFilter isEqualToString:@"recent"]) {
++            message = PLClientText(@"No recently opened apps", @"还没有最近打开的应用");
++        }
++        UIView *background = [UIView new];
++        UILabel *label = [UILabel new];
++        label.accessibilityIdentifier = @"piulink.library.empty";
++        label.text = message;
++        label.textColor = PLClientMuted();
++        label.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
++        label.adjustsFontForContentSizeCategory = YES;
++        label.numberOfLines = 0;
++        label.textAlignment = NSTextAlignmentCenter;
++        label.translatesAutoresizingMaskIntoConstraints = NO;
++        [background addSubview:label];
++        [NSLayoutConstraint activateConstraints:@[
++            [label.centerXAnchor constraintEqualToAnchor:background.safeAreaLayoutGuide.centerXAnchor],
++            [label.centerYAnchor constraintEqualToAnchor:background.safeAreaLayoutGuide.centerYAnchor],
++            [label.leadingAnchor constraintGreaterThanOrEqualToAnchor:background.safeAreaLayoutGuide.leadingAnchor constant:20],
++            [label.trailingAnchor constraintLessThanOrEqualToAnchor:background.safeAreaLayoutGuide.trailingAnchor constant:-20],
++        ]];
++        self.collectionView.backgroundView = background;
++    }
+     [self.collectionView reloadData];
+ }
+ #endif
+@@ -1737,7 +1789,16 @@
+     [[self revealViewController] setPrimaryViewController:self];
+ #endif
+     
++#if !TARGET_OS_TV
++    [self.navigationController setNavigationBarHidden:NO animated:NO];
++    if (_selectedHost) {
++        [self.navigationController.view layoutIfNeeded];
++        UIEdgeInsets insets = self.collectionView.adjustedContentInset;
++        [self.collectionView setContentOffset:CGPointMake(-insets.left, -insets.top) animated:NO];
++    }
++#else
+     [self.navigationController setNavigationBarHidden:NO animated:YES];
++#endif
+     
+     // Hide 1px border line
+     UIImage* fakeImage = [[UIImage alloc] init];
+diff --git a/Limelight/ViewControllers/SettingsViewController.m b/Limelight/ViewControllers/SettingsViewController.m
+--- a/Limelight/ViewControllers/SettingsViewController.m
++++ b/Limelight/ViewControllers/SettingsViewController.m
+@@ -291,6 +291,10 @@
+     self.resolutionDisplayView.backgroundColor = PLClientCanvas();
+     [picture addArrangedSubview:self.resolutionDisplayView];
+     [self.resolutionDisplayView.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
++    UIButton *presets = PLClientButton(PLClientText(@"More resolutions", @"更多分辨率"), @"list.bullet", NO);
++    presets.accessibilityIdentifier = @"piulink.videoSize.presets";
++    [presets addTarget:self action:@selector(showResolutionPresets:) forControlEvents:UIControlEventTouchUpInside];
++    [picture addArrangedSubview:presets];
+     PLSettingsAddControl(picture, PLClientText(@"Frame rate", @"帧率"), self.framerateSelector);
+     self.bitrateLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
+     self.bitrateLabel.adjustsFontForContentSizeCategory = YES;
+@@ -329,6 +333,7 @@
+     content.translatesAutoresizingMaskIntoConstraints = NO;
+     self.scrollView.backgroundColor = PLClientCanvas();
+     self.scrollView.alwaysBounceVertical = YES;
++    self.scrollView.decelerationRate = UIScrollViewDecelerationRateFast;
+     [self.scrollView addSubview:content];
+     UILayoutGuide *scrollContent = self.scrollView.contentLayoutGuide;
+     UILayoutGuide *scrollFrame = self.scrollView.frameLayoutGuide;
+@@ -612,10 +617,26 @@
+ }
+ 
+ - (void) promptCustomResolutionDialog {
+-    UIAlertController *alertController = [UIAlertController alertControllerWithTitle:@"Custom Video Resolution" message:@"Enter the stream dimensions for your next connection." preferredStyle:UIAlertControllerStyleAlert];
++#if !TARGET_OS_TV
++    NSString *title = PLClientText(@"Custom Video Resolution", @"自定义分辨率");
++    NSString *confirmTitle = PLClientText(@"OK", @"确定");
++    NSString *cancelTitle = PLClientText(@"Cancel", @"取消");
++    NSString *widthLabel = PLClientText(@"Video width", @"视频宽度");
++    NSString *heightLabel = PLClientText(@"Video height", @"视频高度");
++    NSString *message = PLClientText(@"Enter the width and height for your next connection.", @"输入下次连接使用的宽度和高度。");
++#else
++    NSString *title = @"Custom Video Resolution";
++    NSString *confirmTitle = @"OK";
++    NSString *cancelTitle = @"Cancel";
++    NSString *widthLabel = @"Video width";
++    NSString *heightLabel = @"Video height";
++    NSString *message = @"Enter the stream dimensions for your next connection.";
++#endif
++    UIAlertController *alertController = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
+ 
+     [alertController addTextFieldWithConfigurationHandler:^(UITextField *textField) {
+-        textField.placeholder = @"Video Width";
++        textField.placeholder = widthLabel;
++        textField.accessibilityLabel = widthLabel;
+         textField.clearButtonMode = UITextFieldViewModeAlways;
+         textField.borderStyle = UITextBorderStyleRoundedRect;
+         textField.keyboardType = UIKeyboardTypeNumberPad;
+@@ -629,7 +650,8 @@
+     }];
+ 
+     [alertController addTextFieldWithConfigurationHandler:^(UITextField *textField) {
+-        textField.placeholder = @"Video Height";
++        textField.placeholder = heightLabel;
++        textField.accessibilityLabel = heightLabel;
+         textField.clearButtonMode = UITextFieldViewModeAlways;
+         textField.borderStyle = UITextBorderStyleRoundedRect;
+         textField.keyboardType = UIKeyboardTypeNumberPad;
+@@ -642,8 +664,9 @@
+         }
+     }];
+ 
+-    [alertController addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+-        NSArray * textfields = alertController.textFields;
++    __weak UIAlertController *weakAlert = alertController;
++    [alertController addAction:[UIAlertAction actionWithTitle:confirmTitle style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
++        NSArray *textfields = weakAlert.textFields;
+         UITextField *widthField = textfields[0];
+         UITextField *heightField = textfields[1];
+         
+@@ -669,7 +692,19 @@
+         
+     }]];
+ 
+-#if !TARGET_OS_TV
++    [alertController addAction:[UIAlertAction actionWithTitle:cancelTitle style:UIAlertActionStyleCancel handler:^(UIAlertAction *action) {
++        // Restore the previous selection
++        [self.resolutionSelector setSelectedSegmentIndex:self->_lastSelectedResolutionIndex];
++    }]];
++
++    [self presentViewController:alertController animated:YES completion:nil];
++}
++
++#if !TARGET_OS_TV
++- (void)showResolutionPresets:(UIButton *)sender {
++    UIAlertController *alertController = [UIAlertController
++        alertControllerWithTitle:PLClientText(@"More resolutions", @"更多分辨率")
++                         message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+     CGSize current = resolutionTable[_lastSelectedResolutionIndex];
+     PLStreamMode modes[PL_STREAM_MODE_CAPACITY] = {0};
+     int32_t count = pl_android_stream_mode_choices((int32_t)current.width, (int32_t)current.height,
+@@ -688,15 +723,13 @@
+             [self applyCustomResolution:CGSizeMake(mode.width, mode.height)];
+         }]];
+     }
+-#endif
+-
+-    [alertController addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:^(UIAlertAction *action) {
+-        // Restore the previous selection
+-        [self.resolutionSelector setSelectedSegmentIndex:self->_lastSelectedResolutionIndex];
+-    }]];
+-
++    [alertController addAction:[UIAlertAction actionWithTitle:PLClientText(@"Cancel", @"取消")
++                                                     style:UIAlertActionStyleCancel handler:nil]];
++    alertController.popoverPresentationController.sourceView = sender;
++    alertController.popoverPresentationController.sourceRect = sender.bounds;
+     [self presentViewController:alertController animated:YES completion:nil];
+ }
++#endif
+ 
+ - (void)resolutionDisplayViewTapped:(UITapGestureRecognizer *)sender {
+     [self promptCustomResolutionDialog];
+@@ -747,7 +780,12 @@
+ 
+ - (void) updateBitrateText {
+     // Display bitrate in Mbps
+-    [self.bitrateLabel setText:[NSString stringWithFormat:bitrateFormat, _bitrate / 1000.]];
++#if !TARGET_OS_TV
++    NSString *format = PLClientText(bitrateFormat, @"码率：%.1f Mbps");
++#else
++    NSString *format = bitrateFormat;
++#endif
++    [self.bitrateLabel setText:[NSString stringWithFormat:format, _bitrate / 1000.]];
+ }
+ 
+ - (NSInteger) getChosenFrameRate {
+diff --git a/Limelight/ViewControllers/StreamFrameViewController.m b/Limelight/ViewControllers/StreamFrameViewController.m
+--- a/Limelight/ViewControllers/StreamFrameViewController.m
++++ b/Limelight/ViewControllers/StreamFrameViewController.m
+@@ -594,13 +594,14 @@
+     switch (_streamMenuTab) {
+         case 0: {
+             StreamConfiguration *config = self.streamConfig;
+-            NSString *mode = [NSString stringWithFormat:@"%d × %d · %d FPS", config.width, config.height, config.frameRate];
+-            [_streamMenuContent addArrangedSubview:[self streamMenuLabel:mode]];
+             if (self.applyVideoMode) {
+                 [_streamMenuContent addArrangedSubview:[self streamVideoModePickerForFrameRates:NO]];
+                 [_streamMenuContent addArrangedSubview:[self streamVideoModePickerForFrameRates:YES]];
+                 _streamApplyVideoMode.hidden = _draftVideoMode.width == config.width &&
+                     _draftVideoMode.height == config.height && _draftVideoMode.fps == config.frameRate;
++            } else {
++                NSString *mode = [NSString stringWithFormat:@"%d × %d · %d FPS", config.width, config.height, config.frameRate];
++                [_streamMenuContent addArrangedSubview:[self streamMenuLabel:mode]];
+             }
+             UISegmentedControl *fit = [self streamMenuChoices:@[@"适应屏幕", @"填满屏幕"]
+                 selection:_streamMenuFillsViewport ? 1 : 0 identifier:@"piulink.stream.fit"
+@@ -613,10 +614,10 @@
+                                                 action:@selector(showKeyboardFromStreamMenu)];
+             keyboard.accessibilityIdentifier = @"piulink.stream.keyboard";
+             [_streamMenuContent addArrangedSubview:keyboard];
+-            [_streamMenuContent addArrangedSubview:[self streamMenuLabel:@"触控模式"]];
+             UISegmentedControl *touch = [self streamMenuChoices:@[@"触控板", @"直接触控"]
+                 selection:[_streamView isUsingAbsoluteStreamTouch] ? 1 : 0 identifier:@"piulink.stream.touch"
+                 action:@selector(changeStreamMenuTouch:)];
++            touch.accessibilityLabel = PLClientText(@"Touch mode", @"触控模式");
+             [_streamMenuContent addArrangedSubview:touch];
+             if (![_streamView isUsingAbsoluteStreamTouch]) {
+                 UIButton *speed = [self streamMenuButton:@"触控板鼠标速度" symbol:@"cursorarrow.motionlines"

@@ -1,0 +1,109 @@
+name: Test iOS Simulator
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  iphone:
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Cache simulator application across UI test revisions
+        id: sim-app
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/piulink-simulator-app.zip
+          key: ios-sim-macos15-v3-${{ hashFiles('apps/ios-client/simulator-tests/instrument-output.py', 'apps/ios-client/*.py', 'apps/ios-client/*.patch', 'apps/ios-client/*.m', 'apps/ios-client/*.h', 'apps/ios-client/*.inc', 'piulink-android/app/src/main/assets/matte_ui/index.html', 'apps/ios-client/*.png', 'apps/ios-client/*.imageset/**', 'engines/rust/integration/**', 'packages/client-core/key-mapping/**', 'packages/client-core/qt-access/PLAppleDeviceKey.*', 'packages/client-security/**', 'engines/rust/tunnel/**', 'engines/rust/client-core/**', 'engines/rust/client-engine/**') }}
+      - name: Prepare pinned PiuLink sources
+        if: steps.sim-app.outputs.cache-hit != 'true'
+        run: |
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+          python3 apps/ios-client/prepare.py "$RUNNER_TEMP/iphone"
+          python3 apps/ios-client/simulator-tests/instrument-output.py "$RUNNER_TEMP/iphone"
+      - name: Cache the isolated macOS test host
+        id: peer
+        uses: actions/cache@v4
+        with:
+          path: ~/piulink-qa-peer.dmg
+          key: ios-peer-macos15-14ffa6f-${{ hashFiles('apps/ios-client/simulator-tests/peer-endpoints.patch', 'apps/ios-client/simulator-tests/build-peer.sh') }}
+      - name: Build the isolated macOS test host
+        if: steps.peer.outputs.cache-hit != 'true'
+        run: bash apps/ios-client/simulator-tests/build-peer.sh
+      - name: Route test host and iOS output separately
+        run: bash apps/ios-client/simulator-tests/prepare-audio.sh
+      - name: Boot simulator and verify startup
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          device=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; print(next(d["udid"] for k,ds in json.load(sys.stdin)["devices"].items() if ".iOS-" in k for d in ds if d["name"].startswith("iPhone")))')
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          if [[ ! -f "$HOME/piulink-simulator-app.zip" ]]; then
+            cd "$RUNNER_TEMP/iphone"
+            xcodebuild -quiet -project Moonlight.xcodeproj -scheme Moonlight -configuration Debug -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/derived" CODE_SIGNING_ALLOWED=NO ENABLE_DEBUG_DYLIB=NO build
+            app=("$RUNNER_TEMP"/derived/Build/Products/Debug-iphonesimulator/*.app)
+            ditto -c -k --keepParent "${app[0]}" "$HOME/piulink-simulator-app.zip"
+          fi
+          mkdir -p "$RUNNER_TEMP/installed"
+          ditto -x -k "$HOME/piulink-simulator-app.zip" "$RUNNER_TEMP/installed"
+          apps=("$RUNNER_TEMP"/installed/*.app)
+          [[ ${#apps[@]} = 1 && -d "${apps[0]}" ]]
+          bash "$GITHUB_WORKSPACE/apps/ios-client/verify-rust-link.sh" "${apps[0]}"
+          xcrun simctl install "$device" "${apps[0]}"
+          xcrun simctl launch "$device" labs.atipiu.piulink.ios
+          sleep 8
+          xcrun simctl spawn "$device" launchctl list | awk '/labs[.]atipiu[.]piulink[.]ios/ && $1 ~ /^[0-9]+$/ {alive=1} END{exit !alive}'
+          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/startup.png"
+      - name: Save simulator app before running tests
+        if: steps.sim-app.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/piulink-simulator-app.zip
+          key: ${{ steps.sim-app.outputs.cache-primary-key }}
+      - name: Exercise native controls with XCTest
+        working-directory: apps/ios-client/simulator-tests
+        run: |
+          set -euo pipefail
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate
+          device=$(xcrun simctl list devices booted -j | python3 -c 'import sys,json; print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in ds if d["state"]=="Booted"))')
+          xcodebuild -quiet test -scheme Checks -skip-testing:Checks/ClientChecks/testPairingAndApplicationLibrary -skip-testing:Checks/ProtectedStreamingChecks -destination "id=$device" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Controls.xcresult"
+      - name: Enroll and stream from a protected PiuLink Host
+        working-directory: apps/ios-client/simulator-tests
+        run: |
+          set -euo pipefail
+          host_dir="$GITHUB_WORKSPACE/engines/rust/integration/macos-host"
+          cargo build --locked --manifest-path "$host_dir/Cargo.toml" --bin PiuLinkHost --target-dir "$RUNNER_TEMP/ios-qa-host"
+          device=$(xcrun simctl list devices booted -j | python3 -c 'import sys,json; print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in ds if d["state"]=="Booted"))')
+          python3 protected-peer.py --device "$device" --host "$RUNNER_TEMP/ios-qa-host/debug/PiuLinkHost" --result "$RUNNER_TEMP/ProtectedStream.xcresult"
+      - name: Verify rejection of a legacy host without protected enrollment
+        if: success() || failure()
+        working-directory: apps/ios-client/simulator-tests
+        run: |
+          set -euo pipefail
+          device=$(xcrun simctl list devices booted -j | python3 -c 'import sys,json; print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in ds if d["state"]=="Booted"))')
+          bash with-peer.sh xcodebuild test -scheme Checks -only-testing:Checks/ClientChecks/testPairingAndApplicationLibrary -destination "id=$device" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Checks.xcresult"
+      - name: Preserve pairing result and failure summary
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP"
+          if [[ -d ProtectedStream.xcresult ]]; then
+            xcrun xcresulttool get test-results summary --path ProtectedStream.xcresult > protected-summary.json
+          fi
+          if [[ -d Checks.xcresult ]]; then
+            xcrun xcresulttool get test-results summary --path Checks.xcresult
+            ditto -c -k --keepParent Checks.xcresult pairing.zip
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ios-ui
+          path: |
+            ${{ runner.temp }}/startup.png
+            ${{ runner.temp }}/pairing.zip
+            ${{ runner.temp }}/protected-summary.json
+            ${{ runner.temp }}/sunshine-test/phone.png
+            ${{ runner.temp }}/Controls.xcresult/

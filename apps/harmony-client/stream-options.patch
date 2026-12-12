@@ -1,0 +1,32 @@
+--- a/entry/src/main/ets/pages/SettingsPageV2.ets
++++ b/entry/src/main/ets/pages/SettingsPageV2.ets
+@@ -1515,8 +1515,8 @@
+                 }
+               },
+               {
+-                title: '主机同时播放音频',
+-                subtitle: '同时在主机上播放音频',
++                title: '两端同时播放声音',
++                subtitle: '在主机和本设备播放音乐与其他串流声音',
+                 type: 'toggle',
+                 value: this.enableLocalAudio,
+                 action: () => {
+--- a/entry/src/main/ets/pages/AddPcPageV2.ets
++++ b/entry/src/main/ets/pages/AddPcPageV2.ets
+@@ -543,2 +543,2 @@
+-    if (DeviceAccess.parseInvite(value)) { this.isValidInput = true; this.errorMessage = ''; return; }
++    if (DeviceAccess.parseInvite(value) || DeviceAccess.isPresentationLink(value)) { this.isValidInput = true; this.errorMessage = ''; return; }
+     if (value.includes('://') || /[/?#@]/.test(value)) {
+@@ -600,3 +600,12 @@
+     try {
+       let address = this.ipAddress.trim();
++      if (DeviceAccess.isPresentationLink(address)) {
++        const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
++        try {
++          await context.startAbility({ action: 'ohos.want.action.viewData', uri: address });
++        } catch {
++          throw new Error('找不到可打开远程演示的浏览器。');
++        }
++        return;
++      }
+       const invite = DeviceAccess.parseInvite(address);

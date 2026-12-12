@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "title": "PiuLink 公告上线",
+      "body": "版本更新和服务通知将发布在这里。",
+      "locales": {
+        "en": {
+          "title": "PiuLink Announcements",
+          "body": "Release updates and service notices will appear here."
+        },
+        "zh-TW": {
+          "title": "PiuLink 公告上線",
+          "body": "版本更新與服務通知將發布於此。"
+        }
+      }
+    }
+  ]
+}

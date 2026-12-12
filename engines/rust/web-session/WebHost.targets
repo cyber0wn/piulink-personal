@@ -1,0 +1,15 @@
+<Project>
+  <PropertyGroup>
+    <WebHostSource>$(MSBuildThisFileDirectory)</WebHostSource>
+    <WebHostBinary>$(MSBuildThisFileDirectory)../../../work/web-host-build/piulink-web-host.exe</WebHostBinary>
+  </PropertyGroup>
+  <ItemGroup>
+    <WebHostInput Include="$(WebHostSource)Cargo.toml;$(WebHostSource)Cargo.lock;$(WebHostSource)src/**/*.rs"/>
+    <Content Include="$(WebHostBinary)" Link="piulink-web-host.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
+    <Content Include="$(WebHostSource)THIRD-PARTY.txt" Link="third_party/web-host/LICENSES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
+  </ItemGroup>
+  <Target Name="BuildBrowserHost" BeforeTargets="PrepareForBuild" Inputs="@(WebHostInput);$(MSBuildThisFileFullPath)" Outputs="$(WebHostBinary)">
+    <MakeDir Directories="$(MSBuildThisFileDirectory)../../../work/web-host-build"/>
+    <Exec Command="pwsh -NoProfile -ExecutionPolicy Bypass -File &quot;$(WebHostSource)build.ps1&quot; -OutputBinary &quot;$(WebHostBinary)&quot;" Condition="'$(OS)' == 'Windows_NT'"/>
+  </Target>
+</Project>

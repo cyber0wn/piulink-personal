@@ -1,0 +1,69 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <DefineConstants Condition="'$(PiuLinkStore)' == 'true'">$(DefineConstants);PIULINK_STORE</DefineConstants>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AssemblyName>PiuLink.Host</AssemblyName>
+    <RootNamespace>PiuLink.Host</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- WPF owns startup; no WinForms ApplicationConfiguration.Initialize is called.
+         Establish DPI awareness in the manifest before WPF creates any HWND. -->
+    <NoWarn>$(NoWarn);WFAC010</NoWarn>
+    <ApplicationIcon>Assets\PiuLink.ico</ApplicationIcon>
+    <Version>0.2.289</Version>
+    <SatelliteResourceLanguages>en;zh-Hans;zh-Hant</SatelliteResourceLanguages>
+    <Authors>Ryan</Authors>
+    <Company>ATIPiu Labs</Company>
+    <Product>PiuLink Host</Product>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../PiuLink.ShareTarget/SharedTextFile.cs" Link="Services/SharedTextFile.cs" />
+    <Compile Include="../../../../packages/updates/ReleaseDownload.cs" Link="Updates/ReleaseDownload.cs" />
+    <Compile Include="../../../../packages/updates/WindowsUpdateDialog.cs" Link="Updates/WindowsUpdateDialog.cs" />
+    <Compile Include="../../../../packages/windows-ui/UpdateRestart.cs" Link="Updates/UpdateRestart.cs" />
+    <Compile Include="../../../../packages/windows-ui/Announcements.cs" Link="Announcements.cs" />
+    <Compile Include="../../../../packages/windows-ui/DesktopClipboard.cs" Link="Services/DesktopClipboard.cs" />
+    <Compile Include="../../../../packages/windows-ui/DesktopDialog.cs" Link="Themes/DesktopDialog.cs" />
+    <Compile Include="..\..\..\..\packages\windows-ui\WindowChrome.cs" Link="Themes\WindowChrome.cs" />
+    <Page Include="..\..\..\..\packages\windows-ui\PiuLinkTheme.xaml" Link="Themes\PiuLinkTheme.xaml" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="QRCoder" Version="1.7.0" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+    <ProjectReference Include="..\PiuLink.Host.Core\PiuLink.Host.Core.csproj" GlobalPropertiesToRemove="Version" />
+    <Compile Include="../../../../packages/rendezvous/*.cs" Link="Rendezvous/%(Filename)%(Extension)" />
+    <!-- Preserve the production endpoint in artifact metadata for the install
+         audit required by project memory. The open-source Host has no activation check. -->
+    <AssemblyMetadata Condition="'$(PiuLinkStore)' != 'true'" Include="PiuLinkProductionActivationUrl" Value="https://piulink.atipiu.org:8443" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Embed shell artwork into the WPF assembly. The windows must remain
+         launchable even if an installer upgrade omits or removes Assets. -->
+    <Content Include="..\..\installers\licenses\NAudio-MIT.txt" Link="third_party\NAudio\LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Resource Include="Assets\PiuLink.ico" />
+    <Resource Include="Assets\PiuLink-256.png" />
+    <Resource Include="Assets\ConnectionHorizon.jpg" />
+    <Compile Remove="HostArtwork.cs;HostLayout.cs;SettingsIconSheet.cs" />
+    <ProjectReference Include="../../../../packages/windows-ui/Artwork/PiuLink.Desktop.Artwork.csproj" GlobalPropertiesToRemove="Version" />
+  </ItemGroup>
+  <Import Project="VendorCodecs.targets" />
+  <Target Name="ValidateRustEngine" BeforeTargets="PrepareForBuild" Condition="'$(PiuLinkRustEngineDirectory)' != ''">
+    <Error Condition="Exists('$(PiuLinkRustEngineDirectory)/piulink_usb_devices.dll') And !Exists('$(PiuLinkRustEngineDirectory)/licenses/piulink-usb-devices/NOTICE.md')" Text="The native USB device runtime requires its licenses/piulink-usb-devices directory." />
+    <Error Condition="!Exists('$(PiuLinkRustEngineDirectory)/piulink-stream-host.exe') Or !Exists('$(PiuLinkRustEngineDirectory)/piulink-stream-service.exe') Or !Exists('$(PiuLinkRustEngineDirectory)/piulink-device-access.required') Or !Exists('$(PiuLinkRustEngineDirectory)/codecs/piulink-dxgi-sdr.exe') Or !Exists('$(PiuLinkRustEngineDirectory)/codecs/ffmpeg.exe') Or !Exists('$(PiuLinkRustEngineDirectory)/codecs/opus.dll')" Text="Provide one complete Rust streaming runtime." />
+  </Target>
+  <ItemGroup Condition="'$(PiuLinkRustEngineDirectory)' != ''">
+    <Content Include="$(PiuLinkRustEngineDirectory)/piulink-stream-host.exe;$(PiuLinkRustEngineDirectory)/piulink-stream-service.exe;$(PiuLinkRustEngineDirectory)/piulink-device-access.required" Link="engine/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(PiuLinkRustEngineDirectory)/*.dll" Link="engine/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(PiuLinkRustEngineDirectory)/licenses/piulink-usb-devices/**/*" Link="engine/licenses/piulink-usb-devices/%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(PiuLinkRustEngineDirectory)/codecs/*-Codecs-NOTICE.md;$(PiuLinkRustEngineDirectory)/codecs/*.dll;$(PiuLinkRustEngineDirectory)/codecs/ffmpeg.exe;$(PiuLinkRustEngineDirectory)/codecs/piulink-dxgi-sdr.exe" Link="engine/codecs/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Import Project="../../../../engines/rust/tunnel/WindowsTransport.targets" Condition="'$(PiuLinkStore)' != 'true'" />
+  <Import Project="../../../../engines/rust/web-session/WebHost.targets" Condition="'$(PiuLinkStore)' != 'true'" />
+  <Import Project="../../../../packages/diagnostics/Diagnostics.targets" />
+</Project>

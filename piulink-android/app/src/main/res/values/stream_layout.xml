@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stream_layout_title">Stream layout</string>
+    <string name="stream_layout_summary">Shortcuts, keyboard and edge controls</string>
+    <string name="stream_layout_hint">Appearance and position: Settings → Touch → Stream layout</string>
+    <string name="layout_hide_bar">Hide shortcuts while the keyboard is open</string>
+    <string name="layout_function_row">Show function row (F1–F12)</string>
+    <string name="layout_lock_mods">Keep modifier keys selected until tapped again</string>
+    <string name="layout_reverse_dock">Place screen button above keyboard</string>
+    <string name="layout_total_height">Total height including spacing: %1$d dp</string>
+    <string name="layout_default">Default</string>
+    <string name="session_actions">Session actions</string>
+    <string-array name="layout_regions">
+        <item>Bottom shortcuts</item>
+        <item>Built-in PC keyboard</item>
+        <item>Left menu handle</item>
+        <item>Right buttons</item>
+        <item>Local cursor</item>
+    </string-array>
+    <string-array name="layout_values">
+        <item>Maximum bar width</item>
+        <item>Single-row key height</item>
+        <item>Two-row key height</item>
+        <item>Single-row text size</item>
+        <item>Two-row text size</item>
+        <item>Key margin</item>
+        <item>Bottom offset</item>
+        <item>Keyboard width</item>
+        <item>Keyboard key height</item>
+        <item>Keyboard key margin</item>
+        <item>Maximum keyboard text size</item>
+        <item>Handle width</item>
+        <item>Handle height</item>
+        <item>Handle vertical position</item>
+        <item>Edge offset</item>
+        <item>Button width</item>
+        <item>Button height</item>
+        <item>Vertical position</item>
+        <item>Edge offset</item>
+        <item>Local cursor size</item>
+    </string-array>
+    <string name="preview_keyboard">Preview with PC keyboard open</string>
+    <string name="preview_space">Bottom controls ≈ %1$d dp · %2$d%% of screen height</string>
+    <string name="preview_undo">Undo changes</string>
+    <string name="invite_finding">Finding the computer in this invitation…</string>
+    <string name="invite_authorizing">Waiting for authorization. If the computer shows a request, ask its owner to confirm.</string>
+    <string name="invite_preparing">Authorized. Preparing the desktop…</string>
+    <string name="desktop_retry">Open desktop</string>
+    <string name="stream_mic_toggle">Remote microphone</string>
+    <string name="preview_expand">Enlarged layout preview</string>
+</resources>

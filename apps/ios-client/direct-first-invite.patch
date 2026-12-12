@@ -1,0 +1,131 @@
+--- a/Limelight/Network/DiscoveryManager.m
++++ b/Limelight/Network/DiscoveryManager.m
+@@ -13,2 +13,3 @@
+ #import "../PLMobileBridge.h"
++#import "../PLAndroidTheme.h"
+ static MobileSession* directSession;
+@@ -113,3 +114,18 @@
+           newRequest:(NSURLRequest*)request completionHandler:(void (^)(NSURLRequest*))completionHandler { completionHandler(nil); }
+++ (NSArray<NSString*>*)localAddresses:(NSString*)link {
++    NSMutableArray<NSString*> *addresses = [NSMutableArray array];
++#if !TARGET_OS_TV
++    NSString *hints = MobileParseAccessInvite(link, nil).hints;
++    if (hints.length) {
++        for (NSString *hint in [hints componentsSeparatedByString:@"~"]) {
++            [addresses addObject:[hint containsString:@":"] ? [NSString stringWithFormat:@"[%@]", hint] : hint];
++        }
++    }
++#endif
++    return addresses;
++}
+ + (NSArray<NSString*>*)addresses:(NSString*)link errorText:(NSString**)message {
++    return [[self localAddresses:link] arrayByAddingObjectsFromArray:[self directoryAddresses:link errorText:message]];
++}
+++ (NSArray<NSString*>*)directoryAddresses:(NSString*)link errorText:(NSString**)message {
+     NSString* uuid = [self hostID:link];
+@@ -143,7 +159,2 @@
+     NSMutableArray *result = [NSMutableArray array];
+-#if !TARGET_OS_TV
+-    NSString *hints = MobileParseAccessInvite(link, nil).hints;
+-    if (hints.length) for (NSString *hint in [hints componentsSeparatedByString:@"~"])
+-        [result addObject:[hint containsString:@":"] ? [NSString stringWithFormat:@"[%@]", hint] : hint];
+-#endif
+     if (![record[@"hostId"] isKindOfClass:NSString.class] || [uuid caseInsensitiveCompare:record[@"hostId"]] != NSOrderedSame) return result;
+@@ -278,2 +289,32 @@
+
++- (NSString *)findAddressMatchingHostID:(NSString *)expected addresses:(NSArray<NSString *> *)addresses
++                           serverInfo:(ServerInfoResponse **)serverInfo {
++    if (!addresses.count) return nil;
++    NSObject *lock = [NSObject new];
++    dispatch_semaphore_t ready = dispatch_semaphore_create(0);
++    __block NSString *winner;
++    __block ServerInfoResponse *verified;
++    __block NSUInteger remaining = addresses.count;
++    for (NSString *address in addresses) {
++        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
++            ServerInfoResponse *info = [self getServerInfoResponseForAddress:address];
++            NSString *found = [[info getStringTag:TAG_UNIQUE_ID] trim];
++            @synchronized (lock) {
++                if (!winner && [info isStatusOk] && found.length &&
++                    [expected caseInsensitiveCompare:found] == NSOrderedSame) {
++                    winner = address;
++                    verified = info;
++                    dispatch_semaphore_signal(ready);
++                }
++                if (--remaining == 0) dispatch_semaphore_signal(ready);
++            }
++        });
++    }
++    dispatch_semaphore_wait(ready, dispatch_time(DISPATCH_TIME_NOW, 8 * NSEC_PER_SEC));
++    @synchronized (lock) {
++        *serverInfo = verified;
++        return winner;
++    }
++}
++
+ - (void) discoverHost:(NSString *)hostAddress withCallback:(void (^)(TemporaryHost *, NSString*))callback {
+@@ -283,25 +324,11 @@
+     if (expected) {
+-        NSString* error = nil;
+-        NSArray* addresses = [PiuLinkInvite addresses:invitation errorText:&error];
+-        NSObject* lock = [NSObject new];
+-        dispatch_semaphore_t ready = dispatch_semaphore_create(0);
+-        __block NSString* winner;
+-        __block ServerInfoResponse* verified;
+-        __block NSUInteger remaining = addresses.count;
+-        for (NSString* address in addresses) {
+-            dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+-                ServerInfoResponse* info = [self getServerInfoResponseForAddress:address];
+-                NSString* found = [info getStringTag:TAG_UNIQUE_ID];
+-                @synchronized (lock) {
+-                    if (!winner && [info isStatusOk] && found && [expected caseInsensitiveCompare:found] == NSOrderedSame) {
+-                        winner = address;
+-                        verified = info;
+-                        dispatch_semaphore_signal(ready);
+-                    }
+-                    if (--remaining == 0) dispatch_semaphore_signal(ready);
+-                }
+-            });
+-        }
+-        if (addresses.count) dispatch_semaphore_wait(ready, dispatch_time(DISPATCH_TIME_NOW, 8 * NSEC_PER_SEC));
+-        @synchronized (lock) { hostAddress = winner; serverInfoResponse = verified; }
++        NSString *error = nil;
++        NSArray<NSString *> *local = [PiuLinkInvite localAddresses:invitation];
++        hostAddress = [self findAddressMatchingHostID:expected addresses:local serverInfo:&serverInfoResponse];
++        if (!hostAddress) {
++            NSMutableOrderedSet<NSString *> *resolved = [NSMutableOrderedSet orderedSetWithArray:
++                [PiuLinkInvite directoryAddresses:invitation errorText:&error]];
++            [resolved removeObjectsInArray:local];
++            hostAddress = [self findAddressMatchingHostID:expected addresses:resolved.array serverInfo:&serverInfoResponse];
++        }
+         if (!hostAddress) {
+@@ -310,6 +337,16 @@
+             if (hostAddress) serverInfoResponse = [self getServerInfoResponseForAddress:hostAddress];
+-            NSString* found = [serverInfoResponse getStringTag:TAG_UNIQUE_ID];
+-            if (!hostAddress || ![serverInfoResponse isStatusOk] || !found || [expected caseInsensitiveCompare:found] != NSOrderedSame) {
++            NSString *found = [[serverInfoResponse getStringTag:TAG_UNIQUE_ID] trim];
++            if (!hostAddress || ![serverInfoResponse isStatusOk] || !found.length ||
++                [expected caseInsensitiveCompare:found] != NSOrderedSame) {
+                 if (hostAddress) [PiuLinkInvite closeForHost:expected];
+-                callback(nil, error ?: @"Could not verify the invited Host over P2P."); return;
++#if !TARGET_OS_TV
++                if (local.count) {
++                    callback(nil, PLClientText(
++                        @"The invited host did not respond at its local addresses, and the remote connection also failed. Connect to the same network as the host or ask for a fresh invite.",
++                        @"邀请中的局域网地址没有返回匹配的主机，远程连接也未成功。请连接到与主机相同的网络，或请对方生成新邀请。"));
++                    return;
++                }
++#endif
++                callback(nil, error ?: @"Could not verify the invited Host over P2P.");
++                return;
+             }
+@@ -319,2 +356,9 @@
+     if (!networkAddress.length) {
++#if !TARGET_OS_TV
++        if ([hostAddress containsString:@"://"]) {
++            callback(nil, PLClientText(@"Paste the complete invitation link copied from PiuLink Host.",
++                                      @"请粘贴从 PiuLink 主机复制的完整邀请链接。"));
++            return;
++        }
++#endif
+         callback(nil, @"Enter a host name or IP address, optionally followed by its streaming port.");

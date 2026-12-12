@@ -1,0 +1,40 @@
+--- a/Limelight/ViewControllers/SettingsViewController.m
++++ b/Limelight/ViewControllers/SettingsViewController.m
+@@ -38,0 +39 @@
++    NSArray<UIButton *> *_plBitrateChips;
+@@ -111,0 +113 @@
++            UIStackViewAlignment alignment = stack ? UIStackViewAlignmentFill : UIStackViewAlignmentTop;
+@@ -112,0 +115 @@
++            if (pair.alignment != alignment) pair.alignment = alignment;
+@@ -310,0 +314 @@
++    pair.alignment = UIStackViewAlignmentTop;
+@@ -321,0 +326 @@
++    NSMutableArray<UIButton *> *presets = [NSMutableArray array];
+@@ -323,0 +329,13 @@
++        chip.tag = bitrate.integerValue * 1000;
++        chip.accessibilityIdentifier = [NSString stringWithFormat:@"piulink.settings.bitrate.%@", bitrate];
++        chip.configurationUpdateHandler = ^(UIButton *button) {
++            BOOL selected = button.selected;
++            UIButtonConfiguration *configuration = button.configuration;
++            configuration.baseBackgroundColor = selected ? PLClientAccent() : PLClientControl();
++            configuration.baseForegroundColor = selected ? PLClientOnAccent() : PLClientInk();
++            UIBackgroundConfiguration *background = configuration.background;
++            background.strokeWidth = selected ? 0 : 1;
++            configuration.background = background;
++            button.configuration = configuration;
++        };
++        [presets addObject:chip];
+@@ -333,0 +352,2 @@
++    _plBitrateChips = [presets copy];
++    [self plUpdateBitrateChips];
+@@ -342,0 +363,8 @@
++}
++
++- (void)plUpdateBitrateChips {
++    for (UIButton *chip in _plBitrateChips) {
++        chip.selected = chip.tag == _bitrate;
++        chip.accessibilityTraits = UIAccessibilityTraitButton |
++            (chip.selected ? UIAccessibilityTraitSelected : 0);
++    }
+@@ -894,0 +923 @@
++    [self plUpdateBitrateChips];

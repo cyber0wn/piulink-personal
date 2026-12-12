@@ -1,0 +1,12 @@
+<Project>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)DiagnosticUpload.cs" Link="Diagnostics/DiagnosticUpload.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)SkillPackageExporter.cs" Link="Diagnostics/SkillPackageExporter.cs" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../services/diagnostics/events.txt" LogicalName="PiuLink.DiagnosticEvents" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../skills/piulink-diagnose/SKILL.md" LogicalName="PiuLink.DiagnoseSkill" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(UseWPF)' == 'true'">
+    <Page Include="$(MSBuildThisFileDirectory)DiagnosticUploadDialog.xaml" Link="Diagnostics/DiagnosticUploadDialog.xaml" />
+    <Compile Include="$(MSBuildThisFileDirectory)DiagnosticUploadDialog.xaml.cs" Link="Diagnostics/DiagnosticUploadDialog.xaml.cs" />
+  </ItemGroup>
+</Project>

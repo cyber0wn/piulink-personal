@@ -1,0 +1,37 @@
+[package]
+name = "moonlight-core"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+name = "moonlight_core"
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "evdev_reader"
+path = "src/bin/evdev_reader.rs"
+
+[dependencies]
+jni = "0.21"
+piulink-client-core = { path = "../../client-core" }
+piulink-client-engine = { path = "../../client-engine" }
+piulink-wire = { path = "../wire" }
+zeroize = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "android")'.dependencies]
+piulink-tunnel = { path = "../../tunnel" }
+getifs = "0.8"
+socket2 = "0.6"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"

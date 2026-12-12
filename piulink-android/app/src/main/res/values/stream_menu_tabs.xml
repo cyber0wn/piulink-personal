@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stream_tab_screen">Screen</string>
+    <string name="stream_tab_input">Input</string>
+    <string name="stream_tab_connection">Connection</string>
+    <string name="stream_tab_session">Session</string>
+    <string name="stream_tab_exit">Exit stream</string>
+</resources>

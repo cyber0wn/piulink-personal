@@ -1,0 +1,27 @@
+<resources>
+    <string name="lunar_desktop">Desktop</string>
+    <string name="lunar_library_tools">Search and filter apps</string>
+    <string name="lunar_muted">Muted</string>
+    <string name="lunar_live_mic">Mic on</string>
+    <string name="settings_display_group">Display &amp; Super Screen</string>
+    <string name="settings_quality">Frame Rate &amp; Bitrate</string>
+    <string name="settings_quality_auto">Automatic bitrate</string>
+    <string name="settings_quality_manual">%1$s Mbps</string>
+    <string name="settings_sound">Audio &amp; Microphone</string>
+    <string name="settings_touch">Touch &amp; Gestures</string>
+    <string name="settings_touch_trackpad">Trackpad</string>
+    <string name="settings_touch_direct">Direct touch</string>
+    <string name="settings_devices_group">Keyboard, Mouse &amp; Controllers</string>
+    <string name="settings_client_group">Host, Network &amp; Updates</string>
+    <string name="settings_hardware_pad">Controllers</string>
+    <string name="settings_overlay_pad">On-screen gamepad</string>
+    <string name="settings_host_label">Host &amp; Remote Playback</string>
+    <string name="settings_appearance">Appearance &amp; PiP</string>
+    <string name="settings_advanced_label">Display, Codec &amp; Super Screen</string>
+    <string name="settings_connection_guide">Connection guide</string>
+    <string name="settings_on_state">On</string>
+    <string name="settings_off_state">Off</string>
+    <string name="settings_detail_display_hint">Adjust monitors, resolution and refresh rate from Screen settings while streaming.</string>
+    <string name="settings_quality_fixed">Fixed bitrate</string>
+    <string name="settings_chip_smart_res">Smart Resolution</string>
+</resources>

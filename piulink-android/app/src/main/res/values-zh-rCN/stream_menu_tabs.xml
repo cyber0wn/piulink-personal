@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stream_tab_screen">屏幕</string>
+    <string name="stream_tab_input">输入</string>
+    <string name="stream_tab_connection">连接</string>
+    <string name="stream_tab_session">会话</string>
+    <string name="stream_tab_exit">退出串流</string>
+</resources>

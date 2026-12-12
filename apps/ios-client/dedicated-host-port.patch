@@ -1,0 +1,132 @@
+--- a/Limelight/Utility/Utils.h
++++ b/Limelight/Utility/Utils.h
+@@ -24,0 +25,7 @@
++enum {
++    PLGameStreamLegacyHTTPPort = 47989,
++    PLGameStreamDedicatedHTTPPort = 48989,
++    PLGameStreamLegacyHTTPSPort = 47984,
++    PLGameStreamDedicatedHTTPSPort = 48984,
++};
++
+@@ -35,0 +43 @@
+++ (NSArray<NSString *> *)gameStreamRoutesForAddress:(NSString *)address preferLegacy:(BOOL)legacy;
+--- a/Limelight/Utility/Utils.m
++++ b/Limelight/Utility/Utils.m
+@@ -158 +158 @@
+-        return 47989;
++        return PLGameStreamLegacyHTTPPort;
+@@ -163,0 +164,13 @@
++#if !TARGET_OS_TV
+++ (NSArray<NSString *> *)gameStreamRoutesForAddress:(NSString *)address preferLegacy:(BOOL)legacy {
++    NSRange hostRange, portRange;
++    if (![self parseAddressPortString:address address:&hostRange port:&portRange]) return @[];
++    if (portRange.location != NSNotFound) return @[address];
++
++    NSString *host = [address substringWithRange:hostRange];
++    NSString *oldRoute = [self addressAndPortToAddressPortString:host port:PLGameStreamLegacyHTTPPort];
++    NSString *newRoute = [self addressAndPortToAddressPortString:host port:PLGameStreamDedicatedHTTPPort];
++    return legacy ? @[oldRoute, newRoute] : @[newRoute, oldRoute];
++}
++#endif
++
+--- a/Limelight/Network/HttpManager.m
++++ b/Limelight/Network/HttpManager.m
+@@ -62,0 +63 @@
++    NSString* _httpAddressPort;
+@@ -107,0 +109 @@
++    _httpAddressPort = [Utils addressAndPortToAddressPortString:address port:port];
+@@ -131,0 +134 @@
++            dummyHost.activeAddress = _httpAddressPort;
+--- a/Limelight/Network/ServerInfoResponse.m
++++ b/Limelight/Network/ServerInfoResponse.m
+@@ -33 +33 @@
+-    if ([self getIntTag:TAG_HTTPS_PORT value:&httpsPort]) {
++    if ([self getIntTag:TAG_HTTPS_PORT value:&httpsPort] && httpsPort > 0 && httpsPort <= UINT16_MAX) {
+@@ -37,2 +37,3 @@
+-        // Use the default if it's not specified
+-        host.httpsPort = 47984;
++        unsigned short httpPort = [Utils addressPortStringToPort:host.activeAddress];
++        host.httpsPort = httpPort == PLGameStreamDedicatedHTTPPort
++            ? PLGameStreamDedicatedHTTPSPort : PLGameStreamLegacyHTTPSPort;
+@@ -55,2 +56 @@
+-            // If all else fails, use 47989
+-            localPort = 47989;
++            localPort = [Utils addressPortStringToPort:host.activeAddress];
+@@ -71 +71 @@
+-            externalHttpPort = 47989;
++            externalHttpPort = PLGameStreamLegacyHTTPPort;
+--- a/Limelight/Network/DiscoveryManager.m
++++ b/Limelight/Network/DiscoveryManager.m
+@@ -89 +89,2 @@
+-            if ([link isEqual:directHost]) return @"127.0.0.1";
++            if ([link isEqual:directHost]) return [Utils addressAndPortToAddressPortString:@"127.0.0.1"
++                port:PLGameStreamDedicatedHTTPPort];
+@@ -98 +99 @@
+-        return directSession ? @"127.0.0.1" : nil;
++        return directSession ? [Utils addressAndPortToAddressPortString:@"127.0.0.1" port:PLGameStreamDedicatedHTTPPort] : nil;
+@@ -121 +122 @@
+-            [addresses addObject:[hint containsString:@":"] ? [NSString stringWithFormat:@"[%@]", hint] : hint];
++            [addresses addObjectsFromArray:[Utils gameStreamRoutesForAddress:hint preferLegacy:NO]];
+@@ -169 +170,7 @@
+-            if ((n >> 24) != 127 && (n >> 24) != 0 && (n >> 24) < 224 && (n >> 16) != 0xa9fe) [result addObject:ip];
++            if ((n >> 24) != 127 && (n >> 24) != 0 && (n >> 24) < 224 && (n >> 16) != 0xa9fe) {
++#if !TARGET_OS_TV
++                [result addObjectsFromArray:[Utils gameStreamRoutesForAddress:ip preferLegacy:NO]];
++#else
++                [result addObject:ip];
++#endif
++            }
+@@ -172 +179,4 @@
+-                 ((v6.s6_addr[0] >> 5) == 1 || (v6.s6_addr[0] & 0xfe) == 0xfc))
++                 ((v6.s6_addr[0] >> 5) == 1 || (v6.s6_addr[0] & 0xfe) == 0xfc)) {
++#if !TARGET_OS_TV
++            [result addObjectsFromArray:[Utils gameStreamRoutesForAddress:ip preferLegacy:NO]];
++#else
+@@ -173,0 +184,2 @@
++#endif
++        }
+@@ -366,0 +379,11 @@
++#if !TARGET_OS_TV
++    if (!serverInfoResponse) {
++        for (NSString *route in [Utils gameStreamRoutesForAddress:hostAddress preferLegacy:NO]) {
++            serverInfoResponse = [self getServerInfoResponseForAddress:route];
++            if ([serverInfoResponse isStatusOk] && [[serverInfoResponse getStringTag:TAG_UNIQUE_ID] trim].length) {
++                hostAddress = route;
++                break;
++            }
++        }
++    }
++#endif
+@@ -370 +393,5 @@
+-    BOOL standardLanIPv4 = port == 47989 && inet_pton(AF_INET, networkAddress.UTF8String, &numericAddress) == 1 &&
++    BOOL standardPort = port == PLGameStreamLegacyHTTPPort;
++#if !TARGET_OS_TV
++    standardPort = standardPort || port == PLGameStreamDedicatedHTTPPort;
++#endif
++    BOOL standardLanIPv4 = standardPort && inet_pton(AF_INET, networkAddress.UTF8String, &numericAddress) == 1 &&
+@@ -382 +409 @@
+-    if ([serverInfoResponse isStatusOk]) {
++    if ([serverInfoResponse isStatusOk] && [[serverInfoResponse getStringTag:TAG_UNIQUE_ID] trim].length) {
+@@ -441 +468 @@
+-                        host.externalAddress = [NSString stringWithFormat: @"%s", addrStr];
++                        host.externalAddress = [Utils addressAndPortToAddressPortString:@(addrStr) port:port];
+--- a/Limelight/Network/DiscoveryWorker.m
++++ b/Limelight/Network/DiscoveryWorker.m
+@@ -50 +50,5 @@
+-    BOOL customPort = configured.length && [Utils addressPortStringToPort:configured] != 47989;
++    uint16_t configuredPort = [Utils addressPortStringToPort:configured];
++    BOOL customPort = configured.length && configuredPort != PLGameStreamLegacyHTTPPort;
++#if !TARGET_OS_TV
++    customPort = customPort && configuredPort != PLGameStreamDedicatedHTTPPort;
++#endif
+@@ -88,0 +93,8 @@
++#if !TARGET_OS_TV
++    NSMutableOrderedSet<NSString *> *routes = [NSMutableOrderedSet orderedSet];
++    // Preserve legacy-first behavior for old saved addresses lacking an explicit port.
++    for (NSString *address in array) {
++        [routes addObjectsFromArray:[Utils gameStreamRoutesForAddress:address preferLegacy:YES]];
++    }
++    return routes.array;
++#else
+@@ -89,0 +102 @@
++#endif

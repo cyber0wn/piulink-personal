@@ -1,0 +1,446 @@
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -122,16 +122,16 @@
+     BOOL _plLoadingHostDisplays;
+     void (^_plRestartStream)(void);
+     UIView *_plHome;
+-    UIStackView *_plHostCards, *_plHomeLayout, *_plHomeTabs;
++    UIStackView *_plHostCards;
+     BOOL _plUsesWideHomeCard, _plUsesAccessibilityLayout;
+     UIContentSizeCategory _plHomeContentSizeCategory;
+     UIView *_plTabSpacer, *_plRailMark, *_plHomePage, *_plPageDeck, *_plNavEdge;
+-    PLHomeTab *_plComputersTab, *_plSettingsTab;
++    BOOL _plShowingSettings;
++    UIButton *_plSettingsBack;
+     UIButton *_plHistoryButton;
+     SettingsViewController *_plSettingsPage;
+     CGFloat _plHostCardWidth, _plHomeCoverHeight;
+-    UIView *_plBottomRailFill, *_plHomeWordmarkTile;
+-    NSArray<NSLayoutConstraint *> *_plRailTabHeights;
++    UIView *_plHomeWordmarkTile;
+     NSLayoutConstraint *_plTabRailWidth, *_plBottomTabHeight;
+     UIBarButtonItem *_plBack, *_plMore;
+     UISearchController *_plSearch;
+@@ -1442,7 +1442,7 @@
+         [_plHomePage.trailingAnchor constraintEqualToAnchor:_plPageDeck.trailingAnchor],
+     ]];
+
+-    UILabel *heading = PLHomeLabel(@"PiuLink", 30, UIFontWeightSemibold, UIFontTextStyleTitle1);
++    UILabel *heading = PLHomeLabel(@"PiuLink", 21, UIFontWeightSemibold, UIFontTextStyleHeadline);
+     UIImageView *wordmark = [[UIImageView alloc] initWithImage:[[UIImage imageNamed:@"PLRailMark"]
+         imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate]];
+     wordmark.contentMode = UIViewContentModeScaleAspectFit;
+@@ -1473,14 +1473,18 @@
+     add.accessibilityLabel = PLClientText(@"Add computer", @"添加电脑");
+     add.accessibilityIdentifier = @"piulink.home.add";
+     [add addTarget:self action:@selector(addHostClicked) forControlEvents:UIControlEventTouchUpInside];
+-    for (UIButton *button in @[_plHistoryButton, add]) {
++    UIButton *settingsButton = PLHomeButton(nil, @"gearshape", NO, YES);
++    settingsButton.accessibilityLabel = PLClientText(@"Settings", @"设置");
++    settingsButton.accessibilityIdentifier = @"piulink.home.settings";
++    [settingsButton addTarget:self action:@selector(plToggleSettings) forControlEvents:UIControlEventTouchUpInside];
++    for (UIButton *button in @[_plHistoryButton, add, settingsButton]) {
+         [button.widthAnchor constraintEqualToConstant:48].active = YES;
+         [button.heightAnchor constraintEqualToConstant:48].active = YES;
+     }
+-    UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[wordmarkTile, heading, _plHistoryButton, add]];
++    UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[wordmarkTile, heading, _plHistoryButton, add, settingsButton]];
+     [header setCustomSpacing:12 afterView:wordmarkTile];
+     header.alignment = UIStackViewAlignmentCenter;
+-    header.spacing = 10;
++    header.spacing = 6;
+     header.translatesAutoresizingMaskIntoConstraints = NO;
+
+     hostScrollView = [UIScrollView new];
+@@ -1517,83 +1521,31 @@
+         [hostScrollView.contentLayoutGuide.widthAnchor constraintEqualToAnchor:hostScrollView.frameLayoutGuide.widthAnchor],
+     ]];
+
+-    _plComputersTab = [[PLHomeTab alloc] initWithTitle:PLClientText(@"Computers", @"电脑") symbol:@"desktopcomputer"];
+-    _plComputersTab.accessibilityIdentifier = @"piulink.home.computers";
+-    _plComputersTab.selected = YES;
+-    [_plComputersTab addTarget:self action:@selector(plShowComputers) forControlEvents:UIControlEventTouchUpInside];
+-    _plSettingsTab = [[PLHomeTab alloc] initWithTitle:PLClientText(@"Settings", @"设置") symbol:@"gearshape"];
+-    _plSettingsTab.accessibilityIdentifier = @"piulink.home.settings";
+-    [_plSettingsTab addTarget:self action:@selector(plToggleSettings) forControlEvents:UIControlEventTouchUpInside];
+-    _plHomeTabs = [[UIStackView alloc] initWithArrangedSubviews:@[_plComputersTab, _plSettingsTab]];
+-    _plHomeTabs.distribution = UIStackViewDistributionFillEqually;
+-    UIColor *railFill = PLClientRail();
+-    _plHomeTabs.backgroundColor = railFill;
+-
+-    _plRailMark = [UIView new];
+-    UIImageView *mark = [[UIImageView alloc] initWithImage:[[UIImage imageNamed:@"PLRailMark"] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate]];
+-    mark.translatesAutoresizingMaskIntoConstraints = NO;
+-    mark.contentMode = UIViewContentModeScaleAspectFit;
+-    mark.tintColor = PLClientInk();
+-    [_plRailMark addSubview:mark];
++    _plPageDeck.translatesAutoresizingMaskIntoConstraints = NO;
++    [_plHome addSubview:_plPageDeck];
++    UILayoutGuide *safe = _plHome.safeAreaLayoutGuide;
+     [NSLayoutConstraint activateConstraints:@[
+-        [mark.centerXAnchor constraintEqualToAnchor:_plRailMark.centerXAnchor],
+-        [mark.centerYAnchor constraintEqualToAnchor:_plRailMark.centerYAnchor],
+-        [mark.widthAnchor constraintEqualToConstant:50],
+-        [mark.heightAnchor constraintEqualToConstant:46],
+-    ]];
+-    _plTabSpacer = [UIView new];
+-    _plTabSpacer.userInteractionEnabled = NO;
+-    _plRailTabHeights = @[[_plRailMark.heightAnchor constraintEqualToConstant:78],
+-                         [_plComputersTab.heightAnchor constraintEqualToConstant:72],
+-                         [_plSettingsTab.heightAnchor constraintEqualToConstant:72]];
+-    _plTabRailWidth = [_plHomeTabs.widthAnchor constraintEqualToConstant:96];
+-    _plBottomTabHeight = [_plHomeTabs.heightAnchor constraintEqualToConstant:66];
+-
+-    _plNavEdge = [UIView new];
+-    _plNavEdge.backgroundColor = PLHomeSubtleRim();
+-    _plHomeLayout = [[UIStackView alloc] initWithArrangedSubviews:@[_plPageDeck, _plNavEdge, _plHomeTabs]];
+-    _plHomeLayout.axis = UILayoutConstraintAxisVertical;
+-    _plHomeLayout.translatesAutoresizingMaskIntoConstraints = NO;
+-    [_plHome addSubview:_plHomeLayout];
+-
+-    _plBottomRailFill = [UIView new];
+-    _plBottomRailFill.translatesAutoresizingMaskIntoConstraints = NO;
+-    _plBottomRailFill.backgroundColor = railFill;
+-    [_plHome addSubview:_plBottomRailFill];
+-    [NSLayoutConstraint activateConstraints:@[
+-        [_plBottomRailFill.topAnchor constraintEqualToAnchor:_plHomeLayout.bottomAnchor],
+-        [_plBottomRailFill.bottomAnchor constraintEqualToAnchor:_plHome.bottomAnchor],
+-        [_plBottomRailFill.leadingAnchor constraintEqualToAnchor:_plHome.leadingAnchor],
+-        [_plBottomRailFill.trailingAnchor constraintEqualToAnchor:_plHome.trailingAnchor],
+-
+-        [_plHomeLayout.topAnchor constraintEqualToAnchor:_plHome.safeAreaLayoutGuide.topAnchor],
+-        [_plHomeLayout.leadingAnchor constraintEqualToAnchor:_plHome.safeAreaLayoutGuide.leadingAnchor],
+-        [_plHomeLayout.trailingAnchor constraintEqualToAnchor:_plHome.safeAreaLayoutGuide.trailingAnchor],
+-        [_plHomeLayout.bottomAnchor constraintEqualToAnchor:_plHome.safeAreaLayoutGuide.bottomAnchor],
+-        [_plNavEdge.heightAnchor constraintEqualToConstant:1],
+-        _plBottomTabHeight,
++        [_plPageDeck.topAnchor constraintEqualToAnchor:safe.topAnchor],
++        [_plPageDeck.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],
++        [_plPageDeck.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
++        [_plPageDeck.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor],
+     ]];
+ }
+
+ - (void)viewDidLayoutSubviews {
+     [super viewDidLayoutSubviews];
+-    if (!_plHomeTabs) return;
++    if (!_plPageDeck) return;
+     CGSize size = _plHome.safeAreaLayoutGuide.layoutFrame.size;
+     UIContentSizeCategory category = self.traitCollection.preferredContentSizeCategory;
+     BOOL categoryChanged = ![_plHomeContentSizeCategory isEqualToString:category];
+     BOOL accessibility = UIContentSizeCategoryIsAccessibilityCategory(category);
+     _plUsesAccessibilityLayout = accessibility;
+-    if (categoryChanged) {
+-        _plHomeContentSizeCategory = category;
+-        _plBottomTabHeight.constant = accessibility ? 78 : 66;
+-        [_plComputersTab useAccessibilityLayout:accessibility];
+-        [_plSettingsTab useAccessibilityLayout:accessibility];
+-    }
+-
+-    BOOL useRail = !accessibility && size.width >= 600 && size.width > size.height;
++    _plHomeContentSizeCategory = category;
++    _plHomeWordmarkTile.hidden = accessibility || size.width < 350;
++
+     BOOL wideCard = !accessibility && size.width >= 600;
+-    CGFloat cardWidth = MIN(PLHomeWorkspaceWidth, size.width - (useRail ? 97 : 0) - 40);
+-    CGFloat coverHeight = size.height < 440 ? 136 : 168;
++    CGFloat cardWidth = MIN(PLHomeWorkspaceWidth, size.width - 40);
++    CGFloat coverHeight = size.height < 440 ? 144 : 180;
+     if (fabs(cardWidth - _plHostCardWidth) >= 1 || categoryChanged ||
+         wideCard != _plUsesWideHomeCard || coverHeight != _plHomeCoverHeight) {
+         _plUsesWideHomeCard = wideCard;
+@@ -1603,33 +1555,6 @@
+             if (!self->_plHome.hidden && self.viewIfLoaded.window) [self plRefreshHostCards];
+         });
+     }
+-    _plHomeWordmarkTile.hidden = accessibility || useRail;
+-    _plBottomRailFill.hidden = useRail;
+-    if (_plTabRailWidth.active == useRail) return;
+-
+-    [NSLayoutConstraint deactivateConstraints:@[_plBottomTabHeight, _plTabRailWidth]];
+-    [_plHomeLayout removeArrangedSubview:_plHomeTabs];
+-    [_plHomeLayout removeArrangedSubview:_plNavEdge];
+-    for (NSLayoutConstraint *constraint in _plNavEdge.constraints) constraint.active = NO;
+-    _plHomeLayout.axis = useRail ? UILayoutConstraintAxisHorizontal : UILayoutConstraintAxisVertical;
+-    _plHomeTabs.axis = useRail ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
+-    if (useRail) {
+-        _plHomeTabs.distribution = UIStackViewDistributionFill;
+-        [_plHomeTabs insertArrangedSubview:_plRailMark atIndex:0];
+-        [_plHomeTabs addArrangedSubview:_plTabSpacer];
+-        [NSLayoutConstraint activateConstraints:_plRailTabHeights];
+-        [_plHomeLayout insertArrangedSubview:_plHomeTabs atIndex:0];
+-        [_plHomeLayout insertArrangedSubview:_plNavEdge atIndex:1];
+-        [NSLayoutConstraint activateConstraints:@[_plTabRailWidth, [_plNavEdge.widthAnchor constraintEqualToConstant:1]]];
+-    } else {
+-        [NSLayoutConstraint deactivateConstraints:_plRailTabHeights];
+-        [_plRailMark removeFromSuperview];
+-        [_plTabSpacer removeFromSuperview];
+-        _plHomeTabs.distribution = UIStackViewDistributionFillEqually;
+-        [_plHomeLayout addArrangedSubview:_plNavEdge];
+-        [_plHomeLayout addArrangedSubview:_plHomeTabs];
+-        [NSLayoutConstraint activateConstraints:@[_plBottomTabHeight, [_plNavEdge.heightAnchor constraintEqualToConstant:1]]];
+-    }
+ }
+
+ - (void)plHostDiscoveryChanged:(NSNotification *)notification {
+@@ -1639,25 +1564,32 @@
+ }
+
+ - (void)plShowComputers {
+-    if (!_plSettingsTab.selected) return;
++    if (!_plShowingSettings) return;
+     [_plSettingsPage saveSettings];
+     _plSettingsPage.view.hidden = YES;
+     _plHomePage.hidden = NO;
+-    _plComputersTab.selected = YES;
+-    _plSettingsTab.selected = NO;
++    _plSettingsBack.hidden = YES;
++    _plShowingSettings = NO;
+     PLAnimateBentoEntrance(_plHomePage, 0.25, 8);
+ }
+
+ - (void)plToggleSettings {
+-    if (_plSettingsTab.selected) return;
++    if (_plShowingSettings) return;
+     if (!_plSettingsPage) {
+         _plSettingsPage = [self.storyboard instantiateViewControllerWithIdentifier:@"PiuLinkHomeSettings"];
+         [self addChildViewController:_plSettingsPage];
+         UIView *settings = _plSettingsPage.view;
+         settings.translatesAutoresizingMaskIntoConstraints = NO;
++        _plSettingsBack = PLHomeButton(PLClientText(@"Devices", @"设备"), @"chevron.left", NO, NO);
++        _plSettingsBack.accessibilityIdentifier = @"piulink.home.computers";
++        _plSettingsBack.translatesAutoresizingMaskIntoConstraints = NO;
++        [_plSettingsBack addTarget:self action:@selector(plShowComputers) forControlEvents:UIControlEventTouchUpInside];
+         [_plPageDeck addSubview:settings];
++        [_plPageDeck addSubview:_plSettingsBack];
+         [NSLayoutConstraint activateConstraints:@[
+-            [settings.topAnchor constraintEqualToAnchor:_plPageDeck.topAnchor],
++            [_plSettingsBack.topAnchor constraintEqualToAnchor:_plPageDeck.topAnchor constant:8],
++            [_plSettingsBack.leadingAnchor constraintEqualToAnchor:_plPageDeck.leadingAnchor constant:20],
++            [settings.topAnchor constraintEqualToAnchor:_plSettingsBack.bottomAnchor constant:8],
+             [settings.bottomAnchor constraintEqualToAnchor:_plPageDeck.bottomAnchor],
+             [settings.leadingAnchor constraintEqualToAnchor:_plPageDeck.leadingAnchor],
+             [settings.trailingAnchor constraintEqualToAnchor:_plPageDeck.trailingAnchor],
+@@ -1667,8 +1599,8 @@
+     [_plSettingsPage reloadVideoSettings];
+     _plHomePage.hidden = YES;
+     _plSettingsPage.view.hidden = NO;
+-    _plComputersTab.selected = NO;
+-    _plSettingsTab.selected = YES;
++    _plSettingsBack.hidden = NO;
++    _plShowingSettings = YES;
+     PLAnimateBentoEntrance(_plSettingsPage.view, 0.25, 8);
+ }
+
+@@ -1789,9 +1721,17 @@
+ - (void)plRefreshHostCards {
+     if (!_plHostCards) return;
+     for (UIView *view in _plHostCards.arrangedSubviews) [view removeFromSuperview];
++    NSArray<NSString *> *recent = [NSUserDefaults.standardUserDefaults stringArrayForKey:@"PiuLink.RecentHosts"];
++    NSString *revealID = _plHostToReveal;
+     NSArray<TemporaryHost *> *hosts;
+     @synchronized (hostList) {
+         hosts = [[hostList allObjects] sortedArrayUsingComparator:^NSComparisonResult(TemporaryHost *left, TemporaryHost *right) {
++            BOOL leftRevealed = [left.uuid isEqualToString:revealID];
++            BOOL rightRevealed = [right.uuid isEqualToString:revealID];
++            if (leftRevealed != rightRevealed) return leftRevealed ? NSOrderedAscending : NSOrderedDescending;
++            NSUInteger leftRecent = recent ? [recent indexOfObject:left.uuid ?: @""] : NSNotFound;
++            NSUInteger rightRecent = recent ? [recent indexOfObject:right.uuid ?: @""] : NSNotFound;
++            if (leftRecent != rightRecent) return leftRecent < rightRecent ? NSOrderedAscending : NSOrderedDescending;
+             BOOL leftOnline = left.state == StateOnline;
+             BOOL rightOnline = right.state == StateOnline;
+             if (leftOnline != rightOnline) return leftOnline ? NSOrderedAscending : NSOrderedDescending;
+@@ -1800,7 +1740,7 @@
+     }
+
+     if (!hosts.count) {
+-        UILabel *empty = PLHomeLabel(PLClientText(@"No computers found", @"未找到电脑"), 20, UIFontWeightMedium, UIFontTextStyleTitle3);
++        UILabel *empty = PLHomeLabel(PLClientText(@"No computers found", @"未找到电脑"), 32, UIFontWeightSemibold, UIFontTextStyleTitle1);
+         empty.textAlignment = NSTextAlignmentCenter;
+         empty.numberOfLines = 0;
+         empty.accessibilityTraits |= UIAccessibilityTraitHeader;
+@@ -1811,7 +1751,11 @@
+         hint.numberOfLines = 0;
+         UIButton *add = PLHomeButton(PLClientText(@"Add with an invitation or address", @"使用邀请或地址添加"), @"plus", YES, NO);
+         [add addTarget:self action:@selector(addHostClicked) forControlEvents:UIControlEventTouchUpInside];
+-        PLHomeCard *emptyCard = [[PLHomeCard alloc] initWithArrangedSubviews:@[[self plHomeAvatar:YES waiting:NO], empty, hint, add]];
++        PLHomeArtwork *art = [[PLHomeArtwork alloc] initWithFrame:CGRectZero];
++        [art.widthAnchor constraintEqualToConstant:240].active = YES;
++        [art.heightAnchor constraintEqualToConstant:158].active = YES;
++        PLHomeCard *emptyCard = [[PLHomeCard alloc] initWithArrangedSubviews:@[art, empty, hint, add]];
++        emptyCard.plain = YES;
+         emptyCard.axis = UILayoutConstraintAxisVertical;
+         emptyCard.alignment = UIStackViewAlignmentCenter;
+         emptyCard.spacing = 8;
+@@ -1830,6 +1774,11 @@
+     UILabel *hostTitleToReveal = nil;
+     __weak typeof(self) weakSelf = self;
+     for (TemporaryHost *host in hosts) {
++        if (hosts.count > 1 && host == hosts[1]) {
++            UILabel *other = PLHomeLabel(PLClientText(@"Other computers", @"其他设备"), 14, UIFontWeightSemibold, UIFontTextStyleSubheadline);
++            other.accessibilityTraits |= UIAccessibilityTraitHeader;
++            [_plHostCards addArrangedSubview:other];
++        }
+         BOOL first = host == hosts.firstObject;
+         BOOL online = host.state == StateOnline;
+         BOOL offline = host.state == StateOffline;
+@@ -1844,12 +1793,20 @@
+         if (pairing) status = [NSString stringWithFormat:PLClientText(@"%@ · Pair", @"%@ · 配对"), status];
+
+         NSString *displayName = PLHostDisplayName(host);
+-        UILabel *title = PLHomeLabel(displayName, first ? 24 : 20, UIFontWeightSemibold,
+-            first ? UIFontTextStyleTitle2 : UIFontTextStyleTitle3);
++        UILabel *title = PLHomeLabel(displayName, first ? 36 : 16, UIFontWeightSemibold,
++            first ? UIFontTextStyleTitle1 : UIFontTextStyleBody);
+         title.accessibilityTraits |= UIAccessibilityTraitHeader;
+         title.numberOfLines = _plUsesAccessibilityLayout ? 0 : 2;
+         UIView *badge = [self plHomeStatus:status available:available pairing:pairing offline:offline];
+-        UIStackView *identity = [[UIStackView alloc] initWithArrangedSubviews:@[title, badge]];
++        NSMutableArray<UIView *> *identityContent = [NSMutableArray arrayWithArray:@[title, badge]];
++        NSString *route = host.activeAddress ?: host.localAddress;
++        if (first && route.length) {
++            UILabel *address = PLHomeLabel(route, 13, UIFontWeightRegular, UIFontTextStyleFootnote);
++            address.textColor = PLClientMuted();
++            address.numberOfLines = 0;
++            [identityContent insertObject:address atIndex:0];
++        }
++        UIStackView *identity = [[UIStackView alloc] initWithArrangedSubviews:identityContent];
+         identity.axis = UILayoutConstraintAxisVertical;
+         identity.alignment = UIStackViewAlignmentLeading;
+         identity.spacing = 6;
+@@ -1888,12 +1845,11 @@
+         }] forControlEvents:UIControlEventTouchUpInside];
+
+         NSMutableArray<UIView *> *identityItems = [NSMutableArray array];
+-        if (!(available && first) && !_plUsesAccessibilityLayout) {
++        if (!first && !_plUsesAccessibilityLayout) {
+             [identityItems addObject:[self plHomeAvatar:online waiting:!online && !offline]];
+         }
+         [identityItems addObject:identity];
+-        if (pairing && !_plUsesAccessibilityLayout) [identityItems addObject:pair];
+-        [identityItems addObject:more];
++        if (!first) [identityItems addObject:more];
+         UIStackView *hostHeader = [[UIStackView alloc] initWithArrangedSubviews:identityItems];
+         hostHeader.alignment = UIStackViewAlignmentCenter;
+         hostHeader.spacing = 8;
+@@ -1910,21 +1866,19 @@
+                 [buttons addObject:privacy];
+             }
+             [buttons addObject:library];
+-        } else if (pairing && _plUsesAccessibilityLayout) {
++        } else if (pairing) {
+             [buttons addObject:pair];
+         }
++        if (first) [buttons addObject:more];
+         BOOL wide = first && _plUsesWideHomeCard;
+         CGFloat buttonWidth = wide ? (_plHostCardWidth - 14) * 0.525 - 36 : _plHostCardWidth - 36;
+         UIStackView *body = [[UIStackView alloc] initWithArrangedSubviews:@[hostHeader]];
+         body.axis = UILayoutConstraintAxisVertical;
+         body.spacing = 14;
+         body.layoutMarginsRelativeArrangement = YES;
+-        body.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(16, 18, 18, 18);
+-        if (buttons.count) {
+-            UIView *divider = [UIView new];
+-            divider.backgroundColor = PLHomeSubtleRim();
+-            [divider.heightAnchor constraintEqualToConstant:1].active = YES;
+-            [body addArrangedSubview:divider];
++        body.directionalLayoutMargins = first ? NSDirectionalEdgeInsetsMake(12, 0, 12, 0)
++                                             : NSDirectionalEdgeInsetsMake(6, 0, 8, 0);
++        if (first && buttons.count) {
+             if (wide && buttonWidth < 360 && buttons.count == 3) {
+                 [body addArrangedSubview:buttons.firstObject];
+                 [body addArrangedSubview:[self plHomeCapsules:[buttons subarrayWithRange:NSMakeRange(1, 2)]
+@@ -1932,58 +1886,22 @@
+             } else {
+                 [body addArrangedSubview:[self plHomeCapsules:buttons availableWidth:buttonWidth]];
+             }
+-            [body setCustomSpacing:10 afterView:divider];
+         }
+
+         PLHomeCard *card = [[PLHomeCard alloc] initWithArrangedSubviews:@[body]];
+         card.axis = wide ? UILayoutConstraintAxisHorizontal : UILayoutConstraintAxisVertical;
+         card.available = available;
++        card.plain = YES;
+         [card configureSurface];
+         if (first) {
+             UIButton *cover = [UIButton buttonWithType:UIButtonTypeCustom];
+-            cover.clipsToBounds = YES;
+-            cover.layer.cornerRadius = 17;
+-            cover.layer.cornerCurve = kCACornerCurveContinuous;
+-            cover.layer.borderWidth = 1;
+-            cover.layer.borderColor = [PLHomeRim() resolvedColorWithTraitCollection:cover.traitCollection].CGColor;
+-            PLHomeMatteBackdrop *coverBackdrop = [PLHomeMatteBackdrop new];
+-            coverBackdrop.frame = cover.bounds;
+-            coverBackdrop.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+-            [cover addSubview:coverBackdrop];
+-            UIImageSymbolConfiguration *symbol = [UIImageSymbolConfiguration configurationWithPointSize:50 weight:UIImageSymbolWeightLight];
+-            UIImageView *image = [[PLHomeCoverImageView alloc] initWithImage:[UIImage systemImageNamed:@"desktopcomputer" withConfiguration:symbol]];
+-            image.tintColor = PLClientAccent();
+-            image.contentMode = UIViewContentModeCenter;
+-            image.userInteractionEnabled = NO;
+-            image.translatesAutoresizingMaskIntoConstraints = NO;
+-            [cover addSubview:image];
+-            [NSLayoutConstraint activateConstraints:@[
+-                [image.topAnchor constraintEqualToAnchor:cover.topAnchor],
+-                [image.bottomAnchor constraintEqualToAnchor:cover.bottomAnchor],
+-                [image.leadingAnchor constraintEqualToAnchor:cover.leadingAnchor],
+-                [image.trailingAnchor constraintEqualToAnchor:cover.trailingAnchor],
+-            ]];
++            PLHomeArtwork *art = [[PLHomeArtwork alloc] initWithFrame:CGRectZero];
++            art.frame = cover.bounds;
++            art.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
++            [cover addSubview:art];
+             cover.enabled = canTryDesktop || online;
+             cover.isAccessibilityElement = cover.enabled;
+             cover.accessibilityLabel = desktop.accessibilityLabel;
+-            if (cover.enabled) {
+-                UIImageView *launchMark = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"arrow.up.right"
+-                    withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightSemibold]]];
+-                launchMark.contentMode = UIViewContentModeCenter;
+-                launchMark.tintColor = PLClientInk();
+-                launchMark.backgroundColor = PLClientSurface();
+-                launchMark.layer.cornerRadius = 15;
+-                launchMark.layer.borderWidth = 1;
+-                launchMark.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.20].CGColor;
+-                launchMark.translatesAutoresizingMaskIntoConstraints = NO;
+-                [cover addSubview:launchMark];
+-                [NSLayoutConstraint activateConstraints:@[
+-                    [launchMark.topAnchor constraintEqualToAnchor:cover.topAnchor constant:10],
+-                    [launchMark.trailingAnchor constraintEqualToAnchor:cover.trailingAnchor constant:-10],
+-                    [launchMark.widthAnchor constraintEqualToConstant:30],
+-                    [launchMark.heightAnchor constraintEqualToConstant:30],
+-                ]];
+-            }
+             [cover addAction:[UIAction actionWithHandler:^(UIAction *action) { connect(action.sender, YES); }]
+                  forControlEvents:UIControlEventTouchUpInside];
+
+@@ -1998,8 +1916,18 @@
+                 wide ? [cover.heightAnchor constraintGreaterThanOrEqualToConstant:_plHomeCoverHeight ?: 150] :
+                        [cover.heightAnchor constraintEqualToConstant:_plHomeCoverHeight ?: 150],
+             ]];
+-            [card insertArrangedSubview:inset atIndex:0];
+-            if (wide) [body.widthAnchor constraintEqualToAnchor:card.widthAnchor multiplier:0.525].active = YES;
++            if (wide) {
++                [card addArrangedSubview:inset];
++                [body.widthAnchor constraintEqualToAnchor:card.widthAnchor multiplier:0.525].active = YES;
++            } else {
++                [card insertArrangedSubview:inset atIndex:0];
++            }
++        } else {
++            UIButton *open = PLHomeButton(PLClientText(@"Open", @"打开"), @"arrow.up.right", NO, NO);
++            open.accessibilityLabel = [NSString stringWithFormat:PLClientText(@"Connect to %@", @"连接 %@"), displayName];
++            [open addAction:[UIAction actionWithHandler:^(UIAction *action) { connect(action.sender, YES); }]
++                forControlEvents:UIControlEventTouchUpInside];
++            [hostHeader insertArrangedSubview:open atIndex:hostHeader.arrangedSubviews.count - 1];
+         }
+         [_plHostCards addArrangedSubview:card];
+         if (_plHostToReveal.length && host.uuid.length &&
+@@ -2484,7 +2412,7 @@
+ {
+     _background = YES;
+ #if !TARGET_OS_TV
+-    if (_plSettingsTab.selected) [_plSettingsPage saveSettings];
++    if (_plShowingSettings) [_plSettingsPage saveSettings];
+ #endif
+     
+     [_discMan stopDiscovery];

@@ -1,0 +1,576 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="PiuLink.Mac.App" RequestedThemeVariant="Default">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="AccentBrush" Color="#3D5964" />
+          <SolidColorBrush x:Key="AccentHoverBrush" Color="#304E54" />
+          <SolidColorBrush x:Key="CanvasBrush" Color="#D6E1E0" />
+          <Color x:Key="CanvasEndColor">#ACBFC1</Color>
+          <Color x:Key="CanvasMiddleColor">#EEEFE6</Color>
+          <Color x:Key="CanvasStartColor">#C1D3D7</Color>
+          <SolidColorBrush x:Key="CheckBrush" Color="#3D5964" />
+          <SolidColorBrush x:Key="ChipSelectedBrush" Color="#C8DADB" />
+          <SolidColorBrush x:Key="DisabledBrush" Color="#D9E1E1" />
+          <SolidColorBrush x:Key="DisabledInkBrush" Color="#5A6D73" />
+          <SolidColorBrush x:Key="FooterLineBrush" Color="#83B1C1C0" />
+          <Color x:Key="HeroEndColor">#C7DADA</Color>
+          <Color x:Key="HeroStartColor">#F1F5EE</Color>
+          <SolidColorBrush x:Key="HoverBrush" Color="#C9E5EDEC" />
+          <SolidColorBrush x:Key="HoverLineBrush" Color="#91A8AC" />
+          <SolidColorBrush x:Key="InkBrush" Color="#24323A" />
+          <SolidColorBrush x:Key="LabelBrush" Color="#52646C" />
+          <SolidColorBrush x:Key="LineBrush" Color="#8CFFFFFF" />
+          <SolidColorBrush x:Key="MarkLineBrush" Color="#B8FFFFFF" />
+          <SolidColorBrush x:Key="MutedBrush" Color="#52646C" />
+          <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="OverviewBrush" Color="#C1F5F9F7" />
+          <SolidColorBrush x:Key="OverviewLineBrush" Color="#A4FFFFFF" />
+          <SolidColorBrush x:Key="RailBrush" Color="#BFF6F9F6" />
+          <SolidColorBrush x:Key="RailLineBrush" Color="#7294A5A5" />
+          <SolidColorBrush x:Key="RowBrush" Color="#83F8FBFA" />
+          <SolidColorBrush x:Key="SecondaryInkBrush" Color="#435861" />
+          <SolidColorBrush x:Key="SelectedBrush" Color="#C5CFDEDE" />
+          <SolidColorBrush x:Key="SelectionHoverBrush" Color="#BDD3D3" />
+          <SolidColorBrush x:Key="SelectionLineBrush" Color="#60838A" />
+          <SolidColorBrush x:Key="SessionLineBrush" Color="#A5B8B9" />
+          <SolidColorBrush x:Key="SoftLineBrush" Color="#92FFFFFF" />
+          <SolidColorBrush x:Key="StrongHoverBrush" Color="#CCDCE0" />
+          <SolidColorBrush x:Key="SurfaceBrush" Color="#BFF8FBFA" />
+          <SolidColorBrush x:Key="TileBrush" Color="#D5EBF4F2" />
+          <SolidColorBrush x:Key="TileLineBrush" Color="#ADFFFFFF" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="AccentBrush" Color="#F2F2F5" />
+          <SolidColorBrush x:Key="AccentHoverBrush" Color="#DCDDE2" />
+          <SolidColorBrush x:Key="CanvasBrush" Color="#101113" />
+          <Color x:Key="CanvasEndColor">#101113</Color>
+          <Color x:Key="CanvasMiddleColor">#101113</Color>
+          <Color x:Key="CanvasStartColor">#101113</Color>
+          <SolidColorBrush x:Key="CheckBrush" Color="#E5E6EB" />
+          <SolidColorBrush x:Key="ChipSelectedBrush" Color="#383B43" />
+          <SolidColorBrush x:Key="DisabledBrush" Color="#26282D" />
+          <SolidColorBrush x:Key="DisabledInkBrush" Color="#8C8E96" />
+          <SolidColorBrush x:Key="FooterLineBrush" Color="#27292E" />
+          <Color x:Key="HeroEndColor">#1B1D21</Color>
+          <Color x:Key="HeroStartColor">#2A2D34</Color>
+          <SolidColorBrush x:Key="HoverBrush" Color="#2A2C32" />
+          <SolidColorBrush x:Key="HoverLineBrush" Color="#565963" />
+          <SolidColorBrush x:Key="InkBrush" Color="#F4F4F6" />
+          <SolidColorBrush x:Key="LabelBrush" Color="#92949C" />
+          <SolidColorBrush x:Key="LineBrush" Color="#34363C" />
+          <SolidColorBrush x:Key="MarkLineBrush" Color="#28FFFFFF" />
+          <SolidColorBrush x:Key="MutedBrush" Color="#9E9FA7" />
+          <SolidColorBrush x:Key="OnAccentBrush" Color="#141517" />
+          <SolidColorBrush x:Key="OverviewBrush" Color="#191B20" />
+          <SolidColorBrush x:Key="OverviewLineBrush" Color="#32353D" />
+          <SolidColorBrush x:Key="RailBrush" Color="#151619" />
+          <SolidColorBrush x:Key="RailLineBrush" Color="#282A30" />
+          <SolidColorBrush x:Key="RowBrush" Color="#23252A" />
+          <SolidColorBrush x:Key="SecondaryInkBrush" Color="#B4B6BE" />
+          <SolidColorBrush x:Key="SelectedBrush" Color="#2F3239" />
+          <SolidColorBrush x:Key="SelectionHoverBrush" Color="#373B43" />
+          <SolidColorBrush x:Key="SelectionLineBrush" Color="#656A75" />
+          <SolidColorBrush x:Key="SessionLineBrush" Color="#464952" />
+          <SolidColorBrush x:Key="SoftLineBrush" Color="#303239" />
+          <SolidColorBrush x:Key="StrongHoverBrush" Color="#34373E" />
+          <SolidColorBrush x:Key="SurfaceBrush" Color="#1C1E22" />
+          <SolidColorBrush x:Key="TileBrush" Color="#26292F" />
+          <SolidColorBrush x:Key="TileLineBrush" Color="#40434B" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Light" Accent="#3D5964" BaseHigh="#24323A"
+                               BaseMedium="#52646C" ChromeLow="#E7EEED" ChromeHigh="#A3B7B8"
+                               ChromeMedium="#D7E3E2" RegionColor="#F0F5F2" />
+        <ColorPaletteResources x:Key="Dark" Accent="#F2F2F5" BaseHigh="#F4F4F6"
+                               BaseMedium="#9E9FA7" ChromeLow="#1C1E22" ChromeHigh="#34373E"
+                               ChromeMedium="#2A2C32" RegionColor="#101113" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+    <Style Selector="Window">
+      <Setter Property="Background" Value="{DynamicResource CanvasBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+    </Style>
+    <Style Selector="Window.matte-workspace">
+      <Setter Property="Background">
+        <LinearGradientBrush StartPoint="0%,12%" EndPoint="100%,100%">
+          <GradientStop Color="{DynamicResource CanvasStartColor}" Offset="0" />
+          <GradientStop Color="{DynamicResource CanvasMiddleColor}" Offset="0.54" />
+          <GradientStop Color="{DynamicResource CanvasEndColor}" Offset="1" />
+        </LinearGradientBrush>
+      </Setter>
+    </Style>
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="18" />
+      <Setter Property="Padding" Value="20" />
+    </Style>
+    <Style Selector="Border.sidebar">
+      <Setter Property="Background" Value="{DynamicResource RailBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,1,0" />
+      <Setter Property="Padding" Value="12,22" />
+    </Style>
+    <Style Selector="TextBlock.brand">
+      <Setter Property="FontSize" Value="21" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Margin" Value="12,0,0,18" />
+    </Style>
+    <Style Selector="TextBlock.page-title">
+      <Setter Property="FontSize" Value="28" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector=".mac-workspace-page TextBlock.page-title">
+      <Setter Property="FontSize" Value="28" />
+    </Style>
+    <Style Selector="TextBlock.dialog-title">
+      <Setter Property="FontSize" Value="21" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="Border.dialog">
+      <Setter Property="Padding" Value="24,20" />
+    </Style>
+    <Style Selector="Border.status">
+      <Setter Property="Background" Value="{DynamicResource RailBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+      <Setter Property="Padding" Value="26,12" />
+    </Style>
+    <Style Selector="RadioButton.route">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="MinHeight" Value="42" />
+      <Setter Property="Padding" Value="12,6" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Name="RouteSurface" Background="{TemplateBinding Background}" CornerRadius="8"
+                  BorderThickness="1" BorderBrush="Transparent" Padding="{TemplateBinding Padding}">
+            <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                              VerticalAlignment="Center" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="RadioButton.route:pointerover">
+      <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+    </Style>
+    <Style Selector="RadioButton.route:checked">
+      <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
+    </Style>
+    <Style Selector="RadioButton.route:focus-visible /template/ Border#RouteSurface">
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="Button, ComboBox, TextBox">
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="MinHeight" Value="40" />
+    </Style>
+    <Style Selector="Button.connect">
+      <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+      <Setter Property="Padding" Value="24,9" />
+    </Style>
+    <Style Selector="Button.connect:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.connect:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+    </Style>
+    <Style Selector="TextBlock.hint">
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="Border.mac-sidebar">
+      <Setter Property="Background" Value="{DynamicResource RailBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource RailLineBrush}" />
+      <Setter Property="Padding" Value="12,20,12,16" />
+    </Style>
+    <Style Selector="StackPanel.workspace-brand">
+      <Setter Property="Margin" Value="6,0,4,18" />
+    </Style>
+    <Style Selector="RadioButton.mac-route">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="MinHeight" Value="36" />
+    </Style>
+    <Style Selector="RadioButton.mac-route:pointerover">
+      <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+    </Style>
+    <Style Selector="RadioButton.mac-route:checked">
+      <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+    </Style>
+    <Style Selector="RadioButton.route.client-route">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Name="RouteSurface" Background="{TemplateBinding Background}" CornerRadius="18"
+                  BorderThickness="1" BorderBrush="Transparent" Padding="{TemplateBinding Padding}">
+            <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+              <Path Data="{TemplateBinding Tag}" Stroke="{DynamicResource SecondaryInkBrush}" StrokeThickness="1.1"
+                    Stretch="Uniform" Width="15" Height="15" />
+              <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                VerticalAlignment="Center" />
+            </StackPanel>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="RadioButton.route.client-route:checked /template/ Path">
+      <Setter Property="Stroke" Value="{DynamicResource InkBrush}" />
+    </Style>
+    <Style Selector="ComboBox.client-device-picker">
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="TextBlock.client-label">
+      <Setter Property="Foreground" Value="{DynamicResource LabelBrush}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.client-rail-action">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    </Style>
+    <Style Selector="Button.host-compact, Button.window-header-action">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="Padding" Value="12,5" />
+    </Style>
+    <Style Selector="Button.host-qr-placeholder">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="6" />
+    </Style>
+    <Style Selector="Button.host-qr-placeholder /template/ ContentPresenter#PART_ContentPresenter, Button.host-qr-placeholder:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.host-qr-placeholder:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource StrongHoverBrush}" />
+    </Style>
+    <Style Selector="Expander.host-disclosure /template/ ToggleButton#ExpanderHeader">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="Padding" Value="10,4" />
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="Expander.host-disclosure /template/ ToggleButton#ExpanderHeader /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource RowBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    </Style>
+    <Style Selector="Border.card.client-card">
+      <Setter Property="Padding" Value="16" />
+    </Style>
+    <Style Selector="Border.client-card ComboBox">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.client-chip">
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="Padding" Value="10,4" />
+      <Setter Property="Margin" Value="0,0,6,5" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="Button.client-chip.selected">
+      <Setter Property="Background" Value="{DynamicResource ChipSelectedBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LabelBrush}" />
+    </Style>
+    <Style Selector="RadioButton.client-filter">
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="Padding" Value="10,3" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="Border.client-filter-group">
+      <Setter Property="Background" Value="{DynamicResource CanvasBrush}" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="3" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.client-tile-icon">
+      <Setter Property="Background" Value="{DynamicResource TileBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource TileLineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="9" />
+    </Style>
+    <Style Selector="TextBlock.client-section-title">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="18" />
+    </Style>
+    <Style Selector="Border.card.client-library">
+      <Setter Property="Padding" Value="22,18" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SoftLineBrush}" />
+    </Style>
+    <Style Selector="TextBlock.client-library-empty">
+      <Setter Property="Margin" Value="0,4,0,4" />
+    </Style>
+    <Style Selector="Border.client-file-actions">
+      <Setter Property="BorderBrush" Value="{DynamicResource SoftLineBrush}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+      <Setter Property="Padding" Value="0,12,0,0" />
+    </Style>
+    <Style Selector="ListBox.client-app-list">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="ItemContainerTheme">
+        <ControlTheme TargetType="ListBoxItem">
+          <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+          <Setter Property="MinHeight" Value="48" />
+          <Setter Property="Padding" Value="10,6" />
+          <Setter Property="Margin" Value="0,0,0,3" />
+          <Setter Property="Template">
+            <ControlTemplate>
+              <Border Name="AppRow" Padding="{TemplateBinding Padding}"
+                      Background="{DynamicResource RowBrush}" BorderThickness="1" BorderBrush="Transparent" CornerRadius="10">
+                <DockPanel>
+                  <Path Name="AppSelected" DockPanel.Dock="Right" IsVisible="False" Width="13" Height="10"
+                        Margin="12,0,3,0" VerticalAlignment="Center" Stretch="Uniform"
+                        Data="M1,5 L5,9 L12,1" Stroke="{DynamicResource CheckBrush}" StrokeThickness="1.6" />
+                  <ContentPresenter Content="{TemplateBinding Content}"
+                                    ContentTemplate="{TemplateBinding ContentTemplate}"
+                                    HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                    VerticalContentAlignment="Center" />
+                </DockPanel>
+              </Border>
+            </ControlTemplate>
+          </Setter>
+          <Style Selector="^:pointerover /template/ Border#AppRow">
+            <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+          </Style>
+          <Style Selector="^:selected /template/ Path#AppSelected">
+            <Setter Property="IsVisible" Value="True" />
+          </Style>
+          <Style Selector="^:selected /template/ Border#AppRow">
+            <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SelectionLineBrush}" />
+          </Style>
+          <Style Selector="^:selected:pointerover /template/ Border#AppRow">
+            <Setter Property="Background" Value="{DynamicResource SelectionHoverBrush}" />
+          </Style>
+          <Style Selector="^:focus-visible /template/ Border#AppRow">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+          </Style>
+        </ControlTheme>
+      </Setter>
+    </Style>
+    <Style Selector="TextBox.client-app-search, Button.client-secondary">
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="TextBox.client-app-search">
+      <Setter Property="Background" Value="{DynamicResource CanvasBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    </Style>
+    <Style Selector="Button.client-secondary">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    </Style>
+    <Style Selector="Button.window-header-action">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    </Style>
+    <Style Selector="Button.window-header-action.connect">
+      <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="CheckBox.client-toggle">
+      <Setter Property="Background" Value="{DynamicResource RowBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="10,6" />
+      <Setter Property="Margin" Value="0,0,8,8" />
+    </Style>
+    <Style Selector="RadioButton.host-section">
+      <Setter Property="MinWidth" Value="68" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    </Style>
+    <Style Selector="Border.host-session">
+      <Setter Property="Background" Value="{DynamicResource RowBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SessionLineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="14" />
+      <Setter Property="Padding" Value="16,12" />
+    </Style>
+    <Style Selector="Border.card.connection-card">
+      <Setter Property="Padding" Value="20,16" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    </Style>
+    <Style Selector="Border.card.client-target">
+      <Setter Property="Background">
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+          <GradientStop Color="{DynamicResource HeroStartColor}" Offset="0" />
+          <GradientStop Color="{DynamicResource HeroEndColor}" Offset="0.85" />
+        </LinearGradientBrush>
+      </Setter>
+    </Style>
+    <Style Selector="Border.matte-device-hero">
+      <Setter Property="MinHeight" Value="266" />
+      <Setter Property="Padding" Value="26,20" />
+      <Setter Property="Background">
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+          <GradientStop Color="#BFFFFFFF" Offset="0" />
+          <GradientStop Color="#99F0F6F5" Offset="1" />
+        </LinearGradientBrush>
+      </Setter>
+      <Setter Property="CornerRadius" Value="22" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="#E5FFFFFF" />
+      <Setter Property="BoxShadow" Value="0 14 32 0 #1523323A" />
+    </Style>
+    <Style Selector="Window.matte-solid Border.matte-device-hero, Window.matte-solid Border.matte-device-group">
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BoxShadow" Value="0 0 0 0 Transparent" />
+    </Style>
+    <Style Selector="TabControl.matte-settings">
+      <Setter Property="Padding" Value="0,12,0,0" />
+    </Style>
+    <Style Selector="Border.matte-device-group">
+      <Setter Property="Padding" Value="15,10" />
+      <Setter Property="Background" Value="{DynamicResource RowBrush}" />
+      <Setter Property="CornerRadius" Value="17" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    </Style>
+    <Style Selector="Border.matte-brand-header">
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="Padding" Value="0,0,0,8" />
+    </Style>
+    <Style Selector="Button.community-pill">
+      <Setter Property="CornerRadius" Value="16" />
+      <Setter Property="Background" Value="{DynamicResource RowBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="Padding" Value="11,4" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="Window.matte-dialog">
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    </Style>
+    <Style Selector="Border.matte-dialog">
+      <Setter Property="Padding" Value="24,20" />
+      <Setter Property="Background">
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+          <GradientStop Color="{DynamicResource HeroStartColor}" Offset="0" />
+          <GradientStop Color="{DynamicResource HeroEndColor}" Offset="1" />
+        </LinearGradientBrush>
+      </Setter>
+    </Style>
+    <Style Selector="TextBlock.matte-device-status">
+      <Setter Property="Foreground" Value="#42735D" />
+    </Style>
+    <Style Selector="Button.matte-device-row">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Background" Value="#3FFFFFFF" />
+    </Style>
+    <Style Selector="Border.matte-host-entry">
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+      <Setter Property="Padding" Value="0,12,0,0" />
+    </Style>
+    <Style Selector="Border.matte-monitor">
+      <Setter Property="Background">
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+          <GradientStop Color="#E8FCFFFE" Offset="0" />
+          <GradientStop Color="#A6B5CFD2" Offset="1" />
+        </LinearGradientBrush>
+      </Setter>
+      <Setter Property="BorderBrush" Value="#E6FFFFFF" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="14" />
+      <Setter Property="BoxShadow" Value="0 6 15 0 #243D5964" />
+    </Style>
+    <Style Selector="TextBlock.connection-card-label">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.connection-card-status">
+      <Setter Property="Foreground" Value="{DynamicResource SecondaryInkBrush}" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.client-target-name">
+      <Setter Property="FontSize" Value="24" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="Border.matte-device-hero TextBlock.client-target-name">
+      <Setter Property="FontSize" Value="38" />
+    </Style>
+    <Style Selector="SelectableTextBlock.client-target-address">
+      <Setter Property="Foreground" Value="{DynamicResource SecondaryInkBrush}" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="Margin" Value="0" />
+    </Style>
+    <Style Selector="Button.client-secondary, Button.host-compact, Button.window-header-action, Button.client-rail-action">
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.client-secondary:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.window-header-action:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.client-rail-action:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource HoverLineBrush}" />
+    </Style>
+    <Style Selector="Button.client-secondary:disabled /template/ ContentPresenter#PART_ContentPresenter, Button.host-compact:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource DisabledBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource DisabledInkBrush}" />
+    </Style>
+    <Style Selector="Button.connect.client-primary">
+      <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.connect.client-primary:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.connect.client-primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+    </Style>
+    <Style Selector="Border.status.client-footer">
+      <Setter Property="Background" Value="{DynamicResource CanvasBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource FooterLineBrush}" />
+      <Setter Property="Padding" Value="26,9" />
+    </Style>
+    <Style Selector="TextBlock.client-status-text">
+      <Setter Property="Foreground" Value="{DynamicResource SecondaryInkBrush}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="Border.card.host-overview">
+      <Setter Property="Background" Value="{DynamicResource OverviewBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource OverviewLineBrush}" />
+      <Setter Property="CornerRadius" Value="20" />
+      <Setter Property="Padding" Value="22,20" />
+    </Style>
+    <Style Selector="Border.card.host-identity, Border.workspace-mark">
+      <Setter Property="Background">
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+          <GradientStop Color="{DynamicResource HeroStartColor}" Offset="0" />
+          <GradientStop Color="{DynamicResource HeroEndColor}" Offset="0.86" />
+        </LinearGradientBrush>
+      </Setter>
+    </Style>
+    <Style Selector="Border.workspace-mark">
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MarkLineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="Border.card.host-invitation">
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    </Style>
+    <Style Selector="Border.card.host-detail">
+      <Setter Property="Padding" Value="18,15" />
+      <Setter Property="CornerRadius" Value="15" />
+    </Style>
+  </Application.Styles>
+</Application>

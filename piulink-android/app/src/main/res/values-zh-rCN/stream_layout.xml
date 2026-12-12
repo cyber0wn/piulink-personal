@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stream_layout_title">串流界面布局</string>
+    <string name="stream_layout_summary">快捷键、键盘和两侧按钮的外观与位置</string>
+    <string name="stream_layout_hint">外观和位置请到「设置 → 触控 → 串流界面布局」调整。</string>
+    <string name="layout_hide_bar">展开键盘时收起快捷键栏</string>
+    <string name="layout_function_row">显示功能键行（F1–F12）</string>
+    <string name="layout_lock_mods">锁定组合键，再点一次取消</string>
+    <string name="layout_reverse_dock">将屏幕按钮排在键盘上方</string>
+    <string name="layout_total_height">含间距总高度约 %1$d dp</string>
+    <string name="layout_default">默认值</string>
+    <string name="session_actions">会话操作</string>
+    <string-array name="layout_regions">
+        <item>底部快捷键</item>
+        <item>内置电脑键盘</item>
+        <item>左侧菜单入口</item>
+        <item>右侧功能按钮</item>
+        <item>本地光标</item>
+    </string-array>
+    <string-array name="layout_values">
+        <item>栏宽上限</item>
+        <item>单排键高</item>
+        <item>双排每行键高</item>
+        <item>单排字号</item>
+        <item>双排字号</item>
+        <item>按键四周留白</item>
+        <item>距底边</item>
+        <item>键盘宽度</item>
+        <item>键盘每行键高</item>
+        <item>键盘按键留白</item>
+        <item>键盘字号上限</item>
+        <item>入口宽度</item>
+        <item>入口高度</item>
+        <item>入口垂直位置</item>
+        <item>距侧边</item>
+        <item>按钮宽度</item>
+        <item>每个按钮高度</item>
+        <item>按钮垂直位置</item>
+        <item>距侧边</item>
+        <item>本地光标大小</item>
+    </string-array>
+    <string name="preview_keyboard">预览展开电脑键盘</string>
+    <string name="preview_space">底部约占 %1$d dp · 屏幕高度的 %2$d%%</string>
+    <string name="preview_undo">撤销本页修改</string>
+    <string name="invite_finding">正在查找邀请中的电脑…</string>
+    <string name="invite_authorizing">正在等待授权。如果电脑弹出请求，请主人确认。</string>
+    <string name="invite_preparing">已获授权，正在准备桌面…</string>
+    <string name="desktop_retry">进入桌面</string>
+    <string name="stream_mic_toggle">远端麦克风</string>
+    <string name="preview_expand">放大布局预览</string>
+</resources>

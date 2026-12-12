@@ -1,0 +1,39 @@
+--- a/Limelight/Stream/StreamManager.m
++++ b/Limelight/Stream/StreamManager.m
+@@ -12,0 +13,2 @@
++#import "../PLPreparedResume.h"
++#import "../PLAndroidTheme.h"
+@@ -102,0 +105 @@
++    BOOL preparedDisplayMatchesNewLaunch = NO;
+@@ -111 +114,2 @@
+-        NSString *displayID = _config.hostDisplayID ?: @"";
++        NSString *requestedDisplayID = _config.hostDisplayID ?: @"";
++        NSString *displayID = requestedDisplayID;
+@@ -145,0 +150,2 @@
++        preparedDisplayMatchesNewLaunch = !_config.requiresPrivateDisplay &&
++            (requestedDisplayID.length ? [requestedDisplayID isEqualToString:displayID] : !exclusive);
+@@ -158,0 +165,24 @@
++    }
++    if (resuming && releaseDesktop) {
++        // Preparation can wait for a previous stream to finish. Read only the pinned
++        // endpoint again before selecting launch or resume, using this same lease once.
++        ServerInfoResponse *latest = [[ServerInfoResponse alloc] init];
++        [hMan executeRequestSynchronously:[HttpRequest requestForResponse:latest withUrlRequest:[hMan newServerInfoRequest:true]]];
++        NSString *hostID = [[serverInfoResp getStringTag:@"uniqueid"] trim];
++        BOOL verified = latest.authenticated && [latest isStatusOk] &&
++            [[latest getStringTag:@"PairStatus"] isEqualToString:@"1"] &&
++            [[latest getStringTag:@"appversion"] isEqualToString:appversion] &&
++            hostID.length && [hostID isEqualToString:[[latest getStringTag:@"uniqueid"] trim]];
++        PLPreparedResumeAction action = PLDecidePreparedResume(verified, [[latest getStringTag:@"state"] trim],
++            [[latest getStringTag:@"currentgame"] trim], _config.appID, preparedDisplayMatchesNewLaunch);
++        if (self.isCancelled || action == PLPreparedResumeReject) {
++            releaseDesktop();
++            _config.preparedRequest = nil;
++            if (!self.isCancelled) [_callbacks launchFailed:PLClientText(
++                @"The host session changed or could not be confirmed. Return to the app list and try again.",
++                @"主机会话已变化或无法核实，请返回应用库后重试。")];
++            return;
++        }
++        resuming = action == PLPreparedResumeExisting;
++        serverInfoResp = latest;
++        Log(LOG_I, @"Verified prepared desktop state: %@", resuming ? @"resume" : @"new launch");

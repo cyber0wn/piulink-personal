@@ -1,0 +1,79 @@
+diff --git a/src/browser/renderer/dom/DomRenderer.ts b/src/browser/renderer/dom/DomRenderer.ts
+index c89cee6..1e85d5e 100644
+--- a/src/browser/renderer/dom/DomRenderer.ts
++++ b/src/browser/renderer/dom/DomRenderer.ts
+@@ -337,13 +337,11 @@ export class DomRenderer extends Disposable implements IRenderer {
+     this._rowFactory.handleSelectionChanged(start, end, columnSelectMode);
+     this.renderRows(0, this._bufferService.rows - 1);
+ 
+-    // Selection does not exist
+-    if (!start || !end) {
++    this._selectionRenderModel.update(this._terminal, start, end, columnSelectMode);
++    if (!start || !end || !this._selectionRenderModel.hasSelection) {
+       return;
+     }
+ 
+-    this._selectionRenderModel.update(this._terminal, start, end, columnSelectMode);
+-
+     // Translate from buffer position to viewport position
+     const viewportStartRow = this._selectionRenderModel.viewportStartRow;
+     const viewportEndRow = this._selectionRenderModel.viewportEndRow;
+diff --git a/src/common/InputHandler.ts b/src/common/InputHandler.ts
+index a4b8c64..c7b80ea 100644
+--- a/src/common/InputHandler.ts
++++ b/src/common/InputHandler.ts
+@@ -864,9 +864,9 @@ export class InputHandler extends Disposable implements IInputHandler {
+   /**
+    * Set absolute cursor position.
+    */
+-  private _setCursor(x: number, y: number): void {
++  private _setCursor(x: number, y: number, originRelative: boolean = true): void {
+     this._dirtyRowTracker.markDirty(this._activeBuffer.y);
+-    if (this._coreService.decPrivateModes.origin) {
++    if (originRelative && this._coreService.decPrivateModes.origin) {
+       this._activeBuffer.x = x;
+       this._activeBuffer.y = this._activeBuffer.scrollTop + y;
+     } else {
+@@ -884,7 +884,7 @@ export class InputHandler extends Disposable implements IInputHandler {
+     // for relative changes we have to make sure we are within 0 .. cols/rows - 1
+     // before calculating the new position
+     this._restrictCursor();
+-    this._setCursor(this._activeBuffer.x + x, this._activeBuffer.y + y);
++    this._setCursor(this._activeBuffer.x + x, this._activeBuffer.y + y, false);
+   }
+ 
+   /**
+@@ -980,7 +980,7 @@ export class InputHandler extends Disposable implements IInputHandler {
+    * @vt: #Y CSI CHA   "Cursor Horizontal Absolute" "CSI Ps G" "Move cursor to `Ps`-th column of the active row (default=1)."
+    */
+   public cursorCharAbsolute(params: IParams): boolean {
+-    this._setCursor((params.params[0] || 1) - 1, this._activeBuffer.y);
++    this._setCursor((params.params[0] || 1) - 1, this._activeBuffer.y, false);
+     return true;
+   }
+ 
+@@ -1011,7 +1011,7 @@ export class InputHandler extends Disposable implements IInputHandler {
+    * @vt: #Y CSI HPA   "Horizontal Position Absolute"  "CSI Ps ` " "Same as CHA."
+    */
+   public charPosAbsolute(params: IParams): boolean {
+-    this._setCursor((params.params[0] || 1) - 1, this._activeBuffer.y);
++    this._setCursor((params.params[0] || 1) - 1, this._activeBuffer.y, false);
+     return true;
+   }
+ 
+diff --git a/src/common/input/TextDecoder.ts b/src/common/input/TextDecoder.ts
+index 7ec9c7c..345dcde 100644
+--- a/src/common/input/TextDecoder.ts
++++ b/src/common/input/TextDecoder.ts
+@@ -158,9 +158,9 @@ export class Utf8ToUtf32 {
+       cp &= ((((cp & 0xE0) === 0xC0)) ? 0x1F : (((cp & 0xF0) === 0xE0)) ? 0x0F : 0x07);
+       let pos = 0;
+       let tmp: number;
+-      while ((tmp = this.interim[++pos] & 0x3F) && pos < 4) {
++      while (++pos < this.interim.length && (tmp = this.interim[pos]) !== 0) {
+         cp <<= 6;
+-        cp |= tmp;
++        cp |= tmp & 0x3F;
+       }
+       // missing bytes - read ahead from input
+       const type = (((this.interim[0] & 0xE0) === 0xC0)) ? 2 : (((this.interim[0] & 0xF0) === 0xE0)) ? 3 : 4;

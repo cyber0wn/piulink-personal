@@ -1,0 +1,66 @@
+--- a/Limelight/UIAppView.m
++++ b/Limelight/UIAppView.m
+@@ -160,7 +160,14 @@
+         _appOverlay.contentMode = UIViewContentModeScaleAspectFit;
+     }
+     
+-    if (noAppImage) {
++#if !TARGET_OS_TV
++    // Some Hosts ship the Desktop artwork as a placeholder for published apps.
++    BOOL showAppName = [_app.name caseInsensitiveCompare:@"Desktop"] != NSOrderedSame;
++    if (noAppImage) [_appImage setImage:noImage];
++#else
++    BOOL showAppName = NO;
++#endif
++    if (noAppImage || showAppName) {
+         _appLabel = [[UILabel alloc] init];
+         [_appLabel setTextColor:[UIColor whiteColor]];
+         [_appLabel setText:_app.name];
+@@ -169,6 +176,17 @@
+         [_appLabel setTextAlignment:NSTextAlignmentCenter];
+         [_appLabel setLineBreakMode:NSLineBreakByWordWrapping];
+         [_appLabel setNumberOfLines:0];
++#if !TARGET_OS_TV
++        if (showAppName) {
++            _appLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
++            _appLabel.adjustsFontForContentSizeCategory = YES;
++            _appLabel.numberOfLines = 2;
++            _appLabel.lineBreakMode = NSLineBreakByTruncatingTail;
++            _appLabel.backgroundColor = [UIColor colorWithWhite:0.08 alpha:0.94];
++            _appLabel.layer.cornerRadius = 6.0;
++            _appLabel.clipsToBounds = YES;
++        }
++#endif
+     }
+     
+     [self positionSubviews];
+@@ -194,6 +212,18 @@
+     CGSize frameSize = _appImage.frame.size;
+     CGPoint center = _appImage.center;
+     
++#if !TARGET_OS_TV
++    if (_appLabel.backgroundColor != nil) {
++        CGFloat height = MIN(frameSize.height / 2.0, ceil(_appLabel.font.lineHeight * 2.0) + 8.0);
++        _appLabel.frame = CGRectMake(padding, frameSize.height - height - padding,
++                                     frameSize.width - 2 * padding, height);
++        if (_appOverlay != nil) {
++            _appOverlay.frame = CGRectMake(0, 0, frameSize.width / 3, frameSize.width / 3);
++            _appOverlay.center = CGPointMake(frameSize.width / 2, (frameSize.height - height) / 2);
++        }
++        return;
++    }
++#endif
+     if (_appLabel != nil) {
+         if (_appOverlay != nil) {
+             _appOverlay.frame = CGRectMake(0, 0, frameSize.width / 3, frameSize.width / 3);
+--- a/Limelight/Network/AppAssetRetriever.m
++++ b/Limelight/Network/AppAssetRetriever.m
+@@ -24,7 +24,7 @@
+         AppAssetResponse* appAssetResp = [[AppAssetResponse alloc] init];
+         [hMan executeRequestSynchronously:[HttpRequest requestForResponse:appAssetResp withUrlRequest:[hMan newAppAssetRequestWithAppId:self.app.id]]];
+ 
+-        if (appAssetResp.data != nil) {
++        if (appAssetResp.data != nil && [UIImage imageWithData:appAssetResp.data] != nil) {
+             NSString* boxArtPath = [AppAssetManager boxArtPathForApp:self.app];
+             [[NSFileManager defaultManager] createDirectoryAtPath:[boxArtPath stringByDeletingLastPathComponent] withIntermediateDirectories:YES attributes:nil error:nil];
+             [appAssetResp.data writeToFile:boxArtPath atomically:NO];

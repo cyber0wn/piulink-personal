@@ -1,0 +1,826 @@
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -16 +16,2 @@
+-#import "../PLAndroidTheme.h"
++#define PL_ANDROID_HOME_IMPLEMENTATION
++#import "../PLAndroidHome.h"
+@@ -94 +95 @@
+-    BOOL _plUsesBentoColumns, _plUsesAccessibilityLayout;
++    BOOL _plUsesWideHomeCard, _plUsesAccessibilityLayout;
+@@ -96 +97,5 @@
+-    UIView *_plTabSpacer;
++    UIView *_plTabSpacer, *_plRailMark, *_plHomePage, *_plPageDeck, *_plNavEdge;
++    PLHomeTab *_plComputersTab, *_plSettingsTab;
++    UIButton *_plHistoryButton;
++    SettingsViewController *_plSettingsPage;
++    CGFloat _plHostCardWidth;
+@@ -99 +104 @@
+-    UIBarButtonItem *_plAdd, *_plHistory, *_plBack, *_plMore;
++    UIBarButtonItem *_plBack, *_plMore;
+@@ -101 +106 @@
+-    NSString *_plDesktopHostID;
++    NSString *_plDesktopHostID, *_plPrivacyDisplayID;
+@@ -184 +189 @@
+-    self.navigationItem.rightBarButtonItems = @[_plAdd, _plHistory, _plMore];
++    self.navigationItem.rightBarButtonItems = nil;
+@@ -388,0 +394 @@
++    _plPrivacyDisplayID = nil;
+@@ -394,0 +401 @@
++    [self.navigationController setNavigationBarHidden:YES animated:NO];
+@@ -880 +887,5 @@
+-    if (app.host.uuid.length) {
++    if (_plPrivacyDisplayID.length && [_plDesktopHostID isEqualToString:app.host.uuid]) {
++        _streamConfig.requiresPrivateDisplay = YES;
++        _streamConfig.hostDisplayID = _plPrivacyDisplayID;
++        _plPrivacyDisplayID = nil;
++    } else if (app.host.uuid.length) {
+@@ -1295,6 +1305,0 @@
+-    _plAdd = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"plus"]
+-        style:UIBarButtonItemStylePlain target:self action:@selector(addHostClicked)];
+-    _plAdd.accessibilityLabel = PLClientText(@"Add host", @"添加电脑");
+-    _plHistory = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"clock.arrow.circlepath"]
+-        style:UIBarButtonItemStylePlain target:self action:@selector(plShowHistory)];
+-    _plHistory.accessibilityLabel = PLClientText(@"Connection history", @"连接历史");
+@@ -1325,0 +1331,30 @@
++    _plPageDeck = [UIView new];
++    _plHomePage = [UIView new];
++    _plHomePage.translatesAutoresizingMaskIntoConstraints = NO;
++    [_plPageDeck addSubview:_plHomePage];
++    [NSLayoutConstraint activateConstraints:@[
++        [_plHomePage.topAnchor constraintEqualToAnchor:_plPageDeck.topAnchor],
++        [_plHomePage.bottomAnchor constraintEqualToAnchor:_plPageDeck.bottomAnchor],
++        [_plHomePage.leadingAnchor constraintEqualToAnchor:_plPageDeck.leadingAnchor],
++        [_plHomePage.trailingAnchor constraintEqualToAnchor:_plPageDeck.trailingAnchor],
++    ]];
++
++    UILabel *heading = PLHomeLabel(@"PiuLink", 28, UIFontWeightMedium, UIFontTextStyleTitle1);
++    heading.numberOfLines = 0;
++    heading.accessibilityTraits |= UIAccessibilityTraitHeader;
++    _plHistoryButton = PLHomeButton(nil, @"clock", NO, YES);
++    _plHistoryButton.accessibilityLabel = PLClientText(@"Connection history", @"连接历史");
++    [_plHistoryButton addTarget:self action:@selector(plShowHistory) forControlEvents:UIControlEventTouchUpInside];
++    UIButton *add = PLHomeButton(nil, @"plus", YES, YES);
++    add.accessibilityLabel = PLClientText(@"Add computer", @"添加电脑");
++    add.accessibilityIdentifier = @"piulink.home.add";
++    [add addTarget:self action:@selector(addHostClicked) forControlEvents:UIControlEventTouchUpInside];
++    for (UIButton *button in @[_plHistoryButton, add]) {
++        [button.widthAnchor constraintEqualToConstant:48].active = YES;
++        [button.heightAnchor constraintEqualToConstant:48].active = YES;
++    }
++    UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[heading, _plHistoryButton, add]];
++    header.alignment = UIStackViewAlignmentCenter;
++    header.spacing = 10;
++    header.translatesAutoresizingMaskIntoConstraints = NO;
++
+@@ -1326,0 +1362 @@
++    hostScrollView.translatesAutoresizingMaskIntoConstraints = NO;
+@@ -1331 +1367 @@
+-    _plHostCards.spacing = 16;
++    _plHostCards.spacing = 12;
+@@ -1334,2 +1370,2 @@
+-    NSLayoutConstraint *fill = [_plHostCards.widthAnchor constraintEqualToAnchor:hostScrollView.frameLayoutGuide.widthAnchor constant:-32];
+-    fill.priority = UILayoutPriorityDefaultHigh;
++    [_plHomePage addSubview:header];
++    [_plHomePage addSubview:hostScrollView];
+@@ -1337 +1373,8 @@
+-        [_plHostCards.topAnchor constraintEqualToAnchor:hostScrollView.contentLayoutGuide.topAnchor constant:16],
++        [header.topAnchor constraintEqualToAnchor:_plHomePage.topAnchor constant:18],
++        [header.leadingAnchor constraintEqualToAnchor:_plHomePage.leadingAnchor constant:20],
++        [header.trailingAnchor constraintEqualToAnchor:_plHomePage.trailingAnchor constant:-20],
++        [hostScrollView.topAnchor constraintEqualToAnchor:header.bottomAnchor constant:16],
++        [hostScrollView.bottomAnchor constraintEqualToAnchor:_plHomePage.bottomAnchor],
++        [hostScrollView.leadingAnchor constraintEqualToAnchor:_plHomePage.leadingAnchor],
++        [hostScrollView.trailingAnchor constraintEqualToAnchor:_plHomePage.trailingAnchor],
++        [_plHostCards.topAnchor constraintEqualToAnchor:hostScrollView.contentLayoutGuide.topAnchor constant:6],
+@@ -1339,4 +1382,3 @@
+-        [_plHostCards.centerXAnchor constraintEqualToAnchor:hostScrollView.frameLayoutGuide.centerXAnchor],
+-        [_plHostCards.widthAnchor constraintLessThanOrEqualToConstant:640],
+-        [_plHostCards.widthAnchor constraintLessThanOrEqualToAnchor:hostScrollView.frameLayoutGuide.widthAnchor constant:-32],
+-        fill,
++        [_plHostCards.leadingAnchor constraintEqualToAnchor:hostScrollView.frameLayoutGuide.leadingAnchor constant:20],
++        [_plHostCards.trailingAnchor constraintEqualToAnchor:hostScrollView.frameLayoutGuide.trailingAnchor constant:-20],
++        [hostScrollView.contentLayoutGuide.widthAnchor constraintEqualToAnchor:hostScrollView.frameLayoutGuide.widthAnchor],
+@@ -1345,14 +1387,8 @@
+-    UIButton *computers = PLClientButton(PLClientText(@"Computers", @"电脑"), @"desktopcomputer", YES);
+-    [computers addTarget:self action:@selector(showHostSelectionView) forControlEvents:UIControlEventTouchUpInside];
+-    UIButton *settings = PLClientButton(PLClientText(@"Settings", @"设置"), @"gearshape", NO);
+-    [settings addTarget:self action:@selector(plToggleSettings) forControlEvents:UIControlEventTouchUpInside];
+-    settings.accessibilityIdentifier = @"piulink.home.settings";
+-    for (UIButton *tab in @[computers, settings]) {
+-        UIButtonConfiguration *configuration = tab.configuration;
+-        configuration.imagePlacement = NSDirectionalRectEdgeTop;
+-        configuration.imagePadding = 4;
+-        configuration.contentInsets = NSDirectionalEdgeInsetsMake(4, 2, 4, 2);
+-        tab.configuration = configuration;
+-        [tab.heightAnchor constraintGreaterThanOrEqualToConstant:52].active = YES;
+-    }
+-    _plHomeTabs = [[UIStackView alloc] initWithArrangedSubviews:@[computers, settings]];
++    _plComputersTab = [[PLHomeTab alloc] initWithTitle:PLClientText(@"Computers", @"电脑") symbol:@"desktopcomputer"];
++    _plComputersTab.accessibilityIdentifier = @"piulink.home.computers";
++    _plComputersTab.selected = YES;
++    [_plComputersTab addTarget:self action:@selector(plShowComputers) forControlEvents:UIControlEventTouchUpInside];
++    _plSettingsTab = [[PLHomeTab alloc] initWithTitle:PLClientText(@"Settings", @"设置") symbol:@"gearshape"];
++    _plSettingsTab.accessibilityIdentifier = @"piulink.home.settings";
++    [_plSettingsTab addTarget:self action:@selector(plToggleSettings) forControlEvents:UIControlEventTouchUpInside];
++    _plHomeTabs = [[UIStackView alloc] initWithArrangedSubviews:@[_plComputersTab, _plSettingsTab]];
+@@ -1360,4 +1396,14 @@
+-    _plHomeTabs.spacing = 8;
+-    _plHomeTabs.layoutMarginsRelativeArrangement = YES;
+-    _plHomeTabs.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(6, 6, 6, 6);
+-    PLBentoSurface(_plHomeTabs, PLClientRail());
++    _plHomeTabs.backgroundColor = PLClientRail();
++
++    _plRailMark = [UIView new];
++    UIImageView *mark = [[UIImageView alloc] initWithImage:[[UIImage imageNamed:@"PLRailMark"] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate]];
++    mark.translatesAutoresizingMaskIntoConstraints = NO;
++    mark.contentMode = UIViewContentModeScaleAspectFit;
++    mark.tintColor = PLClientInk();
++    [_plRailMark addSubview:mark];
++    [NSLayoutConstraint activateConstraints:@[
++        [mark.centerXAnchor constraintEqualToAnchor:_plRailMark.centerXAnchor],
++        [mark.centerYAnchor constraintEqualToAnchor:_plRailMark.centerYAnchor],
++        [mark.widthAnchor constraintEqualToConstant:50],
++        [mark.heightAnchor constraintEqualToConstant:46],
++    ]];
+@@ -1366,2 +1412,3 @@
+-    _plRailTabHeights = @[[computers.heightAnchor constraintEqualToConstant:64],
+-                         [settings.heightAnchor constraintEqualToConstant:64]];
++    _plRailTabHeights = @[[_plRailMark.heightAnchor constraintEqualToConstant:78],
++                         [_plComputersTab.heightAnchor constraintEqualToConstant:72],
++                         [_plSettingsTab.heightAnchor constraintEqualToConstant:72]];
+@@ -1371 +1418,3 @@
+-    _plHomeLayout = [[UIStackView alloc] initWithArrangedSubviews:@[hostScrollView, _plHomeTabs]];
++    _plNavEdge = [UIView new];
++    _plNavEdge.backgroundColor = PLHomeSubtleRim();
++    _plHomeLayout = [[UIStackView alloc] initWithArrangedSubviews:@[_plPageDeck, _plNavEdge, _plHomeTabs]];
+@@ -1376 +1425 @@
+-        [_plHomeLayout.topAnchor constraintEqualToAnchor:_plHome.safeAreaLayoutGuide.topAnchor constant:18],
++        [_plHomeLayout.topAnchor constraintEqualToAnchor:_plHome.safeAreaLayoutGuide.topAnchor],
+@@ -1379,0 +1429 @@
++        [_plNavEdge.heightAnchor constraintEqualToConstant:1],
+@@ -1384,26 +1433,0 @@
+-- (void)plUpdateHomeTabStyleForAccessibility:(BOOL)accessibility {
+-    _plBottomTabHeight.constant = accessibility ? 78 : 64;
+-    for (UIView *view in _plHomeTabs.arrangedSubviews) {
+-        if (![view isKindOfClass:[UIButton class]]) continue;
+-        UIButton *button = (UIButton *)view;
+-        UIButtonConfiguration *configuration = button.configuration;
+-        configuration.imagePlacement = accessibility ? NSDirectionalRectEdgeLeading : NSDirectionalRectEdgeTop;
+-        configuration.imagePadding = accessibility ? 8 : 4;
+-        configuration.preferredSymbolConfigurationForImage = nil;
+-        configuration.titleTextAttributesTransformer = nil;
+-        if (accessibility) {
+-            UIFont *baseFont = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
+-            UIFont *font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody]
+-                scaledFontForFont:baseFont maximumPointSize:26 compatibleWithTraitCollection:self.traitCollection];
+-            configuration.preferredSymbolConfigurationForImage =
+-                [UIImageSymbolConfiguration configurationWithPointSize:22 weight:UIImageSymbolWeightRegular];
+-            configuration.titleTextAttributesTransformer = ^NSDictionary<NSAttributedStringKey, id> *(NSDictionary<NSAttributedStringKey, id> *attributes) {
+-                NSMutableDictionary<NSAttributedStringKey, id> *updated = [attributes mutableCopy];
+-                updated[NSFontAttributeName] = font;
+-                return updated;
+-            };
+-        }
+-        button.configuration = configuration;
+-    }
+-}
+-
+@@ -1413 +1437 @@
+-    CGSize size = self.view.bounds.size;
++    CGSize size = _plHome.safeAreaLayoutGuide.layoutFrame.size;
+@@ -1414,0 +1439 @@
++    BOOL categoryChanged = ![_plHomeContentSizeCategory isEqualToString:category];
+@@ -1416 +1440,0 @@
+-    BOOL accessibilityChanged = accessibility != _plUsesAccessibilityLayout;
+@@ -1418 +1442 @@
+-    if (![_plHomeContentSizeCategory isEqualToString:category]) {
++    if (categoryChanged) {
+@@ -1420 +1444,3 @@
+-        [self plUpdateHomeTabStyleForAccessibility:accessibility];
++        _plBottomTabHeight.constant = accessibility ? 78 : 64;
++        [_plComputersTab useAccessibilityLayout:accessibility];
++        [_plSettingsTab useAccessibilityLayout:accessibility];
+@@ -1423,6 +1449,6 @@
+-    BOOL usesRail = !accessibility && size.width >= 600 && size.width > size.height;
+-    UIEdgeInsets insets = self.view.safeAreaInsets;
+-    CGFloat cardWidth = size.width - insets.left - insets.right - (usesRail ? 96 : 0);
+-    BOOL useColumns = !accessibility && cardWidth >= 660;
+-    if (useColumns != _plUsesBentoColumns || accessibilityChanged) {
+-        _plUsesBentoColumns = useColumns;
++    BOOL useRail = !accessibility && size.width >= 600 && size.width > size.height;
++    BOOL wideCard = !accessibility && size.width >= 600;
++    CGFloat cardWidth = size.width - (useRail ? 97 : 0) - 40;
++    if (abs((int)(cardWidth - _plHostCardWidth)) >= 1 || categoryChanged || wideCard != _plUsesWideHomeCard) {
++        _plUsesWideHomeCard = wideCard;
++        _plHostCardWidth = cardWidth;
+@@ -1433 +1459 @@
+-    if (_plTabRailWidth.active == usesRail) return;
++    if (_plTabRailWidth.active == useRail) return;
+@@ -1437,3 +1463,5 @@
+-    _plHomeLayout.axis = usesRail ? UILayoutConstraintAxisHorizontal : UILayoutConstraintAxisVertical;
+-    _plHomeTabs.axis = usesRail ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
+-    if (usesRail) {
++    [_plHomeLayout removeArrangedSubview:_plNavEdge];
++    for (NSLayoutConstraint *constraint in _plNavEdge.constraints) constraint.active = NO;
++    _plHomeLayout.axis = useRail ? UILayoutConstraintAxisHorizontal : UILayoutConstraintAxisVertical;
++    _plHomeTabs.axis = useRail ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
++    if (useRail) {
+@@ -1440,0 +1469 @@
++        [_plHomeTabs insertArrangedSubview:_plRailMark atIndex:0];
+@@ -1444 +1473,2 @@
+-        _plTabRailWidth.active = YES;
++        [_plHomeLayout insertArrangedSubview:_plNavEdge atIndex:1];
++        [NSLayoutConstraint activateConstraints:@[_plTabRailWidth, [_plNavEdge.widthAnchor constraintEqualToConstant:1]]];
+@@ -1446,0 +1477 @@
++        [_plRailMark removeFromSuperview];
+@@ -1448,0 +1480 @@
++        [_plHomeLayout addArrangedSubview:_plNavEdge];
+@@ -1450 +1482 @@
+-        _plBottomTabHeight.active = YES;
++        [NSLayoutConstraint activateConstraints:@[_plBottomTabHeight, [_plNavEdge.heightAnchor constraintEqualToConstant:1]]];
+@@ -1459,0 +1492,10 @@
++- (void)plShowComputers {
++    if (!_plSettingsTab.selected) return;
++    [_plSettingsPage saveSettings];
++    _plSettingsPage.view.hidden = YES;
++    _plHomePage.hidden = NO;
++    _plComputersTab.selected = YES;
++    _plSettingsTab.selected = NO;
++    PLAnimateBentoEntrance(_plHomePage, 0.25, 8);
++}
++
+@@ -1461 +1503,21 @@
+-    [self.revealViewController revealToggle:nil];
++    if (_plSettingsTab.selected) return;
++    if (!_plSettingsPage) {
++        _plSettingsPage = [self.storyboard instantiateViewControllerWithIdentifier:@"PiuLinkHomeSettings"];
++        [self addChildViewController:_plSettingsPage];
++        UIView *settings = _plSettingsPage.view;
++        settings.translatesAutoresizingMaskIntoConstraints = NO;
++        [_plPageDeck addSubview:settings];
++        [NSLayoutConstraint activateConstraints:@[
++            [settings.topAnchor constraintEqualToAnchor:_plPageDeck.topAnchor],
++            [settings.bottomAnchor constraintEqualToAnchor:_plPageDeck.bottomAnchor],
++            [settings.leadingAnchor constraintEqualToAnchor:_plPageDeck.leadingAnchor],
++            [settings.trailingAnchor constraintEqualToAnchor:_plPageDeck.trailingAnchor],
++        ]];
++        [_plSettingsPage didMoveToParentViewController:self];
++    }
++    [_plSettingsPage reloadVideoSettings];
++    _plHomePage.hidden = YES;
++    _plSettingsPage.view.hidden = NO;
++    _plComputersTab.selected = NO;
++    _plSettingsTab.selected = YES;
++    PLAnimateBentoEntrance(_plSettingsPage.view, 0.25, 8);
+@@ -1464 +1526 @@
+-- (void)plRevealAddedHostCard:(UIView *)card title:(UILabel *)title {
++- (void)plRevealAddedHostCard:(PLHomeCard *)card title:(UILabel *)title {
+@@ -1473,4 +1535,2 @@
+-    UIColor *originalBorder = [UIColor colorWithWhite:0.5 alpha:0.24];
+-    card.layer.borderColor = PLClientAccent().CGColor;
+-    card.layer.borderWidth = 1.5;
+-    __weak UIView *outlinedCard = card;
++    card.emphasized = YES;
++    __weak PLHomeCard *outlinedCard = card;
+@@ -1478,2 +1538 @@
+-        outlinedCard.layer.borderColor = originalBorder.CGColor;
+-        outlinedCard.layer.borderWidth = 1;
++        outlinedCard.emphasized = NO;
+@@ -1486,4 +1545,86 @@
+-- (void)plRefreshHostCards {
+-    for (UIView *view in _plHostCards.arrangedSubviews) {
+-        [_plHostCards removeArrangedSubview:view];
+-        [view removeFromSuperview];
++- (UIView *)plHomeAvatar:(BOOL)online waiting:(BOOL)waiting {
++    UIView *avatar = [UIView new];
++    avatar.backgroundColor = PLClientControl();
++    avatar.layer.cornerRadius = 14;
++    avatar.layer.borderWidth = 1;
++    avatar.layer.borderColor = [PLHomeRim() resolvedColorWithTraitCollection:self.traitCollection].CGColor;
++    UIImageView *computer = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"desktopcomputer"]];
++    computer.contentMode = UIViewContentModeScaleAspectFit;
++    computer.tintColor = online ? PLClientInk() : PLClientMuted();
++    computer.alpha = online ? 0.96 : 0.45;
++    UIView *content = computer;
++    if (waiting) {
++        UIActivityIndicatorView *indicator = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
++        indicator.color = PLClientAccent();
++        [indicator startAnimating];
++        content = indicator;
++    }
++    content.translatesAutoresizingMaskIntoConstraints = NO;
++    [avatar addSubview:content];
++    [NSLayoutConstraint activateConstraints:@[
++        [avatar.widthAnchor constraintEqualToConstant:48],
++        [avatar.heightAnchor constraintEqualToConstant:48],
++        [content.centerXAnchor constraintEqualToAnchor:avatar.centerXAnchor],
++        [content.centerYAnchor constraintEqualToAnchor:avatar.centerYAnchor],
++        [content.widthAnchor constraintEqualToConstant:24],
++        [content.heightAnchor constraintEqualToConstant:24],
++    ]];
++    return avatar;
++}
++
++- (UIView *)plHomeStatus:(NSString *)text available:(BOOL)available pairing:(BOOL)pairing offline:(BOOL)offline {
++    UIColor *fill = PLHomeAlphaColor(0x1457585E, 0xFF222429);
++    UIColor *rim = PLHomeAlphaColor(0x1E141517, 0xFF34363C);
++    UIColor *ink = offline ? PLAndroidColor(0xB3261E, 0xFF6961) : PLClientMuted();
++    if (available) {
++        fill = PLHomeAlphaColor(0x1A167938, 0xFF1B2D22);
++        rim = PLHomeAlphaColor(0x38167938, 0x3830D158);
++        ink = PLClientOnline();
++    } else if (pairing) {
++        fill = PLHomeAlphaColor(0x1C8A5600, 0xFF29251D);
++        rim = PLHomeAlphaColor(0x388A5600, 0x42F2C97D);
++        ink = PLAndroidColor(0x8A5600, 0xF2C97D);
++    }
++    UILabel *label = PLHomeLabel(text, 12, UIFontWeightMedium, UIFontTextStyleCaption1);
++    label.textColor = ink;
++    label.numberOfLines = _plUsesAccessibilityLayout ? 0 : 1;
++    UIStackView *badge = [[UIStackView alloc] initWithArrangedSubviews:@[label]];
++    if (available || pairing) {
++        UIView *dot = [UIView new];
++        dot.backgroundColor = ink;
++        dot.layer.cornerRadius = 3;
++        [dot.widthAnchor constraintEqualToConstant:6].active = YES;
++        [dot.heightAnchor constraintEqualToConstant:6].active = YES;
++        [badge insertArrangedSubview:dot atIndex:0];
++    }
++    badge.alignment = UIStackViewAlignmentCenter;
++    badge.spacing = 6;
++    badge.layoutMarginsRelativeArrangement = YES;
++    badge.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(4, 10, 4, 10);
++    badge.backgroundColor = fill;
++    badge.layer.cornerRadius = 14;
++    badge.layer.borderWidth = 1;
++    badge.layer.borderColor = [rim resolvedColorWithTraitCollection:self.traitCollection].CGColor;
++    return badge;
++}
++
++- (UIStackView *)plHomeCapsules:(NSArray<UIButton *> *)buttons availableWidth:(CGFloat)width {
++    UIStackView *flow = [UIStackView new];
++    flow.axis = UILayoutConstraintAxisVertical;
++    flow.spacing = 10;
++    UIStackView *row = nil;
++    CGFloat used = 0;
++    for (UIButton *button in buttons) {
++        CGFloat wanted = [button systemLayoutSizeFittingSize:UILayoutFittingCompressedSize].width;
++        if (!row || used + 10 + wanted > width || _plUsesAccessibilityLayout) {
++            row = [UIStackView new];
++            row.spacing = 10;
++            row.alignment = UIStackViewAlignmentCenter;
++            UIView *spacer = [UIView new];
++            [spacer setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
++            [row addArrangedSubview:spacer];
++            [flow addArrangedSubview:row];
++            used = 0;
++        }
++        [row insertArrangedSubview:button atIndex:row.arrangedSubviews.count - 1];
++        used += (used > 0 ? 10 : 0) + wanted;
+@@ -1490,0 +1632,6 @@
++    return flow;
++}
++
++- (void)plRefreshHostCards {
++    if (!_plHostCards) return;
++    for (UIView *view in _plHostCards.arrangedSubviews) [view removeFromSuperview];
+@@ -1493 +1640,6 @@
+-        hosts = [[hostList allObjects] sortedArrayUsingSelector:@selector(compareName:)];
++        hosts = [[hostList allObjects] sortedArrayUsingComparator:^NSComparisonResult(TemporaryHost *left, TemporaryHost *right) {
++            BOOL leftOnline = left.state == StateOnline;
++            BOOL rightOnline = right.state == StateOnline;
++            if (leftOnline != rightOnline) return leftOnline ? NSOrderedAscending : NSOrderedDescending;
++            return [left compareName:right];
++        }];
+@@ -1497,4 +1649 @@
+-        UILabel *empty = [UILabel new];
+-        empty.text = PLClientText(@"No computers yet", @"还没有电脑");
+-        empty.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
+-        empty.textColor = PLClientInk();
++        UILabel *empty = PLHomeLabel(PLClientText(@"No computers found", @"未找到电脑"), 20, UIFontWeightMedium, UIFontTextStyleTitle3);
+@@ -1503,2 +1652,7 @@
+-        [_plHostCards addArrangedSubview:empty];
+-        UIButton *add = PLClientButton(PLClientText(@"Add Host Manually", @"手动添加电脑"), @"plus", YES);
++        empty.accessibilityTraits |= UIAccessibilityTraitHeader;
++        UILabel *hint = PLHomeLabel(PLClientText(@"Computers on your local network appear here. Add a computer using an invitation or address.",
++            @"局域网中的电脑会显示在这里，也可以通过邀请或地址添加电脑。"), 14, UIFontWeightRegular, UIFontTextStyleSubheadline);
++        hint.textAlignment = NSTextAlignmentCenter;
++        hint.textColor = PLClientMuted();
++        hint.numberOfLines = 0;
++        UIButton *add = PLHomeButton(PLClientText(@"Add with an invitation or address", @"使用邀请或地址添加"), nil, YES, NO);
+@@ -1506 +1660,12 @@
+-        [_plHostCards addArrangedSubview:add];
++        PLHomeCard *emptyCard = [[PLHomeCard alloc] initWithArrangedSubviews:@[[self plHomeAvatar:YES waiting:NO], empty, hint, add]];
++        emptyCard.axis = UILayoutConstraintAxisVertical;
++        emptyCard.alignment = UIStackViewAlignmentCenter;
++        emptyCard.spacing = 8;
++        emptyCard.layoutMarginsRelativeArrangement = YES;
++        emptyCard.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(24, 24, 24, 24);
++        [add.widthAnchor constraintEqualToAnchor:emptyCard.layoutMarginsGuide.widthAnchor].active = YES;
++        [emptyCard setCustomSpacing:14 afterView:emptyCard.arrangedSubviews.firstObject];
++        [emptyCard setCustomSpacing:18 afterView:hint];
++        emptyCard.available = YES;
++        [emptyCard configureSurface];
++        [_plHostCards addArrangedSubview:emptyCard];
+@@ -1510 +1675 @@
+-    UIView *hostCardToReveal = nil;
++    PLHomeCard *hostCardToReveal = nil;
+@@ -1513 +1677,0 @@
+-    UIStackView *cardRow = nil;
+@@ -1515,6 +1679,12 @@
+-        UIImageView *cover = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"PLHostCover"]];
+-        cover.contentMode = UIViewContentModeScaleAspectFill;
+-        cover.clipsToBounds = YES;
+-        NSLayoutConstraint *coverProportion = [cover.heightAnchor constraintEqualToAnchor:cover.widthAnchor multiplier:0.30];
+-        coverProportion.priority = UILayoutPriorityDefaultHigh;
+-        [NSLayoutConstraint activateConstraints:@[coverProportion, [cover.heightAnchor constraintLessThanOrEqualToConstant:112]]];
++        BOOL first = host == hosts.firstObject;
++        BOOL online = host.state == StateOnline;
++        BOOL offline = host.state == StateOffline;
++        BOOL available = online && host.pairState == PairStatePaired && host.serverCert.length;
++        BOOL pairing = online && host.pairState == PairStateUnpaired;
++        BOOL canTryDesktop = available || (!online && host.serverCert.length);
++        NSString *status = online ? PLClientText(@"Online", @"在线") :
++            (offline ? PLClientText(@"Offline", @"离线") : PLClientText(@"Connecting", @"正在探测"));
++        if (online && host.activeAddress && [host.activeAddress isEqualToString:host.localAddress]) {
++            status = PLClientText(@"Online · Local network", @"在线 · 局域网");
++        }
++        if (pairing) status = [NSString stringWithFormat:PLClientText(@"%@ · Pair", @"%@ · 配对"), status];
+@@ -1522,2 +1692 @@
+-        UILabel *title = [UILabel new];
+-        title.text = host.name;
++        UILabel *title = PLHomeLabel(host.name, 20, UIFontWeightMedium, UIFontTextStyleTitle3);
+@@ -1525,13 +1694,7 @@
+-        title.font = [UIFont preferredFontForTextStyle:UIFontTextStyleTitle2];
+-        title.adjustsFontForContentSizeCategory = YES;
+-        title.textColor = PLClientInk();
+-        title.numberOfLines = 2;
+-        UILabel *detail = [UILabel new];
+-        NSString *status = host.state == StateOnline ? PLClientText(@"Online", @"在线") :
+-            (host.state == StateOffline ? PLClientText(@"Offline", @"离线") : PLClientText(@"Connecting", @"正在探测"));
+-        NSString *address = host.activeAddress ?: host.localAddress ?: host.address ?: @"";
+-        detail.text = address.length ? [NSString stringWithFormat:@"%@  ·  %@", status, address] : status;
+-        detail.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
+-        detail.adjustsFontForContentSizeCategory = YES;
+-        detail.textColor = host.state == StateOnline ? PLClientOnline() : PLClientMuted();
+-        detail.numberOfLines = 2;
++        title.numberOfLines = _plUsesAccessibilityLayout ? 0 : 2;
++        UIView *badge = [self plHomeStatus:status available:available pairing:pairing offline:offline];
++        UIStackView *identity = [[UIStackView alloc] initWithArrangedSubviews:@[title, badge]];
++        identity.axis = UILayoutConstraintAxisVertical;
++        identity.alignment = UIStackViewAlignmentLeading;
++        identity.spacing = 6;
++        [identity setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+@@ -1539,3 +1702,3 @@
+-        UIButton *desktop = PLClientButton(PLClientText(@"Open desktop", @"打开桌面"), @"desktopcomputer", YES);
+-        desktop.accessibilityIdentifier = @"piulink.home.desktop";
+-        [desktop addAction:[UIAction actionWithHandler:^(UIAction *action) {
++        NSArray<NSString *> *titles = @[PLClientText(@"Open desktop", @"进入桌面"), PLClientText(@"App library", @"应用库"),
++                                         PLClientText(@"Pair", @"配对"), PLClientText(@"Privacy screen", @"隐私屏")];
++        void (^connect)(UIView *, BOOL) = ^(UIView *source, BOOL desktop) {
+@@ -1544,4 +1707,11 @@
+-            owner->_plDesktopHostID = host.state == StateOnline ? host.uuid : nil;
+-            [owner hostClicked:host view:(UIView *)action.sender];
+-        }] forControlEvents:UIControlEventTouchUpInside];
+-        UIButton *library = PLClientButton(PLClientText(@"App library", @"应用库"), @"square.grid.2x2", NO);
++            owner->_plPrivacyDisplayID = nil;
++            owner->_plDesktopHostID = desktop && online ? host.uuid : nil;
++            [owner hostClicked:host view:source];
++        };
++        UIButton *desktop = PLHomeButton(titles[0], @"desktopcomputer", YES, NO);
++        desktop.accessibilityIdentifier = @"piulink.home.desktop";
++        desktop.accessibilityLabel = [NSString stringWithFormat:PLClientText(@"Open desktop on %@", @"进入 %@ 的桌面"), host.name];
++        [desktop.widthAnchor constraintGreaterThanOrEqualToConstant:148].active = YES;
++        [desktop addAction:[UIAction actionWithHandler:^(UIAction *action) { connect(action.sender, YES); }]
++             forControlEvents:UIControlEventTouchUpInside];
++        UIButton *library = PLHomeButton(titles[1], @"desktopcomputer", NO, NO);
+@@ -1549,7 +1719,11 @@
+-        [library addAction:[UIAction actionWithHandler:^(UIAction *action) {
+-            MainFrameViewController *owner = weakSelf;
+-            if (!owner) return;
+-            owner->_plDesktopHostID = nil;
+-            [owner hostClicked:host view:(UIView *)action.sender];
+-        }] forControlEvents:UIControlEventTouchUpInside];
+-        UIButton *more = PLClientButton(PLClientText(@"Details", @"详情"), @"ellipsis", NO);
++        library.accessibilityLabel = [NSString stringWithFormat:PLClientText(@"App library on %@", @"打开 %@ 的应用库"), host.name];
++        [library addAction:[UIAction actionWithHandler:^(UIAction *action) { connect(action.sender, NO); }]
++             forControlEvents:UIControlEventTouchUpInside];
++        UIButton *pair = PLHomeButton(titles[2], nil, NO, NO);
++        pair.accessibilityIdentifier = @"piulink.home.pair";
++        [pair addAction:[UIAction actionWithHandler:^(UIAction *action) { connect(action.sender, NO); }]
++             forControlEvents:UIControlEventTouchUpInside];
++        UIButton *more = PLHomeButton(nil, @"ellipsis", NO, YES);
++        more.accessibilityIdentifier = @"piulink.home.details";
++        more.accessibilityLabel = [NSString stringWithFormat:PLClientText(@"Device actions for %@", @"%@ 的设备操作"), host.name];
++        [more.widthAnchor constraintEqualToConstant:44].active = YES;
+@@ -1557 +1731 @@
+-            [weakSelf hostLongClicked:host view:(UIView *)action.sender];
++            [weakSelf hostLongClicked:host view:action.sender];
+@@ -1559,4 +1732,0 @@
+-        UIStackView *actions = [[UIStackView alloc] initWithArrangedSubviews:@[library, more]];
+-        actions.axis = _plUsesAccessibilityLayout ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
+-        actions.spacing = 8;
+-        actions.distribution = UIStackViewDistributionFillEqually;
+@@ -1564,3 +1734,31 @@
+-        UIStackView *body = [[UIStackView alloc] initWithArrangedSubviews:@[title, detail, desktop, actions]];
+-        body.axis = UILayoutConstraintAxisVertical;
+-        body.spacing = 8;
++        NSMutableArray<UIView *> *identityItems = [NSMutableArray array];
++        if (!(available && first) && !_plUsesAccessibilityLayout) {
++            [identityItems addObject:[self plHomeAvatar:online waiting:!online && !offline]];
++        }
++        [identityItems addObject:identity];
++        if (pairing && !_plUsesAccessibilityLayout) [identityItems addObject:pair];
++        [identityItems addObject:more];
++        UIStackView *hostHeader = [[UIStackView alloc] initWithArrangedSubviews:identityItems];
++        hostHeader.alignment = UIStackViewAlignmentCenter;
++        hostHeader.spacing = 8;
++        if (identityItems.firstObject != identity) [hostHeader setCustomSpacing:14 afterView:identityItems.firstObject];
++
++        NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
++        if (canTryDesktop) [buttons addObject:desktop];
++        if (available) {
++            if ([self plCanChooseDisplayForHost:host]) {
++                UIButton *privacy = PLHomeButton(titles[3], @"pip", NO, NO);
++                [privacy addAction:[UIAction actionWithHandler:^(UIAction *action) {
++                    [weakSelf plShowPrivacyScreenForHost:host source:action.sender];
++                }] forControlEvents:UIControlEventTouchUpInside];
++                [buttons addObject:privacy];
++            }
++            [buttons addObject:library];
++        } else if (pairing && _plUsesAccessibilityLayout) {
++            [buttons addObject:pair];
++        }
++        BOOL wide = first && _plUsesWideHomeCard;
++        CGFloat buttonWidth = wide ? (_plHostCardWidth - 14) * 0.525 - 36 : _plHostCardWidth - 36;
++        UIStackView *body = [[UIStackView alloc] initWithArrangedSubviews:@[hostHeader]];
++        body.axis = UILayoutConstraintAxisVertical;
++        body.spacing = 14;
+@@ -1568,16 +1766,44 @@
+-        body.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(14, 14, 14, 14);
+-        NSArray *cardContents = host == hosts.firstObject ? @[cover, body] : @[body];
+-        UIStackView *card = [[UIStackView alloc] initWithArrangedSubviews:cardContents];
+-        card.axis = UILayoutConstraintAxisVertical;
+-        PLBentoSurface(card, PLClientSurface());
+-        if (!_plUsesBentoColumns || host == hosts.firstObject) {
+-            [_plHostCards addArrangedSubview:card];
+-        } else if (cardRow) {
+-            [cardRow addArrangedSubview:card];
+-            cardRow = nil;
+-        } else {
+-            cardRow = [[UIStackView alloc] initWithArrangedSubviews:@[card]];
+-            cardRow.spacing = 12;
+-            cardRow.alignment = UIStackViewAlignmentFill;
+-            cardRow.distribution = UIStackViewDistributionFillEqually;
+-            [_plHostCards addArrangedSubview:cardRow];
++        body.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(16, 18, 18, 18);
++        if (buttons.count) [body addArrangedSubview:[self plHomeCapsules:buttons availableWidth:buttonWidth]];
++
++        PLHomeCard *card = [[PLHomeCard alloc] initWithArrangedSubviews:@[body]];
++        card.axis = wide ? UILayoutConstraintAxisHorizontal : UILayoutConstraintAxisVertical;
++        card.available = available;
++        [card configureSurface];
++        if (first) {
++            UIButton *cover = [UIButton buttonWithType:UIButtonTypeCustom];
++            cover.clipsToBounds = YES;
++            cover.layer.cornerRadius = 18;
++            cover.layer.borderWidth = 1;
++            cover.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.18].CGColor;
++            cover.backgroundColor = PLAndroidColor(0x141518, 0x141518);
++            UIImageView *image = [[PLHomeCoverImageView alloc] initWithImage:[UIImage imageNamed:@"PLHostCover"]];
++            image.contentMode = UIViewContentModeScaleAspectFill;
++            image.userInteractionEnabled = NO;
++            image.translatesAutoresizingMaskIntoConstraints = NO;
++            [cover addSubview:image];
++            [NSLayoutConstraint activateConstraints:@[
++                [image.topAnchor constraintEqualToAnchor:cover.topAnchor],
++                [image.bottomAnchor constraintEqualToAnchor:cover.bottomAnchor],
++                [image.leadingAnchor constraintEqualToAnchor:cover.leadingAnchor],
++                [image.trailingAnchor constraintEqualToAnchor:cover.trailingAnchor],
++            ]];
++            cover.enabled = canTryDesktop || online;
++            cover.isAccessibilityElement = cover.enabled;
++            cover.accessibilityLabel = desktop.accessibilityLabel;
++            [cover addAction:[UIAction actionWithHandler:^(UIAction *action) { connect(action.sender, YES); }]
++                 forControlEvents:UIControlEventTouchUpInside];
++
++            UIView *inset = [UIView new];
++            cover.translatesAutoresizingMaskIntoConstraints = NO;
++            [inset addSubview:cover];
++            [NSLayoutConstraint activateConstraints:@[
++                [cover.topAnchor constraintEqualToAnchor:inset.topAnchor constant:10],
++                [cover.leadingAnchor constraintEqualToAnchor:inset.leadingAnchor constant:10],
++                [cover.trailingAnchor constraintEqualToAnchor:inset.trailingAnchor constant:wide ? -4 : -10],
++                [cover.bottomAnchor constraintEqualToAnchor:inset.bottomAnchor constant:wide ? -10 : -2],
++                wide ? [cover.heightAnchor constraintGreaterThanOrEqualToConstant:144] :
++                       [cover.heightAnchor constraintEqualToConstant:144],
++            ]];
++            [card insertArrangedSubview:inset atIndex:0];
++            if (wide) [body.widthAnchor constraintEqualToAnchor:card.widthAnchor multiplier:0.525].active = YES;
+@@ -1584,0 +1811 @@
++        [_plHostCards addArrangedSubview:card];
+@@ -1591,2 +1818 @@
+-    if (cardRow) [cardRow addArrangedSubview:[UIView new]];
+-    if (hostCardToReveal && !_plHome.hidden && self.viewIfLoaded.window && !_background) {
++    if (hostCardToReveal && !_plHome.hidden && !_plHomePage.hidden && self.viewIfLoaded.window && !_background) {
+@@ -1600 +1825,0 @@
+-    _plDesktopHostID = nil;
+@@ -1605,0 +1831,2 @@
++            _plDesktopHostID = nil;
++            _plPrivacyDisplayID = nil;
+@@ -1609,0 +1837 @@
++        _plDesktopHostID = nil;
+@@ -1612,0 +1841,2 @@
++    _plDesktopHostID = nil;
++    _plPrivacyDisplayID = nil;
+@@ -1673 +1903,2 @@
+-    history.popoverPresentationController.barButtonItem = _plHistory;
++    history.popoverPresentationController.sourceView = _plHistoryButton;
++    history.popoverPresentationController.sourceRect = _plHistoryButton.bounds;
+@@ -1688 +1919,8 @@
+-    TemporaryHost *host = _selectedHost;
++    [self plShowHostDisplaysForHost:_selectedHost privacySource:nil];
++}
++
++- (void)plShowPrivacyScreenForHost:(TemporaryHost *)host source:(UIView *)source {
++    [self plShowHostDisplaysForHost:host privacySource:source];
++}
++
++- (void)plShowHostDisplaysForHost:(TemporaryHost *)host privacySource:(UIView *)source {
+@@ -1710 +1948,3 @@
+-            if (owner->_selectedHost != host || ![route isEqualToString:host.activeAddress] ||
++            BOOL activePage = source ? (!owner->_selectedHost && !owner->_plHome.hidden && !owner->_plHomePage.hidden)
++                                     : owner->_selectedHost == host;
++            if (!activePage || ![route isEqualToString:host.activeAddress] ||
+@@ -1728,0 +1969,20 @@
++            if (source) {
++                BOOL hostBusy = host.currentGame.length && ![host.currentGame isEqualToString:@"0"];
++                for (NSInteger index = 0; index < inventory.count; index++) {
++                    MobileHostDisplay *display = [inventory displayAt:index];
++                    if (hostBusy || !display.managedVirtual || !display.deviceID.length) continue;
++                    owner->_plDesktopHostID = host.uuid;
++                    owner->_plPrivacyDisplayID = display.deviceID;
++                    [owner hostClicked:host view:source];
++                    return;
++                }
++                UIAlertController *notice = [UIAlertController alertControllerWithTitle:
++                    PLClientText(@"Privacy screen", @"隐私屏")
++                    message:hostBusy ? PLClientText(@"End the current session before opening the privacy screen.", @"请结束当前串流后再打开隐私屏。")
++                                     : PLClientText(@"The host did not publish a privacy screen.", @"主机未提供隐私屏。")
++                    preferredStyle:UIAlertControllerStyleAlert];
++                [notice addAction:[UIAlertAction actionWithTitle:PLClientText(@"OK", @"好")
++                    style:UIAlertActionStyleCancel handler:nil]];
++                [presenter presentViewController:notice animated:YES completion:nil];
++                return;
++            }
+@@ -1874,2 +2133,0 @@
+-    // Set the gesture
+-    [self.view addGestureRecognizer:self.revealViewController.panGestureRecognizer];
+@@ -2034,0 +2293,3 @@
++#if !TARGET_OS_TV
++    if (_plSettingsTab.selected) [_plSettingsPage saveSettings];
++#endif
+@@ -2048 +2309 @@
+-    [self.navigationController setNavigationBarHidden:NO animated:NO];
++    [self.navigationController setNavigationBarHidden:_selectedHost == nil animated:NO];
+@@ -2304,0 +2566 @@
++    [self.navigationController setNavigationBarHidden:NO animated:NO];
+--- a/Limelight/ViewControllers/SettingsViewController.m
++++ b/Limelight/ViewControllers/SettingsViewController.m
+@@ -11 +11,4 @@
+-#import "../PLAndroidTheme.h"
++#import "../PLAndroidHome.h"
++#import "../PLDiagnostics.h"
++#import "../PLUpdate.h"
++#import "Utils.h"
+@@ -34,0 +38 @@
++    NSArray<UIStackView *> *_plSettingsPairs;
+@@ -59,0 +64 @@
++    35000,
+@@ -95 +100 @@
+-        if (revealWidth > 0) {
++        if ([self.parentViewController isKindOfClass:SWRevealViewController.class] && revealWidth > 0) {
+@@ -101,2 +106,8 @@
+-        _settingsLeading.constant = MAX(16, self.view.safeAreaInsets.left + 8);
+-        _settingsWidth.constant = MAX(1, width - _settingsLeading.constant - 16);
++
++        _settingsLeading.constant = MAX(20, self.view.safeAreaInsets.left + 8);
++        _settingsWidth.constant = MAX(1, width - _settingsLeading.constant - 20);
++        BOOL stack = width < 360 || UIContentSizeCategoryIsAccessibilityCategory(self.traitCollection.preferredContentSizeCategory);
++        for (UIStackView *pair in _plSettingsPairs) {
++            UILayoutConstraintAxis axis = stack ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
++            if (pair.axis != axis) pair.axis = axis;
++        }
+@@ -189 +200 @@
+-    UIStackView *card = [[UIStackView alloc] initWithArrangedSubviews:@[heading]];
++    PLHomeCard *card = [[PLHomeCard alloc] initWithArrangedSubviews:@[heading]];
+@@ -194 +205,2 @@
+-    PLBentoSurface(card, PLClientSurface());
++    card.available = YES;
++    [card configureSurface];
+@@ -293,0 +306,37 @@
++}
++
++static UIStackView *PLSettingsPair(UIView *first, UIView *second) {
++    UIStackView *pair = [[UIStackView alloc] initWithArrangedSubviews:@[first, second]];
++    pair.distribution = UIStackViewDistributionFillEqually;
++    pair.spacing = 10;
++    return pair;
++}
++
++- (UIScrollView *)plBitratePresets {
++    UIScrollView *scroll = [UIScrollView new];
++    scroll.showsHorizontalScrollIndicator = NO;
++    UIStackView *chips = [UIStackView new];
++    chips.translatesAutoresizingMaskIntoConstraints = NO;
++    chips.spacing = 6;
++    __weak typeof(self) weakSelf = self;
++    for (NSNumber *bitrate in @[@10, @20, @35, @60, @100]) {
++        UIButton *chip = PLHomeButton([NSString stringWithFormat:@"%@ Mbps", bitrate], nil, NO, NO);
++        [chip addAction:[UIAction actionWithHandler:^(UIAction *action) {
++            SettingsViewController *settings = weakSelf;
++            if (!settings) return;
++            NSInteger index = [settings getSliderValueForBitrate:bitrate.integerValue * 1000];
++            [settings.bitrateSlider setValue:index animated:NO];
++            [settings.bitrateSlider sendActionsForControlEvents:UIControlEventValueChanged];
++            [settings saveVideoSettings];
++        }] forControlEvents:UIControlEventTouchUpInside];
++        [chips addArrangedSubview:chip];
++    }
++    [scroll addSubview:chips];
++    [NSLayoutConstraint activateConstraints:@[
++        [chips.leadingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.leadingAnchor],
++        [chips.trailingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.trailingAnchor],
++        [chips.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor],
++        [chips.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor],
++        [chips.heightAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.heightAnchor],
++    ]];
++    return scroll;
+@@ -295,0 +345,6 @@
++- (void)plSettingsUpdates { PLCheckUpdate(self); }
++- (void)plSettingsDiagnostics { PLConfirmDiagnosticUpload(self); }
++- (void)plSettingsConnectionGuide {
++    [Utils launchUrl:@"https://github.com/moonlight-stream/moonlight-docs/wiki/Troubleshooting"];
++}
++
+@@ -303 +358 @@
+-    UIStackView *picture = PLSettingsCard(PLClientText(@"Picture & network", @"画面与网络"));
++    UIStackView *picture = PLSettingsCard(PLClientText(@"Streaming quality", @"串流画质"));
+@@ -318,0 +374 @@
++    [picture addArrangedSubview:[self plBitratePresets]];
+@@ -341 +397 @@
+-    PLSettingsAddControl(advanced, PLClientText(@"Statistics overlay", @"串流统计"), self.statsOverlaySelector);
++
+@@ -362 +418,23 @@
+-    UIStackView *content = [[UIStackView alloc] initWithArrangedSubviews:@[picture, sound, touch, devices, advanced]];
++    UILabel *pageHeading = PLHomeLabel(PLClientText(@"Settings", @"设置"), 28, UIFontWeightMedium, UIFontTextStyleTitle1);
++    pageHeading.accessibilityTraits |= UIAccessibilityTraitHeader;
++    UIStackView *quickModes = PLSettingsPair(touch, sound);
++    UIStackView *streamStats = PLSettingsCard(PLClientText(@"Performance", @"性能"));
++    PLSettingsAddControl(streamStats, PLClientText(@"Statistics overlay", @"串流统计"), self.statsOverlaySelector);
++    UILabel *displayHeading = PLHomeLabel(PLClientText(@"Display", @"显示"), 12.5, UIFontWeightMedium, UIFontTextStyleCaption1);
++    displayHeading.accessibilityTraits |= UIAccessibilityTraitHeader;
++    UILabel *deviceHeading = PLHomeLabel(PLClientText(@"Devices", @"设备"), 12.5, UIFontWeightMedium, UIFontTextStyleCaption1);
++    deviceHeading.accessibilityTraits |= UIAccessibilityTraitHeader;
++    UIStackView *controlGrid = PLSettingsPair(advanced, streamStats);
++    UILabel *clientHeading = PLHomeLabel(PLClientText(@"Client", @"客户端"), 12.5, UIFontWeightMedium, UIFontTextStyleCaption1);
++    clientHeading.accessibilityTraits |= UIAccessibilityTraitHeader;
++    UIButton *updates = PLHomeButton(PLClientText(@"Check for updates", @"检查更新"), nil, NO, NO);
++    UIButton *diagnostics = PLHomeButton(PLClientText(@"Diagnostics", @"日志"), nil, NO, NO);
++    UIButton *guide = PLHomeButton(PLClientText(@"Connection guide", @"连接指南"), nil, NO, NO);
++    [updates addTarget:self action:@selector(plSettingsUpdates) forControlEvents:UIControlEventTouchUpInside];
++    diagnostics.accessibilityIdentifier = @"piulink.settings.diagnostics";
++    [diagnostics addTarget:self action:@selector(plSettingsDiagnostics) forControlEvents:UIControlEventTouchUpInside];
++    [guide addTarget:self action:@selector(plSettingsConnectionGuide) forControlEvents:UIControlEventTouchUpInside];
++    UIStackView *dock = PLSettingsPair(updates, diagnostics);
++    _plSettingsPairs = @[quickModes, controlGrid, dock];
++    UIStackView *content = [[UIStackView alloc] initWithArrangedSubviews:
++        @[pageHeading, picture, quickModes, displayHeading, controlGrid, deviceHeading, devices, clientHeading, dock, guide]];
+--- a/iPhone.storyboard
++++ b/iPhone.storyboard
+@@ -80 +80 @@
+-                <viewController id="rYd-e6-cQU" userLabel="Side Bar" customClass="SettingsViewController" sceneMemberID="viewController">
++                <viewController id="rYd-e6-cQU" userLabel="Side Bar" storyboardIdentifier="PiuLinkHomeSettings" customClass="SettingsViewController" sceneMemberID="viewController">
+--- a/iPad.storyboard
++++ b/iPad.storyboard
+@@ -56 +56 @@
+-                <viewController id="BsV-3c-455" customClass="SettingsViewController" sceneMemberID="viewController">
++                <viewController id="BsV-3c-455" storyboardIdentifier="PiuLinkHomeSettings" customClass="SettingsViewController" sceneMemberID="viewController">
+--- a/Limelight/Stream/StreamConfiguration.h
++++ b/Limelight/Stream/StreamConfiguration.h
+@@ -16,0 +17 @@
++@property (nonatomic) BOOL requiresPrivateDisplay;
+--- a/Limelight/Stream/StreamManager.m
++++ b/Limelight/Stream/StreamManager.m
+@@ -95,0 +96,4 @@
++    if (_config.requiresPrivateDisplay && !_config.accessPermit.length) {
++        [_callbacks launchFailed:@"主机未授权隐私屏串流。"];
++        return;
++    }
+@@ -112,0 +117,3 @@
++            } else if (_config.requiresPrivateDisplay && resuming &&
++                       (!inventory.exclusive || ![inventory.selectedDeviceID isEqualToString:displayID])) {
++                displayFailure = @"当前串流未在所选隐私屏上运行，请结束后再试。";
+@@ -121 +128 @@
+-                if (display) {
++                if (display && (!_config.requiresPrivateDisplay || display.managedVirtual)) {

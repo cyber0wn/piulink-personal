@@ -1,0 +1,92 @@
+PIULINK_STAGE = $$clean_path($$(PIULINK_CORE_STAGE))
+equals(TARGET, moonlight-common-c) {
+    original = $$clean_path($$_PRO_FILE_PWD_/moonlight-common-c/src)
+    staged = $$PIULINK_STAGE/src
+    staged_units =
+    for(unit, SOURCES) {
+        parent = $$dirname(unit)
+        equals(parent, $$original) {
+            SOURCES -= "$$unit"
+            staged_units += $$basename(unit)
+            SOURCES += "$$staged/$$basename(unit)"
+        }
+    }
+    !contains(staged_units, RtpVideoQueue.c): error("Missing staged PiuLink video receiver")
+    !contains(staged_units, VideoDepacketizer.c): error("Missing staged PiuLink depacketizer")
+    INCLUDEPATH = "$$staged" $$INCLUDEPATH
+}
+project_leaf = $$basename(_PRO_FILE_)
+equals(TEMPLATE, app):equals(project_leaf, app.pro) {
+    win32 {
+        rustlib = $$PIULINK_STAGE/target/release/piulink_stream_core.lib
+        CONFIG(debug, debug|release): common_config = debug
+        else: common_config = release
+        PRE_TARGETDEPS += "$$OUT_PWD/../moonlight-common-c/$$common_config/moonlight-common-c.lib"
+        INCLUDEPATH += "$$PIULINK_STAGE"
+        QMAKE_LFLAGS += /EXPORT:pl_block_reset /EXPORT:pl_block_accept /EXPORT:pl_block_entry
+        QMAKE_LFLAGS += /EXPORT:pl_client_pacer_vsync_target /EXPORT:pl_client_pacer_render_target
+        QMAKE_LFLAGS += /EXPORT:pl_client_auto_bitrate_startup /EXPORT:pl_client_auto_bitrate_new
+        QMAKE_LFLAGS += /EXPORT:pl_client_auto_bitrate_new_with_options
+        QMAKE_LFLAGS += /EXPORT:pl_client_auto_bitrate_observe /EXPORT:pl_client_auto_bitrate_free
+        QMAKE_LFLAGS += /EXPORT:pl_client_throughput_new /EXPORT:pl_client_throughput_observe /EXPORT:pl_client_throughput_free
+        QMAKE_LFLAGS += /EXPORT:pl_client_decoder_observe /EXPORT:pl_client_decoder_decoded /EXPORT:pl_client_decoder_attempt /EXPORT:pl_client_decoder_capabilities /EXPORT:pl_client_decoder_threads
+        QMAKE_LFLAGS += /EXPORT:pl_client_video_reconstruct_plan
+        QMAKE_LFLAGS += /EXPORT:pl_client_video_transition /EXPORT:pl_client_video_should_report_gap
+        QMAKE_LFLAGS += /EXPORT:pl_android_video_drop_frame_policy
+        QMAKE_LFLAGS += /EXPORT:pl_android_video_header_state
+        QMAKE_LFLAGS += /EXPORT:pl_android_video_packet_sequence
+        QMAKE_LFLAGS += /EXPORT:pl_android_video_final_gate
+        QMAKE_LFLAGS += /EXPORT:pl_android_video_reassembly_disposition
+        QMAKE_LFLAGS += /EXPORT:pl_client_audio_begin /EXPORT:pl_client_audio_sdl_submit
+        QMAKE_LFLAGS += /EXPORT:pl_audio_decode_input
+        QMAKE_LFLAGS += /EXPORT:pl_client_audio_sync_new /EXPORT:pl_client_audio_sync_first_packet
+        QMAKE_LFLAGS += /EXPORT:pl_client_audio_sync_timeout /EXPORT:pl_client_audio_sync_should_drop
+        QMAKE_LFLAGS += /EXPORT:pl_client_audio_sync_pending_packets /EXPORT:pl_client_audio_sync_free
+        QMAKE_LFLAGS += /EXPORT:pl_audio_queue_new /EXPORT:pl_audio_queue_add
+        QMAKE_LFLAGS += /EXPORT:pl_audio_queue_pop /EXPORT:pl_audio_queue_free
+        QMAKE_LFLAGS += /EXPORT:pl_client_soundio_score /EXPORT:pl_client_soundio_write
+        QMAKE_LFLAGS += /EXPORT:pl_client_connection_start /EXPORT:pl_client_connection_unwind
+        QMAKE_LFLAGS += /EXPORT:pl_client_host_route_mask /EXPORT:pl_client_host_match /EXPORT:pl_client_host_defer_manual /EXPORT:pl_client_host_accept
+        QMAKE_LFLAGS += /EXPORT:pl_client_termination_signal /EXPORT:pl_client_termination_classify
+        QMAKE_LFLAGS += /EXPORT:pl_write_key /EXPORT:pl_pointer_relative /EXPORT:pl_pad_write /EXPORT:pl_batch_input
+        QMAKE_LFLAGS += /EXPORT:pl_android_input_worker
+        QMAKE_LFLAGS += /EXPORT:pl_client_control_seal /EXPORT:pl_client_control_open /EXPORT:pl_opus_crypt
+        QMAKE_LFLAGS += /EXPORT:pl_control_poll_plan /EXPORT:pl_control_poll_timeout
+        QMAKE_LFLAGS += /EXPORT:pl_control_timeout_result /EXPORT:pl_enet_wait
+        QMAKE_LFLAGS += /EXPORT:pl_feedback_kind /EXPORT:pl_feedback_parse /EXPORT:pl_feedback_can_collapse
+        QMAKE_LFLAGS += /EXPORT:pl_feedback_hdr
+        QMAKE_LFLAGS += /EXPORT:pl_client_control_route
+        QMAKE_LFLAGS += /EXPORT:pl_client_loss_feedback /EXPORT:pl_client_request_idr
+        QMAKE_LFLAGS += /EXPORT:pl_client_request_invalidation
+        QMAKE_LFLAGS += /EXPORT:pl_video_receive_state_new /EXPORT:pl_video_receive_state_free
+        QMAKE_LFLAGS += /EXPORT:pl_video_receive_poll_timeout /EXPORT:pl_video_receive_first_packet
+        QMAKE_LFLAGS += /EXPORT:pl_video_receive_frame_complete /EXPORT:pl_video_receive_no_frame_expired
+        QMAKE_LFLAGS += /EXPORT:pl_video_receive_has_first_packet
+        QMAKE_LFLAGS += /EXPORT:pl_client_video_loss_reset /EXPORT:pl_client_video_loss_seen
+        QMAKE_LFLAGS += /EXPORT:pl_client_video_loss_delivered /EXPORT:pl_client_video_loss_complete
+        QMAKE_LFLAGS += /EXPORT:pl_client_video_loss_take
+        QMAKE_LFLAGS += /EXPORT:pl_client_render_color_plan
+        QMAKE_LFLAGS += /EXPORT:pl_client_opus_sdp
+        QMAKE_LFLAGS += /EXPORT:pl_client_bridge_command
+        QMAKE_LFLAGS += /EXPORT:pl_client_bridge_virtual_gamepad
+        QMAKE_LFLAGS += /EXPORT:pl_client_stream_menu_show /EXPORT:pl_client_stream_bar_draw
+        QMAKE_LFLAGS += /EXPORT:pl_client_pair
+        QMAKE_LFLAGS += /EXPORT:pl_client_headless_route /EXPORT:pl_client_headless_event
+        QMAKE_LFLAGS += /EXPORT:pl_client_rtsp_tcp
+        QMAKE_LFLAGS += /EXPORT:pl_client_rtsp_seal /EXPORT:pl_client_rtsp_open
+        QMAKE_LFLAGS += /EXPORT:pl_client_rtsp_handshake /EXPORT:pl_client_rtsp_video_format
+        QMAKE_LFLAGS += /EXPORT:pl_client_rtsp_description /EXPORT:pl_client_rtsp_setup_metadata
+        QMAKE_LFLAGS += /EXPORT:pl_client_rtsp_enet
+        QMAKE_LFLAGS += /EXPORT:pl_client_rtsp_request
+        QMAKE_LFLAGS += /EXPORT:pl_client_sdp_offer
+        LIBS += "$$rustlib" ntdll.lib userenv.lib ws2_32.lib dbghelp.lib synchronization.lib user32.lib gdi32.lib
+    } else {
+        rustlib = $$PIULINK_STAGE/target/release/libpiulink_stream_core.a
+        LIBS += "$$rustlib" -ldl -lpthread -lm
+    }
+    PRE_TARGETDEPS += "$$rustlib"
+    for(symbol, $$list(pl_frame_stage pl_video_recover pl_audio_recover pl_rtsp_parse pl_nal_fragment_policy)) {
+        win32: QMAKE_LFLAGS += /EXPORT:$$symbol
+        else: QMAKE_LFLAGS += -Wl,--export-dynamic-symbol=$$symbol
+    }
+}

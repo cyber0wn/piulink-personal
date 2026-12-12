@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <FileVersion>1.0.1.0</FileVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Retained only for the archived activation service's historical tests. -->
+    <Compile Include="../../../../packages/rendezvous/DeviceProof.cs" Link="Access/DeviceProof.cs" />
+    <Compile Include="../../../../packages/rendezvous/DeviceAccessProtocol.cs" Link="Access/DeviceAccessProtocol.cs" />
+    <Compile Remove="Activation\ActivationReceiptVerifier.cs" />
+  </ItemGroup>
+</Project>

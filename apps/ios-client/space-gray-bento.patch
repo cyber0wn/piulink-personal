@@ -1,0 +1,97 @@
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -93,0 +94 @@
++    BOOL _plUsesBentoColumns;
+@@ -390,0 +392 @@
++    BOOL returningToComputers = _plHome.hidden;
+@@ -392,0 +395 @@
++    if (returningToComputers) PLAnimateBentoEntrance(_plHostCards, 0.25, 8);
+@@ -1359 +1362 @@
+-    _plHomeTabs.backgroundColor = PLClientSurface();
++    PLBentoSurface(_plHomeTabs, PLClientRail());
+@@ -1383,0 +1387,10 @@
++    UIEdgeInsets insets = self.view.safeAreaInsets;
++    CGFloat cardWidth = size.width - insets.left - insets.right - (usesRail ? 96 : 0);
++    BOOL useColumns = cardWidth >= 660 &&
++        !UIContentSizeCategoryIsAccessibilityCategory(self.traitCollection.preferredContentSizeCategory);
++    if (useColumns != _plUsesBentoColumns) {
++        _plUsesBentoColumns = useColumns;
++        dispatch_async(dispatch_get_main_queue(), ^{
++            if (!self->_plHome.hidden && self.viewIfLoaded.window) [self plRefreshHostCards];
++        });
++    }
+@@ -1423,0 +1437 @@
++    UIColor *originalBorder = [UIColor colorWithWhite:0.5 alpha:0.24];
+@@ -1428 +1442,2 @@
+-        outlinedCard.layer.borderWidth = 0;
++        outlinedCard.layer.borderColor = originalBorder.CGColor;
++        outlinedCard.layer.borderWidth = 1;
+@@ -1461,0 +1477 @@
++    UIStackView *cardRow = nil;
+@@ -1484 +1500 @@
+-        detail.textColor = host.state == StateOnline ? PLClientAccent() : PLClientMuted();
++        detail.textColor = host.state == StateOnline ? PLClientOnline() : PLClientMuted();
+@@ -1519,4 +1535,13 @@
+-        card.backgroundColor = PLClientSurface();
+-        card.layer.cornerRadius = 16;
+-        card.clipsToBounds = YES;
+-        [_plHostCards addArrangedSubview:card];
++        PLBentoSurface(card, PLClientSurface());
++        if (!_plUsesBentoColumns || host == hosts.firstObject) {
++            [_plHostCards addArrangedSubview:card];
++        } else if (cardRow) {
++            [cardRow addArrangedSubview:card];
++            cardRow = nil;
++        } else {
++            cardRow = [[UIStackView alloc] initWithArrangedSubviews:@[card]];
++            cardRow.spacing = 12;
++            cardRow.alignment = UIStackViewAlignmentFill;
++            cardRow.distribution = UIStackViewDistributionFillEqually;
++            [_plHostCards addArrangedSubview:cardRow];
++        }
+@@ -1528,0 +1554 @@
++    if (cardRow) [cardRow addArrangedSubview:[UIView new]];
+--- a/Limelight/ViewControllers/SettingsViewController.m
++++ b/Limelight/ViewControllers/SettingsViewController.m
+@@ -194,2 +194 @@
+-    card.backgroundColor = PLClientSurface();
+-    card.layer.cornerRadius = 16;
++    PLBentoSurface(card, PLClientSurface());
+--- a/Limelight/ViewControllers/StreamFrameViewController.m
++++ b/Limelight/ViewControllers/StreamFrameViewController.m
+@@ -277,2 +277,2 @@
+-    button.backgroundColor = PLStreamColor(selected ? 0x28453f : 0x262e32, 1);
+-    button.layer.borderColor = PLStreamColor(selected ? 0x548c7f : 0x394448, 1).CGColor;
++    button.backgroundColor = PLStreamColor(selected ? 0x3e4149 : 0x2a2c32, 1);
++    button.layer.borderColor = PLStreamColor(selected ? 0x6c707b : 0x34363c, 1).CGColor;
+@@ -308 +308 @@
+-    label.textColor = PLStreamColor(0xe5eff5, 1);
++    label.textColor = PLStreamColor(0xf4f4f6, 1);
+@@ -322 +322 @@
+-    toggle.onTintColor = PLStreamColor(0x548c7f, 1);
++    toggle.onTintColor = PLStreamColor(0x6c707b, 1);
+@@ -363 +363 @@
+-    _streamMenuPanel.layer.borderColor = PLStreamColor(0x627b78, 0.32).CGColor;
++    _streamMenuPanel.layer.borderColor = PLStreamColor(0x8b8d97, 0.32).CGColor;
+@@ -372,3 +372,3 @@
+-    _streamMenuBackground.colors = @[(__bridge id)PLStreamColor(0x253c3b, 0.98).CGColor,
+-                                     (__bridge id)PLStreamColor(0x192428, 0.98).CGColor,
+-                                     (__bridge id)PLStreamColor(0x15191c, 0.98).CGColor];
++    _streamMenuBackground.colors = @[(__bridge id)PLStreamColor(0x23252a, 0.98).CGColor,
++                                     (__bridge id)PLStreamColor(0x1c1e22, 0.98).CGColor,
++                                     (__bridge id)PLStreamColor(0x151619, 0.98).CGColor];
+@@ -477,2 +477,2 @@
+-    control.backgroundColor = PLStreamColor(0x262e32, 1);
+-    control.selectedSegmentTintColor = PLStreamColor(0x28453f, 1);
++    control.backgroundColor = PLStreamColor(0x2a2c32, 1);
++    control.selectedSegmentTintColor = PLStreamColor(0x3e4149, 1);
+@@ -668 +668 @@
+-        configuration.baseForegroundColor = selected ? UIColor.whiteColor : PLStreamColor(0xb7cbd1, 1);
++        configuration.baseForegroundColor = selected ? UIColor.whiteColor : PLStreamColor(0xb4b6be, 1);
+@@ -747,2 +747,4 @@
+-    _streamMenuPanel.transform = CGAffineTransformMakeTranslation(-CGRectGetMaxX(_streamMenuPanel.frame), 0);
+-    [UIView animateWithDuration:UIAccessibilityIsReduceMotionEnabled() ? 0 : 0.18 animations:^{
++    BOOL reduceMotion = UIAccessibilityIsReduceMotionEnabled();
++    _streamMenuPanel.transform = reduceMotion ? CGAffineTransformIdentity : CGAffineTransformMakeTranslation(-24, 0);
++    [UIView animateWithDuration:reduceMotion ? 0 : 0.23 delay:0 usingSpringWithDamping:0.93
++         initialSpringVelocity:0.3 options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction animations:^{

@@ -1,0 +1,87 @@
+--- a/Limelight/Stream/StreamConfiguration.h
++++ b/Limelight/Stream/StreamConfiguration.h
+@@ -16,4 +16,5 @@
+ @property (nonatomic, copy) NSDictionary<NSString *, NSNumber *> *videoModeDefaultsAtReconnect;
+ @property (nonatomic) BOOL useSharedRustClient;
++@property (nonatomic) uint16_t companionPort;
+ #endif
+ @property unsigned short httpsPort;
+--- a/Limelight/Stream/StreamManager.m
++++ b/Limelight/Stream/StreamManager.m
+@@ -106,4 +106,5 @@
+         NSString *request = NSUUID.UUID.UUIDString.lowercaseString;
+         NSString *address = [Utils addressPortStringToAddress:_config.host];
++        const uint16_t companionPort = _config.companionPort;
+         NSData *certificate = [CryptoManager readCertFromFile];
+         NSData *key = [CryptoManager readKeyFromFile];
+@@ -111,6 +112,6 @@
+         BOOL exclusive = NO;
+         NSString *displayFailure = nil;
+-        if (!error && _config.accessPermit.length && (resuming || displayID.length)) {
+-            MobileDisplayInventory *inventory = MobileReadDisplayInventory(address, pin, certificate, key, &error);
++        if (!error && companionPort && _config.accessPermit.length && (resuming || displayID.length)) {
++            MobileDisplayInventory *inventory = MobileReadDisplayInventory(address, companionPort, pin, certificate, key, &error);
+             if (!inventory) {
+                 displayFailure = @"无法核对主机屏幕。请检查连接后重试。";
+@@ -130,6 +131,6 @@
+             }
+         }
+-        BOOL ready = !error && !displayFailure && _config.accessPermit.length &&
+-            MobilePrepareDesktopOnDisplay(address, pin, certificate, key, _config.accessPermit, request,
++        BOOL ready = !error && !displayFailure && companionPort && _config.accessPermit.length &&
++            MobilePrepareDesktopOnDisplay(address, companionPort, pin, certificate, key, _config.accessPermit, request,
+                                           displayID, exclusive, &error);
+         _config.accessPermit = nil;
+@@ -141,5 +142,5 @@
+         _config.preparedRequest = request;
+         releaseDesktop = ^{
+-            if (!MobileAbortDesktop(address, pin, certificate, key, request, NULL)) {
++            if (!MobileAbortDesktop(address, companionPort, pin, certificate, key, request, NULL)) {
+                 Log(LOG_W, @"Host did not confirm release of the unused PiuLink desktop lease.");
+             }
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -753,7 +753,9 @@
+             self->_awaitingAccess = NO;
+             if (!grant || self->_selectedHost != host || config != self->_streamConfig ||
+-                ![address isEqual:host.activeAddress]) return;
++                ![address isEqual:host.activeAddress] || ![config.host isEqual:grant.gameStreamRoute] ||
++                config.httpsPort != grant.gameStreamHTTPSPort || !grant.companionPort) return;
+             config.serverCert = grant.certificate;
+             config.accessPermit = grant.permit;
++            config.companionPort = grant.companionPort;
+             [self performSegueWithIdentifier:@"createStreamFrame" sender:nil];
+         };
+@@ -761,4 +763,5 @@
+         _pendingGrant = nil;
+         if (cached && host == _grantHost && [_grantAddress isEqual:address] &&
++            [config.host isEqual:cached.gameStreamRoute] && config.httpsPort == cached.gameStreamHTTPSPort &&
+             NSProcessInfo.processInfo.systemUptime - _grantTime < 25) { launch(cached); return; }
+         _awaitingAccess = YES;
+@@ -1503,4 +1506,6 @@
+     _plLoadingHostDisplays = YES;
+     NSString *route = [host.activeAddress copy];
++    NSString *hostID = [host.uuid copy];
++    uint16_t httpsPort = host.httpsPort;
+     NSData *serverCertificate = host.serverCert;
+     __weak typeof(self) weakSelf = self;
+@@ -1509,7 +1514,10 @@
+         NSString *pin = MobileCertificatePin(serverCertificate, &error);
+         NSString *address = [Utils addressPortStringToAddress:route];
+-        MobileDisplayInventory *inventory = pin
+-            ? MobileReadDisplayInventory(address, pin, [CryptoManager readCertFromFile], [CryptoManager readKeyFromFile], &error)
+-            : nil;
++        NSData *certificate = [CryptoManager readCertFromFile];
++        NSData *key = [CryptoManager readKeyFromFile];
++        uint16_t companionPort = pin
++            ? PLResolveCompanionPort(address, httpsPort, hostID, pin, certificate, key, &error) : 0;
++        MobileDisplayInventory *inventory = companionPort
++            ? MobileReadDisplayInventory(address, companionPort, pin, certificate, key, &error) : nil;
+         dispatch_async(dispatch_get_main_queue(), ^{
+             MainFrameViewController *owner = weakSelf;
+@@ -1517,4 +1525,5 @@
+             owner->_plLoadingHostDisplays = NO;
+             if (owner->_selectedHost != host || ![route isEqualToString:host.activeAddress] ||
++                httpsPort != host.httpsPort || ![hostID isEqualToString:host.uuid] ||
+                 ![serverCertificate isEqualToData:host.serverCert] || !owner.viewIfLoaded.window) return;
+             UIViewController *presenter = [owner activeViewController];

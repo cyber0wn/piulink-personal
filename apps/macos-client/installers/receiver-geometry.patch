@@ -1,0 +1,111 @@
+diff --git a/app/streaming/video/decoder.h b/app/streaming/video/decoder.h
+--- a/app/streaming/video/decoder.h
++++ b/app/streaming/video/decoder.h
+@@ -5,6 +5,7 @@
+ #include "settings/streamingpreferences.h"
+
+ #define SDL_CODE_FRAME_READY 0
++#define SDL_CODE_VIDEO_SIZE_CHANGED 110
+
+ #define MAX_SLICES 4
+
+diff --git a/app/streaming/video/ffmpeg.cpp b/app/streaming/video/ffmpeg.cpp
+index 6e1f806..74eb0c0 100644
+--- a/app/streaming/video/ffmpeg.cpp
++++ b/app/streaming/video/ffmpeg.cpp
+@@ -3,6 +3,7 @@
+ #include "streaming/session.h"
+
+ #include <h264_stream.h>
++#include <cstdio>
+
+ extern "C" {
+ #include <libavutil/mastering_display_metadata.h>
+@@ -1579,6 +1580,9 @@ int FFmpegVideoDecoder::decoderThreadProcThunk(void *context)
+
+ void FFmpegVideoDecoder::decoderThreadProc()
+ {
++    QSize lastFrameSize;
++    static const bool reportLiveStreamMode = qgetenv("PIULINK_REPORT_LIVE_STREAM_MODE") == "1";
++    static SDL_atomic_t liveStreamModeReported = {};
+     while (!SDL_AtomicGet(&m_DecoderThreadShouldQuit)) {
+         if (m_FramesIn == m_FramesOut) {
+             VIDEO_FRAME_HANDLE handle;
+@@ -1615,6 +1619,29 @@ void FFmpegVideoDecoder::decoderThreadProc()
+                     SDL_assert(m_FrameInfoQueue.size() == m_FramesIn - m_FramesOut);
+                     m_FramesOut++;
+
++                    if (reportLiveStreamMode && frame->format == AV_PIX_FMT_VIDEOTOOLBOX &&
++                            (m_VideoFormat & (VIDEO_FORMAT_MASK_H264 | VIDEO_FORMAT_MASK_H265)) &&
++                            SDL_AtomicCAS(&liveStreamModeReported, 0, 1)) {
++                        std::fputs("PIULINK_LIVE_STREAM_MODE_READY\n", stdout);
++                        std::fflush(stdout);
++                    }
++
++                    // VideoToolbox can decode a changed sequence in place. Report the visible
++                    // size for input mapping without interrupting video or asking for a keyframe.
++                    const QSize frameSize(frame->width, frame->height);
++                    if (frame->format == AV_PIX_FMT_VIDEOTOOLBOX && frameSize != lastFrameSize &&
++                            frame->width > 0 && frame->width <= 8192 &&
++                            frame->height > 0 && frame->height <= 8192) {
++                        SDL_Event event = {};
++                        event.type = SDL_USEREVENT;
++                        event.user.code = SDL_CODE_VIDEO_SIZE_CHANGED;
++                        event.user.data1 = reinterpret_cast<void*>(static_cast<uintptr_t>(frame->width));
++                        event.user.data2 = reinterpret_cast<void*>(static_cast<uintptr_t>(frame->height));
++                        if (SDL_PushEvent(&event) == 1) {
++                            lastFrameSize = frameSize;
++                        }
++                    }
++
+                     // Attach HDR metadata to the frame if it's not already present. We will defer to
+                     // any metadata contained in the bitstream itself since that is guaranteed to be
+                     // correctly synchronized to each frame, unlike our async HDR metadata message.
+diff --git a/app/streaming/session.cpp b/app/streaming/session.cpp
+--- a/app/streaming/session.cpp
++++ b/app/streaming/session.cpp
+@@ -2008,6 +2008,11 @@
+                 if (m_VideoDecoder != nullptr) {
+                     m_VideoDecoder->renderFrameOnMainThread();
+                 }
++                break;
++            case SDL_CODE_VIDEO_SIZE_CHANGED:
++                m_ActiveVideoWidth = static_cast<int>(reinterpret_cast<uintptr_t>(event.user.data1));
++                m_ActiveVideoHeight = static_cast<int>(reinterpret_cast<uintptr_t>(event.user.data2));
++                m_InputHandler->setStreamDimensions(m_ActiveVideoWidth, m_ActiveVideoHeight);
+                 break;
+             case SDL_CODE_FLUSH_WINDOW_EVENT_BARRIER:
+                 m_FlushingWindowEventsRef--;
+diff --git a/app/streaming/input/input.h b/app/streaming/input/input.h
+--- a/app/streaming/input/input.h
++++ b/app/streaming/input/input.h
+@@ -58,6 +58,8 @@
+     ~SdlInputHandler();
+
+     void setWindow(SDL_Window* window);
++
++    void setStreamDimensions(int width, int height);
+
+     void handleKeyEvent(SDL_KeyboardEvent* event);
+
+diff --git a/app/streaming/input/input.cpp b/app/streaming/input/input.cpp
+--- a/app/streaming/input/input.cpp
++++ b/app/streaming/input/input.cpp
+@@ -416,6 +416,17 @@
+     updateKeyboardGrabState();
+ }
+
++void SdlInputHandler::setStreamDimensions(int width, int height)
++{
++    if (m_StreamWidth == width && m_StreamHeight == height) {
++        return;
++    }
++
++    m_StreamWidth = width;
++    m_StreamHeight = height;
++    updatePointerRegionLock();
++}
++
+ void SdlInputHandler::handleTouchFingerEvent(SDL_TouchFingerEvent* event)
+ {
+ #if SDL_VERSION_ATLEAST(2, 0, 10)

@@ -1,0 +1,37 @@
+--- a/Limelight/Stream/Connection.m
++++ b/Limelight/Stream/Connection.m
+@@ -305 +305,2 @@
+-static bool receivedRustAudio;
++static bool queuedRustAudio;
++static bool queuedNonSilentRustAudio;
+@@ -310 +311,2 @@
+-    receivedRustAudio = false;
++    queuedRustAudio = false;
++    queuedNonSilentRustAudio = false;
+@@ -318,10 +320,16 @@
+-    if (SDL_GetQueuedAudioSize(audioDevice) < (uint32_t)audioFrameSize * 5) {
+-        if (SDL_QueueAudio(audioDevice, samples, (uint32_t)audioFrameSize) == 0 && !receivedRustAudio) {
+-            for (size_t index = 0; index < count; index++) {
+-                if (!samples[index]) continue;
+-                receivedRustAudio = true;
+-                @autoreleasepool { NSLog(@"PiuLink shared Rust client queued stereo PCM"); }
+-                break;
+-            }
+-        }
+-    }
++    if (SDL_GetQueuedAudioSize(audioDevice) >= (uint32_t)audioFrameSize * 5) return;
++    if (SDL_QueueAudio(audioDevice, samples, (uint32_t)audioFrameSize) != 0) return;
++    if (queuedNonSilentRustAudio) return;
++
++    for (size_t index = 0; index < count; index++) {
++        if (samples[index] == 0) continue;
++        queuedNonSilentRustAudio = true;
++        break;
++    }
++    if (!queuedRustAudio || queuedNonSilentRustAudio) {
++        @autoreleasepool {
++            NSLog(@"PiuLink shared Rust client queued %@ stereo PCM",
++                  queuedNonSilentRustAudio ? @"non-silent" : @"silent");
++        }
++    }
++    queuedRustAudio = true;

@@ -1,0 +1,32 @@
+[package]
+name = "piulink-stream-core"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+path = "lib.rs"
+crate-type = ["staticlib"]
+
+[dependencies]
+aes-gcm = { version = "0.10.3", default-features = false, features = ["aes"] }
+cbc = "0.1.2"
+piulink-wire = { path = "../wire" }
+roxmltree = { version = "0.21.2", default-features = false }
+sha1 = "0.10"
+sha2 = "0.10"
+subtle = "2"
+zeroize = "1"
+
+[target.'cfg(not(target_env = "ohos"))'.dependencies]
+piulink-client-core = { path = "../../client-core" }
+piulink-client-engine = { path = "../../client-engine" }
+piulink-tunnel = { path = "../../tunnel" }
+
+[profile.release]
+panic = "abort"
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"

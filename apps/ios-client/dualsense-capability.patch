@@ -1,0 +1,11 @@
+--- a/Limelight/Input/ControllerSupport.m
++++ b/Limelight/Input/ControllerSupport.m
+@@ -574,6 +574,8 @@
+             if (@available(iOS 14.5, tvOS 14.5, *)) {
+                 if ([controller.extendedGamepad isKindOfClass:[GCDualSenseGamepad class]]) {
+                     type = LI_CTYPE_PS;
++                    // Foundation Sunshine identifies a physical DualSense separately from PCM haptics.
++                    capabilities |= 0x0400;
+                 }
+             }
+             

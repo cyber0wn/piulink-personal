@@ -1,0 +1,6 @@
+<resources>
+    <item name="home_settings_content" type="id" />
+    <item name="fluid_spring_tag" type="id" />
+    <item name="fluid_press_spring_tag" type="id" />
+    <item name="fluid_dialog_attached_tag" type="id" />
+</resources>

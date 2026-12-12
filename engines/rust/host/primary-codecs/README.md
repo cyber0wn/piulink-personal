@@ -1,0 +1,9 @@
+# Windows Host primary codec worker
+
+The Rust Host starts a dedicated FFmpeg process for its NVENC, Media Foundation and CPU video paths. The independent AMF/QSV worker and the desktop capture executable remain in their original roles.
+
+The bundled primary FFmpeg 8.1.2 uses GPL version 2 or later. Its exact patched source tree is under `ffmpeg/` in the adjacent vendor corresponding-source archive. The primary worker's compile configuration, nv-codec-headers with their notices, x264 and x265 source archives, the matching conda-forge build recipes, and third-party licenses are in `primary-source.tar.xz`. `dependencies.json` records the upstream sources and exact Windows DLL hashes. SVT-AV1 and Opus retain their respective upstream licenses. Microsoft runtime files are supplied under the Visual Studio redistributable terms.
+
+To build, use an x64 MSVC developer shell and MSYS2 with make, NASM and UCRT64 pkgconf. Provide the validated vendor runtime directory with its FFmpeg source archive, the nv-codec-headers checkout at `33a9ede8d9914299d9262539c576a15bd0a19621`, and a conda-forge Windows prefix containing the four builds in `dependencies.json`. Keep their extracted conda package caches to supply licenses and recipes. Run `Build-PrimaryCodecs.ps1` with the vendor directory, prefix, headers, MSYS root, VC redistributable directory and a fresh output directory. Pass the resulting `runtime/ffmpeg.exe` to `Stage-WindowsDevelopmentHost.ps1` with the vendor directory and Rust binaries. For an offline build, point `-ArchiveDirectory` at the two previously verified x264 and x265 source archives.
+
+The source archive also contains the standalone `build.sh`; run it with `FFMPEG_SOURCE CONDA_LIBRARY NV_HEADERS OUTPUT` in MSYS2 to rebuild the FFmpeg binary. The enabled parsers and bitstream filters support Host packet filtering for NVIDIA H.264 and HEVC. Keep x86 assembly enabled for desktop pixel conversion.

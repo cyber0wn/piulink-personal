@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="no_presentation_browser">No browser is available to open this presentation.</string>
+    <string name="device_access_password">Connection password</string>
+    <string name="device_access_password_wrong">Incorrect password</string>
+    <string name="device_access_rate_limited">Too many attempts. Try again in a minute.</string>
+    <string name="device_access_invite_first">Open an invitation from the computer to connect.</string>
+    <string name="device_request_owner">Request host approval</string>
+    <string name="device_host_identity">Host identity</string>
+    <string name="device_verify_host">Compare %1$s with the host ID shown on the computer. Continue only if both match.</string>
+    <string name="device_match">IDs match</string>
+    <string name="device_owner_declined">The host declined this connection or the request expired.</string>
+    <string name="device_connection_warning">Remote control is active. Beware of impersonation. Never transfer funds or share verification codes.</string>
+    <string name="device_trusted_session">Trusted device</string>
+    <string name="device_once_session">Allowed once</string>
+    <string name="device_password_session">Password verified</string>
+    <string name="access_password_hint">Optional on a local network with host approval</string>
+    <string name="access_show">Show</string>
+    <string name="access_hide">Hide</string>
+    <string name="access_fraud_tip">Only connect to someone you know. Never share a verification code during a remote session.</string>
+    <string name="direct_host_unavailable">The host did not reply. Check its address and retry.</string>
+    <string name="connection_this_device">This device</string>
+    <string name="connection_safety_title">Before you connect</string>
+    <string name="privacy_screen_prompt">Only the virtual display on %1$s will be active. Physical monitors will be restored when you disconnect.</string>
+    <string name="device_approval_timeout">Host approval timed out. Enter the connection password to continue or request approval again.</string>
+    <string name="device_approval_no_reply">No approval reply from the host. Enter the connection password to continue or request approval again.</string>
+    <string name="drawer_shortcuts">Show bottom shortcut bar</string>
+    <string name="shortcut_position">Shortcut position</string>
+    <string name="stream_cursor_size">Touchpad cursor size</string>
+    <string name="scan_invite_qr">Scan invitation QR code</string>
+    <string name="invalid_invite_qr">This QR code is not a PiuLink invitation.</string>
+    <string name="pair_busy_retry">The host is busy (429). Close any other pairing request, wait a moment and try again.</string>
+    <string name="save_desktop_cover">Use desktop as device cover</string>
+    <string name="cover_saved">Device cover saved</string>
+    <string name="cover_failed">Could not save the current frame</string>
+    <string name="device_actions">Device actions</string>
+    <string name="display_theme">Appearance</string>
+    <string-array name="display_theme_names"><item>Light</item><item>Dark</item></string-array>
+    <string-array name="display_theme_values" translatable="false"><item>light</item><item>dark</item></string-array>
+    <string name="device_access_unavailable">The host could not authorize this connection. Check that PiuLink is open on the PC, then retry.</string>
+    <string name="device_access_required_upgrade">Device authorization is not enabled on this host. Upgrade PiuLink on the host and try again.</string>
+    <string name="scan_invite_hint">Point the camera at the invitation QR code on the PC you want to connect to.</string>
+    <string name="two_shortcut_rows">Two shortcut rows</string>
+    <string name="use_pc_keyboard">Use built-in PC keyboard</string>
+    <string name="hide_pc_keyboard">Hide keyboard</string>
+    <string name="pc_space_key">Space</string>
+</resources>

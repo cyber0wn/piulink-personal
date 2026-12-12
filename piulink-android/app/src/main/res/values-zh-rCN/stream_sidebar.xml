@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stream_section_display">显示与画质</string>
+    <string name="stream_section_input">输入</string>
+    <string name="stream_section_session">串流会话</string>
+    <string name="stream_bitrate_applying">正在应用</string>
+    <string name="stream_bitrate_value">%1$.1f Mbps</string>
+    <string name="stream_bitrate_apply">应用</string>
+    <string name="stream_bitrate_restore">恢复</string>
+    <string name="stream_bitrate_failed">被控端未确认码率设置。</string>
+</resources>

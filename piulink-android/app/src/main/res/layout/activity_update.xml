@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:fitsSystemWindows="true" android:background="@color/piulink_background">
+    <include layout="@layout/connection_top_bar"/>
+    <ScrollView android:layout_width="match_parent" android:layout_height="match_parent">
+        <com.limelight.piulink.FormColumn android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal" android:orientation="vertical"
+            android:paddingHorizontal="@dimen/home_page_gutter" android:paddingVertical="24dp">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/check_for_update" android:textSize="24sp" android:textColor="@color/home_ink"
+                android:fontFamily="sans-serif-medium"/>
+            <TextView android:id="@+id/installedVersion" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:textColor="@color/home_muted" android:textSize="15sp"/>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:layout_marginTop="24dp" android:background="@drawable/bg_home_add" android:padding="20dp">
+                <ProgressBar android:id="@+id/updateBusy" style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent" android:layout_height="wrap_content" android:indeterminate="true" android:visibility="gone"/>
+                <TextView android:id="@+id/updateStatus" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:textSize="16sp" android:textColor="@color/home_ink" android:lineSpacingExtra="2dp" android:accessibilityLiveRegion="polite"/>
+                <Button android:id="@+id/updateAction" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp" android:background="@drawable/bg_home_desktop" android:minHeight="48dp"
+                    android:paddingHorizontal="18dp" android:textColor="@color/home_desktop_text" android:textAllCaps="false" android:visibility="gone"/>
+            </LinearLayout>
+        </com.limelight.piulink.FormColumn>
+    </ScrollView>
+</LinearLayout>

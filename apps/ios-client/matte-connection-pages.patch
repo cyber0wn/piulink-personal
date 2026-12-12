@@ -1,0 +1,99 @@
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -125,14 +125,13 @@
+     UIStackView *_plHostCards;
+     BOOL _plUsesWideHomeCard, _plUsesAccessibilityLayout;
+     UIContentSizeCategory _plHomeContentSizeCategory;
+-    UIView *_plTabSpacer, *_plRailMark, *_plHomePage, *_plPageDeck, *_plNavEdge;
++    UIView *_plHomePage, *_plPageDeck;
+     BOOL _plShowingSettings;
+     UIButton *_plSettingsBack;
+     UIButton *_plHistoryButton;
+     SettingsViewController *_plSettingsPage;
+     CGFloat _plHostCardWidth, _plHomeCoverHeight;
+     UIView *_plHomeWordmarkTile;
+-    NSLayoutConstraint *_plTabRailWidth, *_plBottomTabHeight;
+     UIBarButtonItem *_plBack, *_plMore;
+     UISearchController *_plSearch;
+     NSString *_plDesktopHostID, *_plPrivacyDisplayID;
+@@ -862,6 +861,14 @@
+ }
+
+ #if !TARGET_OS_TV
++- (void)plRevealDiscoverableHosts {
++    [_discMan resetDiscoveryState];
++    [_discMan startDiscovery];
++    [self plRefreshHostCards];
++    UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,
++        PLClientText(@"Looking for nearby computers", @"正在查找附近的电脑"));
++}
++
+ - (void)scanHostInvitation {
+     __weak typeof(self) weakSelf = self;
+     PLInviteScanner *scanner = [[PLInviteScanner alloc] initWithResult:^(NSString *invitation, BOOL paste) {
+@@ -879,7 +886,7 @@
+ #else
+     NSString *message = PLClientText(@"Scan a QR code, paste an invitation, or enter the host address.", @"扫描二维码、粘贴邀请，或输入主机地址。");
+ #endif
+-    UIAlertController* alertController = [UIAlertController alertControllerWithTitle:PLClientText(@"Add Host", @"添加电脑") message:message preferredStyle:UIAlertControllerStyleAlert];
++    UIAlertController* alertController = [UIAlertController alertControllerWithTitle:PLClientText(@"New connection", @"新建连接") message:message preferredStyle:UIAlertControllerStyleAlert];
+     [alertController addAction:[UIAlertAction actionWithTitle:PLClientText(@"Cancel", @"取消") style:UIAlertActionStyleCancel handler:nil]];
+     __weak UIAlertController *weakAlert = alertController;
+     UIAlertAction *submit = [UIAlertAction actionWithTitle:PLClientText(@"OK", @"确定") style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
+@@ -900,6 +907,14 @@
+     }];
+     submit.enabled = NO;
+     [alertController addAction:submit];
++#if !TARGET_OS_TV
++    [alertController addAction:[UIAlertAction actionWithTitle:PLClientText(@"Scan invitation QR", @"扫描邀请二维码")
++        style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) { [self scanHostInvitation]; }]];
++    [alertController addAction:[UIAlertAction actionWithTitle:PLClientText(@"Discover nearby computers", @"发现附近的电脑")
++        style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) { [self plRevealDiscoverableHosts]; }]];
++    [alertController addAction:[UIAlertAction actionWithTitle:PLClientText(@"Connection history", @"连接历史")
++        style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) { [self plShowHistory]; }]];
++#endif
+     [alertController addTextFieldWithConfigurationHandler:^(UITextField* field) {
+ #if !TARGET_OS_TV
+         UIButton *scanButton = [UIButton buttonWithType:UIButtonTypeSystem];
+--- a/Limelight/ViewControllers/SettingsViewController.m
++++ b/Limelight/ViewControllers/SettingsViewController.m
+@@ -504,10 +504,36 @@
+     diagnostics.accessibilityIdentifier = @"piulink.settings.diagnostics";
+     [diagnostics addTarget:self action:@selector(plSettingsDiagnostics) forControlEvents:UIControlEventTouchUpInside];
+     [guide addTarget:self action:@selector(plSettingsConnectionGuide) forControlEvents:UIControlEventTouchUpInside];
+-    UIStackView *dock = PLSettingsPair(updates, diagnostics);
+-    _plSettingsPairs = @[quickModes, controlGrid, dock];
++    UISegmentedControl *sections = [[UISegmentedControl alloc] initWithItems:@[
++        PLClientText(@"Streaming", @"串流"), PLClientText(@"Input", @"输入"),
++        PLClientText(@"Diagnostics", @"诊断"), PLClientText(@"Updates", @"更新")
++    ]];
++    sections.accessibilityIdentifier = @"piulink.settings.section";
++    sections.selectedSegmentTintColor = PLClientAccent();
++    [sections setTitleTextAttributes:@{NSForegroundColorAttributeName: PLClientInk()} forState:UIControlStateNormal];
++    [sections setTitleTextAttributes:@{NSForegroundColorAttributeName: PLClientOnAccent()} forState:UIControlStateSelected];
++    sections.selectedSegmentIndex = 0;
++    UIStackView *streamPage = [[UIStackView alloc] initWithArrangedSubviews:@[picture, displayHeading, controlGrid]];
++    UIStackView *inputPage = [[UIStackView alloc] initWithArrangedSubviews:@[quickModes, deviceHeading, devices]];
++    UIStackView *diagnosticsPage = [[UIStackView alloc] initWithArrangedSubviews:@[diagnostics, guide]];
++    UIStackView *updatePage = [[UIStackView alloc] initWithArrangedSubviews:@[clientHeading, updates]];
++    NSArray<UIStackView *> *pages = @[streamPage, inputPage, diagnosticsPage, updatePage];
++    for (UIStackView *page in pages) {
++        page.axis = UILayoutConstraintAxisVertical;
++        page.spacing = 12;
++        page.hidden = page != streamPage;
++    }
++    __weak UIScrollView *scroll = self.scrollView;
++    [sections addAction:[UIAction actionWithHandler:^(UIAction *action) {
++        UISegmentedControl *selected = (UISegmentedControl *)action.sender;
++        [pages enumerateObjectsUsingBlock:^(UIStackView *page, NSUInteger position, BOOL *stop) {
++            page.hidden = position != (NSUInteger)selected.selectedSegmentIndex;
++        }];
++        [scroll setContentOffset:CGPointMake(0, -scroll.adjustedContentInset.top) animated:NO];
++    }] forControlEvents:UIControlEventValueChanged];
++    _plSettingsPairs = @[quickModes, controlGrid];
+     UIStackView *content = [[UIStackView alloc] initWithArrangedSubviews:
+-        @[pageHeading, picture, quickModes, displayHeading, controlGrid, deviceHeading, devices, clientHeading, dock, guide]];
++        [@[pageHeading, sections] arrayByAddingObjectsFromArray:pages]];
+     content.axis = UILayoutConstraintAxisVertical;
+     content.spacing = 12;
+     content.translatesAutoresizingMaskIntoConstraints = NO;

@@ -1,0 +1,57 @@
+--- a/Limelight/ViewControllers/StreamFrameViewController.m
++++ b/Limelight/ViewControllers/StreamFrameViewController.m
+@@ -743 +743 @@
+-            if (_pictureInPicture) {
++            if (AVPictureInPictureController.isPictureInPictureSupported) {
+@@ -850,2 +850,3 @@
+-- (void)prepareStreamPictureInPicture {
+-    if (!AVPictureInPictureController.isPictureInPictureSupported) return;
++- (void)prepareStreamPictureInPicture:(BOOL)manual {
++    if (!AVPictureInPictureController.isPictureInPictureSupported ||
++        (!manual && !PLPictureInPictureOnBackground())) return;
+@@ -865 +866,17 @@
+-    if (!_pictureInPicture.isPictureInPicturePossible) {
++    if (_pictureInPictureStarting || _pictureInPicture.isPictureInPictureActive) return;
++    [self prepareStreamPictureInPicture:YES];
++    _pictureInPictureStarting = YES;
++    [self closeStreamMenu];
++    [self startPictureInPictureWhenReady:_pictureInPicture attemptsRemaining:15];
++}
++
++- (void)startPictureInPictureWhenReady:(AVPictureInPictureController *)controller
++                     attemptsRemaining:(NSUInteger)attempts {
++    if (controller != _pictureInPicture || !_pictureInPictureStarting) return;
++    if (controller.isPictureInPicturePossible) {
++        [controller startPictureInPicture];
++        return;
++    }
++    if (!controller || attempts == 0) {
++        _pictureInPictureStarting = NO;
++        [self discardManualPictureInPictureController:controller];
+@@ -869,3 +886,12 @@
+-    _pictureInPictureStarting = YES;
+-    [self closeStreamMenu];
+-    [_pictureInPicture startPictureInPicture];
++    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC),
++                   dispatch_get_main_queue(), ^{
++        [self startPictureInPictureWhenReady:controller attemptsRemaining:attempts - 1];
++    });
++}
++
++- (void)discardManualPictureInPictureController:(AVPictureInPictureController *)controller {
++    if (PLPictureInPictureOnBackground()) return;
++    // A full-screen source can enter PiP even with the inline-auto flag disabled.
++    controller.delegate = nil;
++    controller.contentSource = nil;
++    _pictureInPicture = nil;
+@@ -913,0 +940 @@
++    [self discardManualPictureInPictureController:controller];
+@@ -945,0 +973,5 @@
++        });
++    } else if (!PLPictureInPictureOnBackground()) {
++        dispatch_async(dispatch_get_main_queue(), ^{
++            if (self->_pictureInPicture == controller && !self->_pictureInPictureStarting)
++                [self discardManualPictureInPictureController:controller];
+@@ -1452 +1484 @@
+-    [self prepareStreamPictureInPicture];
++    [self prepareStreamPictureInPicture:NO];

@@ -1,0 +1,38 @@
+<resources>
+    <string name="edit_key_mapping">Keyboard mapping</string>
+    <string name="edit_key_mapping_help">Choose what a key on your keyboard sends to the remote computer.</string>
+    <string name="edit_shortcuts">Customize shortcuts</string>
+    <string name="edit_shortcuts_help">Replace a shortcut on the bottom bar and side panel.</string>
+    <string name="edit_button">Shortcut button</string>
+    <string name="edit_local_key">Key on this keyboard</string>
+    <string name="edit_remote_key">Key on remote computer</string>
+    <string name="edit_restore_key">Restore this item</string>
+    <string-array name="edit_chord_names">
+        <item>Copy</item>
+        <item>Paste</item>
+        <item>Next window</item>
+        <item>Next tab</item>
+        <item>Close window</item>
+        <item>Undo</item>
+        <item>Select all</item>
+        <item>Cut</item>
+        <item>Find</item>
+        <item>Save</item>
+        <item>Escape</item>
+        <item>Previous window</item>
+        <item>Task view</item>
+        <item>Show desktop</item>
+        <item>Task manager</item>
+    </string-array>
+    <string name="mapping_add">Add mapping</string>
+    <string name="mapping_edit">Edit mapping</string>
+    <string name="mapping_save">Save</string>
+    <string name="mapping_remove">Delete mapping</string>
+    <string name="mapping_empty">No mappings yet. Add one to choose what a key sends.</string>
+    <string name="mapping_search">Search keys, e.g. A or Numpad</string>
+    <string name="mapping_choose_key">Choose key</string>
+    <string name="mapping_choose_both">Select both keys.</string>
+    <string name="mapping_same_key">Choose two different keys.</string>
+    <string name="mapping_already_set">This key already has a mapping. Edit its row instead.</string>
+    <string name="mapping_row_description">%1$s sends %2$s</string>
+</resources>

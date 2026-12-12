@@ -1,0 +1,108 @@
+name: Build macOS preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, feat/apple-main-adaptation]
+    paths:
+      - 'apps/macos-client/**'
+      - 'apps/windows-client/file-transfer/**'
+      - 'apps/windows-client/rust-client/src/matte_theme.rs'
+      - 'apps/windows-client/rust-client/src/matte_icons.rs'
+      - 'engines/rust/integration/**'
+      - 'engines/rust/host/src/**'
+      - 'packages/client-security/**'
+      - 'engines/rust/tunnel/**'
+      - 'packages/client-core/**'
+      - 'packages/rendezvous/**'
+      - '.github/workflows/macos-preview.yml'
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Prepare universal Qt and Rust targets
+        run: |
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+          command -v zstd >/dev/null || brew install zstd
+          python3 -m venv "$RUNNER_TEMP/aqt"
+          "$RUNNER_TEMP/aqt/bin/pip" install --quiet aqtinstall==3.3.0
+          "$RUNNER_TEMP/aqt/bin/aqt" install-qt mac desktop 6.7.3 clang_64 -O "$RUNNER_TEMP/qt"
+          # This optional SQL plugin requires Mimer SQL, which the client does not use.
+          rm -f "$RUNNER_TEMP/qt/6.7.3/macos/plugins/sqldrivers/libqsqlmimer.dylib"
+          echo "$RUNNER_TEMP/qt/6.7.3/macos/bin" >> "$GITHUB_PATH"
+      - name: Build both app bundles with the Rust Host and Client
+        shell: pwsh
+        run: ./apps/macos-client/installers/Build-Mac.ps1 -OutputDirectory "$env:RUNNER_TEMP/piulink-mac"
+      - name: Verify directory archive compatibility and atomic save
+        run: cargo test --locked --manifest-path apps/windows-client/file-transfer/Cargo.toml
+      - name: Check packaged Host and Client helpers
+        run: |
+          set -eu
+          for rid in osx-arm64 osx-x64; do
+            root=$(mktemp -d)
+            ditto -x -k "$RUNNER_TEMP"/piulink-mac/*-"$rid"-unsigned.zip "$root"
+            app="$root/PiuLink.app"
+            arch=arm64; if [ "$rid" = osx-x64 ]; then arch=x86_64; fi
+            lipo "$app/Contents/MacOS/PiuLink.Mac" -verify_arch "$arch"
+            matte="$app/Contents/Helpers/PiuLinkMatteWebView.dylib"
+            lipo "$matte" -verify_arch "$arch"
+            codesign --verify --strict "$matte"
+            engine="$app/Contents/Helpers/PiuLinkStream.app/Contents/MacOS/PiuLinkStream"
+            lipo "$engine" -verify_arch "$arch"
+            "$engine" --help > "$root/help.txt"
+            test -s "$root/help.txt"
+            host="$app/Contents/Helpers/PiuLinkHost.app"
+            lipo "$host/Contents/MacOS/PiuLinkHost" -verify_arch "$arch"
+            lipo "$host/Contents/MacOS/PiuLinkCapture" -verify_arch "$arch"
+            lipo "$host/Contents/MacOS/libSvtAv1Enc.dylib" -verify_arch "$arch"
+            codesign --verify --strict "$host/Contents/MacOS/libSvtAv1Enc.dylib"
+            test -s "$host/Contents/Resources/ThirdParty/SVT-AV1/LICENSE.md"
+            lipo "$host/Contents/MacOS/PiuLinkAudioCapture" -verify_arch "$arch"
+            lipo "$host/Contents/MacOS/PiuLinkDirectoryTransfer" -verify_arch "$arch"
+            codesign --verify --strict "$host/Contents/MacOS/PiuLinkDirectoryTransfer"
+            lipo "$app/Contents/Resources/managed/piulink-direct" -verify_arch "$arch"
+            codesign --verify --strict "$app/Contents/Resources/managed/piulink-direct"
+            codesign --verify --strict "$host"
+            for dmg in "$RUNNER_TEMP"/piulink-mac/*-"$rid"-unsigned.dmg; do
+              test -s "$dmg"
+              for attempt in 1 2 3 4 5; do
+                if hdiutil verify "$dmg"; then
+                  break
+                fi
+                if [ "$attempt" -eq 5 ]; then
+                  exit 1
+                fi
+                sleep $((attempt * 3))
+              done
+            done
+            if [ "$arch" = "$(uname -m)" ]; then
+              python3 apps/macos-client/tests/host-loopback.py "$app" --headless \
+                --ipv6 --verify-audio --verify-protected-access
+              python3 apps/macos-client/tests/host-loopback.py "$app" --headless --ipv6 --codec av1
+              python3 apps/macos-client/tests/host-loopback.py "$app" --headless --shared-rust-client --verify-audio
+              codecs=" $("$host/Contents/MacOS/PiuLinkCapture" --encoder-capabilities) "
+              case "$codecs" in
+                *" hevc-444 "*)
+                  python3 apps/macos-client/tests/host-loopback.py "$app" --headless --codec hevc --verify-yuv444 ;;
+              esac
+              case "$codecs" in
+                *" hevc-444-main10 "*)
+                  python3 apps/macos-client/tests/host-loopback.py "$app" --headless --ipv6 --codec hevc --verify-yuv444 --verify-hdr ;;
+              esac
+            fi
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: piulink-macos-unsigned
+          path: ${{ runner.temp }}/piulink-mac/*-unsigned.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: piulink-macos-dmg
+          path: ${{ runner.temp }}/piulink-mac/*-unsigned.dmg
+          if-no-files-found: error

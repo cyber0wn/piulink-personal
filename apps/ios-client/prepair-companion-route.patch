@@ -1,0 +1,35 @@
+--- a/Limelight/Database/TemporaryHost.h
++++ b/Limelight/Database/TemporaryHost.h
+@@ -12,2 +12,4 @@
+ @interface TemporaryHost : NSObject
+ @property BOOL requiresDeviceAccess;
++// A short-lived hint for this exact, manually discovered endpoint, never saved to Core Data.
++@property (atomic, nullable, copy) NSDictionary<NSString *, id> *companionPortDiscoveryHint;
+--- a/Limelight/Network/DiscoveryManager.m
++++ b/Limelight/Network/DiscoveryManager.m
+@@ -19,4 +19,7 @@
+ #import "Utils.h"
+ #import "DataManager.h"
++#if !TARGET_OS_TV
++#import "../PLMobileBridge.h"
++#endif
+ #import "DiscoveryWorker.h"
+ #import "ServerInfoResponse.h"
+@@ -338,2 +341,9 @@
+         host.state = StateOnline;
+         [serverInfoResponse populateHost:host];
++#if !TARGET_OS_TV
++        uint16_t companionPortHint = !serverInfoResponse.authenticated && host.requiresDeviceAccess
++            ? PLExtractCompanionPortHint(serverInfoResponse.data, host.uuid) : 0;
++        if (companionPortHint) {
++            host.companionPortDiscoveryHint = @{@"route": hostAddress, @"port": @(companionPortHint)};
++        }
++#endif
+@@ -396,4 +406,7 @@
+         if (![self addHostToDiscovery:host]) {
+             TemporaryHost *existing = [self getHostInDiscovery:host.uuid];
++#if !TARGET_OS_TV
++            existing.companionPortDiscoveryHint = host.companionPortDiscoveryHint;
++#endif
+             if (existing && host.httpsPort) {
+                 // A manual refresh can change the route while retaining the previously trusted certificates.

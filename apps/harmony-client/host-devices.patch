@@ -1,0 +1,362 @@
+diff --git a/entry/src/main/ets/components/dialogs/GameMenuDialog.ets b/entry/src/main/ets/components/dialogs/GameMenuDialog.ets
+index 49a957b..09f8408 100644
+--- a/entry/src/main/ets/components/dialogs/GameMenuDialog.ets
++++ b/entry/src/main/ets/components/dialogs/GameMenuDialog.ets
+@@ -207,6 +207,8 @@ export struct GameMenuDialog {
+   @State private sortedMainCards: string[] = [];
+   private cardUsageCounts: Map<string, number> = new Map();
+   @State private micActive: boolean = false;
++  @State private micDetail: string = '';
++  private micTimer: number = -1;
+   // 按键反劫持（1x1 卡片本地状态，点击后由回调返回值刷新）
+   @State private keyInterceptorEnabledLocal: boolean = false;
+   // 自定义按键配置档案
+@@ -233,6 +235,8 @@ export struct GameMenuDialog {
+   }
+ 
+   aboutToDisappear(): void {
++    if (this.micTimer !== -1) clearInterval(this.micTimer);
++    this.micTimer = -1;
+     this.isDpiMenuVisible = false;
+     this.dpiMenuGeneration++;
+     this.dpiPickerDialogController?.close();
+@@ -275,7 +279,9 @@ export struct GameMenuDialog {
+     this.loadGyroSettings();
+     this.loadCardUsageCounts();
+     this.loadCustomKeyProfiles();
+-    this.micActive = this.viewModel.getSession()?.isMicrophoneActive() ?? false;
++    this.refreshMic();
++    if (this.micTimer !== -1) clearInterval(this.micTimer);
++    this.micTimer = setInterval(() => this.refreshMic(), 500);
+     this.detectLayoutMode();
+     this.animateIn();
+   }
+@@ -284,6 +290,11 @@ export struct GameMenuDialog {
+    * 根据屏幕宽度的 2/3 是否能容纳两列卡片来决定布局
+    * 两列所需宽度 = OV_CARD_WIDTH * 2 + 间距 + 内边距
+    */
++  private refreshMic(): void {
++    const session = this.viewModel.getSession();
++    this.micActive = session?.isMicrophoneActive() ?? false;
++    this.micDetail = session?.microphoneDetail() || '';
++  }
+   private detectLayoutMode(): void {
+     try {
+       const displayInfo = display.getDefaultDisplaySync();
+@@ -1096,7 +1107,7 @@ export struct GameMenuDialog {
+         .width(22)
+         .height(22)
+         .fillColor(this.micActive ? StreamMenuColors.TextBright : StreamMenuColors.TextDim)
+-      Text(this.micActive ? '麦克风' : '已静音')
++      Text(this.micDetail || (this.micActive ? '麦克风' : '已静音'))
+         .fontSize(OV_FONT_MD)
+         .fontWeight(FontWeight.Medium)
+         .fontColor(this.micActive ? StreamMenuColors.TextBright : StreamMenuColors.TextDim)
+@@ -1116,9 +1127,12 @@ export struct GameMenuDialog {
+       session.toggleMicrophone().then((active: boolean) => {
+         this.micActive = active;
+         ToastQueue.show({
+-          message: active ? '麦克风已开启' : '麦克风已关闭',
++          message: session.microphoneDetail() || (active ? '麦克风已开启' : '麦克风已关闭'),
+           duration: 1500
+         });
++      }).catch((error: Error) => {
++        this.refreshMic();
++        ToastQueue.show({ message: error.message || '麦克风连接失败', duration: 2500 });
+       });
+     })
+   }
+diff --git a/entry/src/main/ets/pages/SettingsPageV2.ets b/entry/src/main/ets/pages/SettingsPageV2.ets
+index 0312c2c..5affb6a 100644
+--- a/entry/src/main/ets/pages/SettingsPageV2.ets
++++ b/entry/src/main/ets/pages/SettingsPageV2.ets
+@@ -203,6 +203,8 @@ struct SettingsPageV2 {
+   @State enableSpatializer: boolean = false;
+   @State controlOnly: boolean = false;
+   @State enableMic: boolean = false;
++  @State private usbMicrophone: boolean = false;
++  @State private nativeDualSense: boolean = false;
+   @State micBitrate: number = 64;
+   @State audioCompatMode: boolean = false;
+   
+@@ -590,6 +592,8 @@ struct SettingsPageV2 {
+       this.enableLocalAudio = await this.loadBoolean(SettingsKeys.ENABLE_LOCAL_AUDIO, false);
+       this.enableSpatializer = await this.loadBoolean(SettingsKeys.ENABLE_SPATIALIZER, false);
+       this.controlOnly = await this.loadBoolean(SettingsKeys.CONTROL_ONLY, false);
++      this.usbMicrophone = await this.loadBoolean('piulink.usbMicrophone', false);
++      this.nativeDualSense = await this.loadBoolean('piulink.nativeDualSense', false);
+       this.enableMic = await this.loadBoolean(SettingsKeys.ENABLE_MIC, false);
+       this.micBitrate = await PreferencesUtil.get<number>(SettingsKeys.MIC_BITRATE, 64);
+       this.audioCompatMode = await this.loadBoolean(SettingsKeys.AUDIO_COMPAT_MODE, false);
+@@ -1555,7 +1559,18 @@ struct SettingsPageV2 {
+                 }
+               },
+               {
+-                title: '启用麦克风',
++                title: 'Windows USB/IP 麦克风',
++                subtitle: '连接后在串流菜单中手动开启，需要主机驱动和录音权限',
++                type: 'toggle',
++                value: this.usbMicrophone,
++                action: () => {
++                  this.usbMicrophone = !this.usbMicrophone;
++                  this.saveSetting('piulink.usbMicrophone', this.usbMicrophone);
++                }
++              },
++              {
++                title: '启用 Foundation 麦克风',
++                visible: !this.usbMicrophone,
+                 subtitle: this.developerMode ? '将麦克风音频传输到主机' : '需要开发者模式',
+                 type: 'toggle',
+                 value: this.enableMic,
+@@ -1572,7 +1587,7 @@ struct SettingsPageV2 {
+                 title: '麦克风码率',
+                 subtitle: this.developerMode ? '麦克风传输比特率' : '需要开发者模式',
+                 type: 'slider',
+-                visible: this.enableMic,
++                visible: this.enableMic && !this.usbMicrophone,
+                 value: this.micBitrate,
+                 min: 16,
+                 max: 256,
+@@ -1680,6 +1695,16 @@ struct SettingsPageV2 {
+             icon: $r('sys.symbol.gamecontroller_fill'),
+             title: '手柄',
+             items: [
++              {
++                title: '主机模拟 DualSense（USB/IP）',
++                subtitle: '下次启动或恢复串流时请求；仅对已配对且提供该模式的主机生效',
++                type: 'toggle',
++                value: this.nativeDualSense,
++                action: () => {
++                  this.nativeDualSense = !this.nativeDualSense;
++                  this.saveSetting('piulink.nativeDualSense', this.nativeDualSense);
++                }
++              },
+               {
+                 title: '多手柄输入',
+                 subtitle: '允许多个手柄同时输入',
+diff --git a/entry/src/main/ets/service/microphone/MicrophoneCapturer.ets b/entry/src/main/ets/service/microphone/MicrophoneCapturer.ets
+index fe370ae..3ca5cdd 100644
+--- a/entry/src/main/ets/service/microphone/MicrophoneCapturer.ets
++++ b/entry/src/main/ets/service/microphone/MicrophoneCapturer.ets
+@@ -49,10 +49,15 @@ export class MicrophoneCapturer {
+   private frameCount: number = 0;
+   private lastLogTime: number = 0;
+   
+-  constructor(callback: MicrophoneDataCallback) {
++  private companionRate: boolean;
++  private frameBytes: number;
++
++  constructor(callback: MicrophoneDataCallback, companionRate: boolean = false) {
++    this.companionRate = companionRate;
++    this.frameBytes = companionRate ? 640 : MicrophoneConfig.BYTES_PER_FRAME;
+     this.dataCallback = callback;
+     // 初始化帧缓冲区
+-    this.frameBuffer = new ArrayBuffer(MicrophoneConfig.BYTES_PER_FRAME);
++    this.frameBuffer = new ArrayBuffer(this.frameBytes);
+     this.frameBufferView = new Uint8Array(this.frameBuffer);
+   }
+   
+@@ -84,7 +89,7 @@ export class MicrophoneCapturer {
+     try {
+       // 配置 AudioCapturer
+       const audioStreamInfo: audio.AudioStreamInfo = {
+-        samplingRate: audio.AudioSamplingRate.SAMPLE_RATE_48000,
++        samplingRate: this.companionRate ? audio.AudioSamplingRate.SAMPLE_RATE_16000 : audio.AudioSamplingRate.SAMPLE_RATE_48000,
+         channels: audio.AudioChannel.CHANNEL_1,
+         sampleFormat: audio.AudioSampleFormat.SAMPLE_FORMAT_S16LE,
+         encodingType: audio.AudioEncodingType.ENCODING_TYPE_RAW
+@@ -101,7 +106,7 @@ export class MicrophoneCapturer {
+         capturerInfo: audioCapturerInfo
+       };
+       
+-      Logger.info('MicrophoneCapturer', TAG, `创建 AudioCapturer: 采样率=${MicrophoneConfig.SAMPLE_RATE}, 通道=${MicrophoneConfig.CHANNELS}`);
++      Logger.info('MicrophoneCapturer', TAG, `创建 AudioCapturer: 采样率=${this.companionRate ? 16000 : MicrophoneConfig.SAMPLE_RATE}, 通道=${MicrophoneConfig.CHANNELS}`);
+       
+       // 创建 AudioCapturer
+       this.audioCapturer = await audio.createAudioCapturer(audioCapturerOptions);
+@@ -156,7 +161,7 @@ export class MicrophoneCapturer {
+     
+     while (remainingBytes > 0) {
+       // 计算当前帧还需要多少字节
+-      const bytesNeeded = MicrophoneConfig.BYTES_PER_FRAME - this.frameBufferPos;
++      const bytesNeeded = this.frameBytes - this.frameBufferPos;
+       const bytesToCopy = Math.min(remainingBytes, bytesNeeded);
+       
+       // 复制数据到帧缓冲区
+@@ -169,11 +174,11 @@ export class MicrophoneCapturer {
+       remainingBytes -= bytesToCopy;
+       
+       // 如果帧缓冲区满了，发送完整的帧
+-      if (this.frameBufferPos >= MicrophoneConfig.BYTES_PER_FRAME) {
++      if (this.frameBufferPos >= this.frameBytes) {
+         // 发送帧数据
+         this.dataCallback.onMicrophoneData(
+           this.frameBuffer.slice(0),  // 复制一份避免并发问题
+-          MicrophoneConfig.BYTES_PER_FRAME
++          this.frameBytes
+         );
+         
+         // 重置缓冲区
+diff --git a/entry/src/main/ets/service/streaming/NvHttp.ets b/entry/src/main/ets/service/streaming/NvHttp.ets
+index 023e937..256ca88 100644
+--- a/entry/src/main/ets/service/streaming/NvHttp.ets
++++ b/entry/src/main/ets/service/streaming/NvHttp.ets
+@@ -1,4 +1,6 @@
+-import { DeviceAccess } from '../DeviceAccess';
++import { PreferencesUtil } from '../../utils/PreferencesUtil';
++import { MicrophoneLease, usbGamepadQuery } from '../UsbCompanionMicrophone';
++import { DeviceAccess, Grant } from '../DeviceAccess';
+ /*
+  * Moonlight for HarmonyOS
+  * Copyright (C) 2024-2025 Moonlight/AlkaidLab
+@@ -44,6 +46,7 @@ export interface ServerInfo {
+   uniqueId: string;
+   macAddress: string;
+   paired: boolean;
++  gamepadModes?: string;
+   requiresDeviceAccess?: boolean;
+   companionPort?: number;
+   currentGame: number;
+@@ -1137,15 +1140,35 @@ export class NvHttp {
+   /**
+    * 启动应用/游戏
+    */
++  usbMicSelected: boolean = false;
++  microphoneLease: MicrophoneLease | null = null;
++
+   private async accessLaunchParameter(): Promise<string> {
++    this.microphoneLease = null;
++    this.usbMicSelected = await PreferencesUtil.get<boolean>('piulink.usbMicrophone', false);
++    const ds5 = await PreferencesUtil.get<boolean>('piulink.nativeDualSense', false);
+     const info = await this.getServerInfo();
+-    if (!info.requiresDeviceAccess && !await DeviceAccess.enabled(info.uniqueId)) return '';
++    const query = usbGamepadQuery(ds5, info.paired, info.gamepadModes || '');
++    const authorization = info.requiresDeviceAccess || await DeviceAccess.enabled(info.uniqueId);
++    if (!authorization && (!this.usbMicSelected || !info.paired || !info.gamepadModes)) return query;
+     if (!this.context || !this.serverCert) throw new Error('请先核对主机并完成配对。');
+-    const grant = DeviceAccess.takeGrant(info.uniqueId, this.address) ||
+-      await DeviceAccess.authorize(this.address, info.uniqueId, this.serverCert, this.context, info.companionPort);
+-    if (grant.cert !== this.serverCert) throw new Error('目标电脑证书已改变。');
+-    const request = await DeviceAccess.prepare(this.address, grant, this.context);
+-    return '&piulinkPrepared=' + encodeURIComponent(request);
++    const port = info.companionPort || 48011;
++    let grant: Grant;
++    if (authorization) {
++      grant = DeviceAccess.takeGrant(info.uniqueId, this.address) ||
++        await DeviceAccess.authorize(this.address, info.uniqueId, this.serverCert, this.context, port);
++      if (grant.cert !== this.serverCert) throw new Error('目标电脑证书已改变。');
++    } else {
++      grant = new Grant('', this.serverCert, '', port);
++    }
++    try {
++      const request = await DeviceAccess.prepare(this.address, grant, this.context);
++      this.microphoneLease = new MicrophoneLease(this.address,port,request,grant.cert,this.context.filesDir);
++      return query + '&piulinkPrepared=' + encodeURIComponent(request);
++    } catch (error) {
++      if (authorization) throw error as Error;
++      return query;
++    }
+   }
+ 
+   async launchApp(appId: number, config: LaunchConfig): Promise<string> {
+@@ -1596,6 +1619,7 @@ export class NvHttp {
+       uniqueId: XmlUtil.getValue(xml, 'uniqueid'),
+       macAddress: XmlUtil.getValue(xml, 'mac'),
+       paired: XmlUtil.getValue(xml, 'PairStatus') === '1',
++      gamepadModes: XmlUtil.getValue(xml, 'PiuLinkGamepadModes'),
+       requiresDeviceAccess: XmlUtil.getValue(xml, 'PiuLinkDeviceAccess') === '1',
+       companionPort: XmlUtil.getIntValue(xml, 'PiuLinkCompanionPort', 48011),
+       currentGame: XmlUtil.getIntValue(xml, 'currentgame', 0),
+diff --git a/entry/src/main/ets/service/streaming/StreamingSession.ets b/entry/src/main/ets/service/streaming/StreamingSession.ets
+index 7eb9360..3be936e 100644
+--- a/entry/src/main/ets/service/streaming/StreamingSession.ets
++++ b/entry/src/main/ets/service/streaming/StreamingSession.ets
+@@ -1,3 +1,4 @@
++import { UsbCompanionMicrophone } from '../UsbCompanionMicrophone';
+ import { KeyboardMappingSession, loadKeyMappings } from '../KeyMappings';
+ /*
+  * Moonlight for HarmonyOS
+@@ -615,6 +616,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
+ 
+   private audioVibrationService: AudioVibrationService = new AudioVibrationService();
+   private microphoneStream: MicrophoneStream | null = null;
++  private usbMic: UsbCompanionMicrophone | null = null;
+   private abilityContext: common.UIAbilityContext | undefined = undefined;
+ 
+   // ---------------------------------------------------------------------------
+@@ -2245,7 +2247,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
+   // ---------------------------------------------------------------------------
+ 
+   private startMicrophoneIfNeeded(): void {
+-    if (!this.config?.microphoneEnabled) return;
++    if (this.nvHttp?.usbMicSelected || !this.config?.microphoneEnabled) return;
+     if (!MoonBridge.isMicrophoneRequested()) {
+       Logger.info('StreamingSession', '主机未请求麦克风');
+       return;
+@@ -2258,8 +2260,7 @@ export class StreamingSession implements Ds5TouchpadInputSink {
+   /**
+    * 检查/请求麦克风权限后启动
+    */
+-  private async ensureMicPermissionAndStart(): Promise<void> {
+-    try {
++  private async microphonePermission(): Promise<boolean> {
+       const atManager = abilityAccessCtrl.createAtManager();
+       const bundleInfo = await bundleManager.getBundleInfoForSelf(
+         bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_APPLICATION
+@@ -2278,7 +2279,12 @@ export class StreamingSession implements Ds5TouchpadInputSink {
+         granted = result.authResults[0] === abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED;
+       }
+ 
+-      if (!granted) {
++      return granted;
++  }
++
++  private async ensureMicPermissionAndStart(): Promise<void> {
++    try {
++      if (!await this.microphonePermission() || !this.isRunning || this.userInitiatedStop) {
+         Logger.error('StreamingSession', '麦克风权限被拒绝');
+         return;
+       }
+@@ -2296,6 +2302,8 @@ export class StreamingSession implements Ds5TouchpadInputSink {
+   }
+ 
+   private stopMicrophone(): void {
++    this.usbMic?.stop();
++    this.usbMic = null;
+     if (!this.microphoneStream) return;
+     Logger.info('StreamingSession', '停止麦克风...');
+     this.microphoneStream.stop().catch((error: Error) => {
+@@ -2305,20 +2313,31 @@ export class StreamingSession implements Ds5TouchpadInputSink {
+   }
+ 
+   async toggleMicrophone(): Promise<boolean> {
++    if (this.nvHttp?.usbMicSelected) {
++      if (this.usbMic && !this.usbMic.closed) { this.usbMic.stop(); return false; }
++      const lease = this.nvHttp.microphoneLease;
++      if (!this.isRunning || !lease) throw new Error('当前串流没有可用于 Windows USB/IP 麦克风的配对租约。');
++      const share = new UsbCompanionMicrophone();
++      this.usbMic = share;
++      return await share.start(lease, () => this.microphonePermission());
++    }
+     if (!this.microphoneStream) return false;
+     return this.microphoneStream.toggle();
+   }
+ 
+   isMicrophoneActive(): boolean {
+-    return this.microphoneStream?.isRunning() ?? false;
++    return this.nvHttp?.usbMicSelected ? this.usbMic?.active === true : this.microphoneStream?.isRunning() ?? false;
+   }
+ 
++  microphoneDetail(): string { return this.nvHttp?.usbMicSelected ? this.usbMic?.status || 'USB/IP 麦克风未开启' : ''; }
++
+   isMicrophoneEnabled(): boolean {
++    if (this.nvHttp?.usbMicSelected) return true;
+     return this.config?.microphoneEnabled ?? false;
+   }
+ 
+   hasMicrophoneStream(): boolean {
+-    return this.microphoneStream !== null;
++    return this.nvHttp?.usbMicSelected === true || this.microphoneStream !== null;
+   }
+ 
+   // ---------------------------------------------------------------------------

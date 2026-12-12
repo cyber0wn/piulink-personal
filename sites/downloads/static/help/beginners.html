@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>PiuLink 新手指南：安装与连接</title><meta name="description" content="了解如何安装 PiuLink、配对电脑并从另一台设备连接桌面。"/><link rel="canonical" href="https://blog.atipiu.org/piulink/help/beginners.html"/><link rel="alternate" hreflang="en" href="https://blog.atipiu.org/piulink/help/beginners-en.html"/><link rel="stylesheet" href="guide.css"/></head>
+<body><main>
+<h1>PiuLink 新手指南</h1>
+<p>第一次远程控制，先在要分享桌面的电脑上打开 PiuLink，再用另一台设备发起连接。</p>
+<details open="open"><summary>先准备两台设备</summary>
+<p>被控端是要把桌面分享出去的电脑。安装 Windows 整合版，在开始菜单打开 PiuLink，找到首页的「允许连接本机」。让这台电脑保持开机，并请主人留意连接请求。</p>
+<p>主控端是用来看桌面的手机、平板或另一台电脑。在手机打开「电脑」，在 Windows 打开「连接其他电脑」。</p>
+</details>
+<details><summary>找到电脑，发起连接</summary>
+<p>在家或办公室，两台设备连同一局域网。在手机的「电脑」页点在线的电脑。列表为空时，点「添加电脑」，输入被控电脑首页的本机 IP。使用另一台 Windows 时，把 IP 填进首页的对方地址框，点「连接」。</p>
+<p>异地时，请电脑主人在「允许连接本机」复制邀请链接或显示邀请二维码。手机打开 PiuLink 的扫一扫，也可以粘贴链接。应用会先找可用的本地线路，异网时再尝试 P2P；能否连通取决于双方网络和主机设置。</p>
+</details>
+<details><summary>到被控电脑确认</summary>
+<p>使用主机审批时，主控端的连接密码可以留空。若提示核对主机标识，请与电脑主人核对后继续。现在看被控电脑上的「远程连接请求」，核对请求方的设备名和标识。</p>
+<p>临时使用，电脑主人点「仅允许本次」。长期信任自己的设备时，按提示完成 Windows Hello。如果这台电脑不支持 Hello 或当前账户尚未设置，主人核对设备标识，在被控电脑上点「在本机确认并信任设备」。</p>
+<p>收到陌生请求就拒绝。邀请只发给认识的人，远控期间请勿转账或展示验证码、系统 PIN。只有旧式配对明确显示四位码时，才按屏幕提示输入。</p>
+</details>
+<details><summary>进入桌面，操作与断开</summary>
+<p>授权后回到主控端，等待 Windows 桌面画面出现。如果停在设备列表，打开对应电脑的「桌面」。电脑显示在线，只说明找到了它。</p>
+<p>手机串流时，从左侧菜单开关底部快捷键，从键盘入口打开键盘。要调整快捷键的排列、大小或虚拟键盘，在手机「设置」的输入相关选项中调整。</p>
+<p>用完在主控端的会话菜单选择断开。仅本次授权随会话结束，下次重连需再验证。使用隐私屏时，断开后请确认电脑的物理显示器恢复。</p>
+</details>
+<details><summary>按需调整画面、声音和输入</summary>
+<p>想切换显示器或调整清晰度，在会话中打开「屏幕」查看电脑支持的选项。要让现场显示器暂时停止显示，连接前选择「隐私屏」。它需要被控电脑上有可用的虚拟显示器。</p>
+<p>手机要在远端会议里说话，可在会话中开启麦克风并允许录音。只想听电脑声音时，查看手机「设置」中的声音选项。触控方式、快捷键单双排和虚拟键盘可按使用习惯调整。</p>
+</details>
+<details><summary>管理信任与更新</summary>
+<p>从安卓分享文件时，在系统分享菜单选择 PiuLink，再选要接收文件的电脑。已被这台 Windows 电脑设为长期信任的手机，首次发送文件也可以直接传输。</p>
+<p>在被控电脑首页点「管理连接权限」，按标识选择设备。点「取消信任」并按本机提示确认后，该设备下次连接会重新请求授权。要清理旧设备，可以移除对应记录。</p>
+<p>检查版本时，安卓点底部「设置」再点右上角「检查更新」。Windows 在「帮助与更新」查看已装版本和可用更新。</p>
+</details>
+<details><summary>连接卡住了怎么办</summary>
+<p id="connection-help">同网找不到电脑，先核对双方网络和被控电脑首页当前显示的 IP，再用 IP 直连。异地扫码一直在查找时，请主人检查邀请是否开启，重新分享当前邀请，并核对主机的公网连接设置。</p>
+<p>提示审批超时，请先让主人打开 PiuLink 并准备好，再从主控端重新连接。一直没看到请求时，请检查 Windows 通知及安全软件的拦截记录。</p>
+<p>密码错误时，核对被控电脑设置的连接密码。只有系统在被控电脑本地验证身份时才使用 Windows PIN。仍无法进入桌面，可在 Windows「帮助与更新」中查看运行记录。</p>
+</details>
+</main></body></html>

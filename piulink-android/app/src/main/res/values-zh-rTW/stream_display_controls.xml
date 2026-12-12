@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stream_super_screen">超級螢幕</string>
+    <string name="stream_super_screen_explained">關閉所有實體顯示器，用一個虛擬螢幕集中應用程式視窗。</string>
+    <string name="stream_enable_super_screen">開啟</string>
+    <string name="stream_disable_super_screen">關閉</string>
+    <string name="stream_super_screen_enabling_live">正在切換至超級螢幕…</string>
+    <string name="stream_super_screen_disabling_live">正在切回實體顯示器…</string>
+    <string name="stream_super_screen_transition">開啟後，電腦會關閉所有實體顯示器，並把應用程式視窗集中到超級螢幕。切換時串流會短暫中斷。</string>
+    <string name="stream_only_display">只使用這台顯示器並集中視窗</string>
+    <string name="stream_only_display_transition">關閉其他顯示器，並把應用程式視窗集中到這台顯示器。切換時串流會短暫中斷。</string>
+    <string name="stream_restore_displays">恢復實體顯示器</string>
+    <string name="stream_restore_displays_transition">恢復電腦原來的顯示器配置。切換時串流會短暫中斷。</string>
+    <string name="stream_switch_display_now">切換</string>
+    <string name="stream_device_frame_rate_explained">影格率越高，動作越流暢，對網路和裝置效能的要求也越高。</string>
+    <string name="stream_session_resolution">解析度</string>
+    <string name="stream_session_resolution_value">解析度 · %1$d × %2$d</string>
+    <string name="stream_session_resolution_explained">同時調整 Windows 桌面和串流畫面的解析度。</string>
+    <string name="stream_session_resolution_changing">正在切換解析度…</string>
+    <string name="stream_device_frame_rate_changing">正在切換影格率…</string>
+    <string name="stream_virtual_extension">額外虛擬螢幕</string>
+    <string name="stream_virtual_extension_explained">在這次串流中新增一個螢幕，實體螢幕繼續顯示。</string>
+    <string name="stream_virtual_extension_move_to_physical">先切回實體螢幕，再關閉這個虛擬螢幕。</string>
+    <string name="stream_virtual_extension_open">新增</string>
+    <string name="stream_virtual_extension_close">關閉</string>
+    <string name="stream_virtual_extension_opening">正在新增虛擬螢幕…</string>
+    <string name="stream_virtual_extension_closing">正在關閉虛擬螢幕…</string>
+    <string name="stream_virtual_extension_switch">切換到額外虛擬螢幕</string>
+    <string name="stream_device_frame_rate_value">幀率 · %1$d FPS</string>
+    <string name="stream_mode_fps">%1$d FPS</string>
+</resources>

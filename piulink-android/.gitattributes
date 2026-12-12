@@ -1,0 +1,2 @@
+app/src/main/assets/terminal/vendor/xterm.js text eol=lf
+tools/xterm-5.5.0.patch text eol=lf whitespace=-blank-at-eol

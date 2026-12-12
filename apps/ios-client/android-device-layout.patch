@@ -1,0 +1,117 @@
+diff --git a/Limelight/ViewControllers/StreamFrameViewController.m b/Limelight/ViewControllers/StreamFrameViewController.m
+--- a/Limelight/ViewControllers/StreamFrameViewController.m
++++ b/Limelight/ViewControllers/StreamFrameViewController.m
+@@ -381,6 +381,9 @@
+     NSMutableArray<UIButton *> *buttons = [NSMutableArray arrayWithCapacity:labels.count];
+     for (NSUInteger index = 0; index < labels.count; index++) {
+         UIButton *button = [self streamMenuButton:labels[index] symbol:nil action:@selector(selectStreamMenuTab:)];
++        UIButtonConfiguration *configuration = button.configuration;
++        configuration.contentInsets = NSDirectionalEdgeInsetsMake(8, 2, 8, 2);
++        button.configuration = configuration;
+         button.tag = index;
+         button.accessibilityIdentifier = [@"piulink.stream.tab." stringByAppendingString:ids[index]];
+         [buttons addObject:button];
+@@ -412,7 +415,7 @@
+     [_streamMenuPanel addSubview:body];
+     NSLayoutConstraint *preferredWidth = [_streamMenuPanel.widthAnchor
+         constraintEqualToConstant:self.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad ? 340 : 300];
+-    preferredWidth.priority = UILayoutPriorityDefaultHigh;
++    preferredWidth.priority = UILayoutPriorityRequired - 1;
+     [NSLayoutConstraint activateConstraints:@[
+         [_streamMenuHandle.leftAnchor constraintEqualToAnchor:safe.leftAnchor],
+         [_streamMenuHandle.centerYAnchor constraintEqualToAnchor:safe.centerYAnchor],
+diff --git a/Limelight/Network/DiscoveryWorker.m b/Limelight/Network/DiscoveryWorker.m
+--- a/Limelight/Network/DiscoveryWorker.m
++++ b/Limelight/Network/DiscoveryWorker.m
+@@ -86,6 +86,11 @@
+ }
+ 
+ - (void) discoverHost {
++#if !TARGET_OS_TV
++    int previousState = _host.state;
++    int previousPairState = _host.pairState;
++    NSString *previousAddress = _host.activeAddress;
++#endif
+     BOOL receivedResponse = NO;
+     NSArray *addresses = [self getHostAddressList];
+     NSString* reconnectInvite = nil;
+@@ -143,6 +148,12 @@
+         }
+     }
+     _host.state = receivedResponse ? StateOnline : StateOffline;
++#if !TARGET_OS_TV
++    if (previousState != _host.state || previousPairState != _host.pairState ||
++        (previousAddress != _host.activeAddress && ![previousAddress isEqualToString:_host.activeAddress])) {
++        [NSNotificationCenter.defaultCenter postNotificationName:@"PLHostDiscoveryChanged" object:_host];
++    }
++#endif
+     if (receivedResponse) {
+         Log(LOG_D, @"Received response from: %@\n{\n\t address:%@ \n\t localAddress:%@ \n\t externalAddress:%@ \n\t ipv6Address:%@ \n\t uuid:%@ \n\t mac:%@ \n\t pairState:%d \n\t online:%d \n\t activeAddress:%@ \n}", _host.name, _host.address, _host.localAddress, _host.externalAddress, _host.ipv6Address, _host.uuid, _host.mac, _host.pairState, _host.state, _host.activeAddress);
+     }
+diff --git a/Limelight/ViewControllers/MainFrameViewController.m b/Limelight/ViewControllers/MainFrameViewController.m
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -60,6 +60,8 @@
+     BOOL _awaitingAccess;
+     UIView *_plHome;
+     UIStackView *_plHostCards, *_plHomeLayout, *_plHomeTabs;
++    UIView *_plTabSpacer;
++    NSArray<NSLayoutConstraint *> *_plRailTabHeights;
+     NSLayoutConstraint *_plTabRailWidth, *_plBottomTabHeight;
+     UIBarButtonItem *_plAdd, *_plHistory, *_plBack, *_plMore;
+     UISearchController *_plSearch;
+@@ -351,6 +353,7 @@
+     _plSearch.searchBar.text = nil;
+     [self.collectionView setContentOffset:CGPointMake(0, -self.collectionView.adjustedContentInset.top) animated:NO];
+     _plHome.hidden = NO;
++    [self plRefreshHostCards];
+     [self.view bringSubviewToFront:_plHome];
+ #endif
+ }
+@@ -1128,6 +1131,10 @@
+     _plHomeTabs.layoutMarginsRelativeArrangement = YES;
+     _plHomeTabs.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(6, 6, 6, 6);
+     _plHomeTabs.backgroundColor = PLClientSurface();
++    _plTabSpacer = [UIView new];
++    _plTabSpacer.userInteractionEnabled = NO;
++    _plRailTabHeights = @[[computers.heightAnchor constraintEqualToConstant:64],
++                         [settings.heightAnchor constraintEqualToConstant:64]];
+     _plTabRailWidth = [_plHomeTabs.widthAnchor constraintEqualToConstant:96];
+     _plBottomTabHeight = [_plHomeTabs.heightAnchor constraintEqualToConstant:64];
+ 
+@@ -1155,12 +1162,24 @@
+     _plHomeLayout.axis = usesRail ? UILayoutConstraintAxisHorizontal : UILayoutConstraintAxisVertical;
+     _plHomeTabs.axis = usesRail ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
+     if (usesRail) {
++        _plHomeTabs.distribution = UIStackViewDistributionFill;
++        [_plHomeTabs addArrangedSubview:_plTabSpacer];
++        [NSLayoutConstraint activateConstraints:_plRailTabHeights];
+         [_plHomeLayout insertArrangedSubview:_plHomeTabs atIndex:0];
+         _plTabRailWidth.active = YES;
+     } else {
++        [NSLayoutConstraint deactivateConstraints:_plRailTabHeights];
++        [_plTabSpacer removeFromSuperview];
++        _plHomeTabs.distribution = UIStackViewDistributionFillEqually;
+         [_plHomeLayout addArrangedSubview:_plHomeTabs];
+         _plBottomTabHeight.active = YES;
+     }
++}
++
++- (void)plHostDiscoveryChanged:(NSNotification *)notification {
++    dispatch_async(dispatch_get_main_queue(), ^{
++        if (!self->_plHome.hidden && self.viewIfLoaded.window) [self plRefreshHostCards];
++    });
+ }
+ 
+ - (void)plToggleSettings {
+@@ -1587,6 +1606,10 @@
+     [self handlePendingShortcutAction:nil];
+ #if !TARGET_OS_TV
+     [NSNotificationCenter.defaultCenter addObserver:self
++                                           selector:@selector(plHostDiscoveryChanged:)
++                                               name:@"PLHostDiscoveryChanged"
++                                             object:nil];
++    [NSNotificationCenter.defaultCenter addObserver:self
+                                            selector:@selector(handlePendingShortcutAction:)
+                                                name:@"PLHostShortcutRequested"
+                                              object:UIApplication.sharedApplication.delegate];

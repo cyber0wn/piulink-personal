@@ -1,0 +1,20 @@
+<Project>
+  <PropertyGroup>
+    <DirectRustTarget Condition="'$(RuntimeIdentifier)' == 'osx-x64'">x86_64-apple-darwin</DirectRustTarget>
+    <DirectRustTarget Condition="'$(RuntimeIdentifier)' == 'osx-arm64'">aarch64-apple-darwin</DirectRustTarget>
+    <DirectRustTarget Condition="'$(RuntimeIdentifier)' == 'linux-x64'">x86_64-unknown-linux-gnu</DirectRustTarget>
+    <DirectRustTarget Condition="'$(RuntimeIdentifier)' == 'linux-arm64'">aarch64-unknown-linux-gnu</DirectRustTarget>
+    <DirectUnixBinary>$(MSBuildThisFileDirectory)../../../work/direct-tunnel-build/$(RuntimeIdentifier)/piulink-direct</DirectUnixBinary>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(DirectRustTarget)' != ''">
+    <Content Include="$(DirectUnixBinary)" Link="piulink-direct" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(MSBuildThisFileDirectory)licenses/*.txt" Link="third_party/direct-tunnel/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <DirectRustInput Include="$(MSBuildThisFileDirectory)src/**/*.rs;$(MSBuildThisFileDirectory)Cargo.toml;$(MSBuildThisFileDirectory)Cargo.lock;$(MSBuildThisFileFullPath)" />
+  </ItemGroup>
+  <Target Name="BuildUnixDirectTransport" BeforeTargets="PrepareForBuild" Condition="'$(DirectRustTarget)' != ''"
+          Inputs="@(DirectRustInput)" Outputs="$(DirectUnixBinary)">
+    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(DirectUnixBinary)'))" />
+    <Exec WorkingDirectory="$(MSBuildThisFileDirectory)"
+          Command="cargo build --release --locked --target $(DirectRustTarget) --bin piulink-direct --target-dir &quot;$(MSBuildThisFileDirectory)../../../work/rust-tunnel-target&quot; &amp;&amp; cp &quot;$(MSBuildThisFileDirectory)../../../work/rust-tunnel-target/$(DirectRustTarget)/release/piulink-direct&quot; &quot;$(DirectUnixBinary)&quot;" />
+  </Target>
+</Project>

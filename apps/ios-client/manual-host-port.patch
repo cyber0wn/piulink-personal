@@ -1,0 +1,217 @@
+--- a/Limelight/Utility/Utils.m
++++ b/Limelight/Utility/Utils.m
+@@ -81,40 +81,65 @@
+ 
+ + (BOOL) parseAddressPortString:(NSString*)addressPort address:(NSRange*)address port:(NSRange*)port {
+-    if (![addressPort containsString:@":"]) {
+-        // If there's no port or IPv6 separator, the whole thing is an address
+-        *address = NSMakeRange(0, [addressPort length]);
+-        *port = NSMakeRange(NSNotFound, 0);
+-        return TRUE;
++    if (!addressPort.length || addressPort.length > 512 ||
++        [addressPort rangeOfCharacterFromSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].location != NSNotFound ||
++        [addressPort rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location != NSNotFound) {
++        return NO;
+     }
+-    
+-    NSInteger locationOfOpeningBracket = [addressPort rangeOfString:@"["].location;
+-    NSInteger locationOfClosingBracket = [addressPort rangeOfString:@"]"].location;
+-    if (locationOfOpeningBracket != NSNotFound || locationOfClosingBracket != NSNotFound) {
+-        // If we have brackets, it's an IPv6 address
+-        if (locationOfOpeningBracket == NSNotFound || locationOfClosingBracket == NSNotFound ||
+-            locationOfClosingBracket < locationOfOpeningBracket) {
+-            // Invalid address format
+-            return FALSE;
++
++    NSUInteger length = addressPort.length;
++    NSRange hostRange = NSMakeRange(0, length);
++    NSRange portRange = NSMakeRange(NSNotFound, 0);
++    BOOL ipv6 = [addressPort hasPrefix:@"["];
++    if (ipv6) {
++        NSUInteger close = [addressPort rangeOfString:@"]"].location;
++        if (close == NSNotFound || close < 2) return NO;
++        hostRange = NSMakeRange(1, close - 1);
++        if (close + 1 < length) {
++            if ([addressPort characterAtIndex:close + 1] != ':') return NO;
++            portRange = NSMakeRange(close + 2, length - close - 2);
+         }
+-        
+-        // Cut at the brackets
+-        *address = NSMakeRange(locationOfOpeningBracket + 1, locationOfClosingBracket - locationOfOpeningBracket - 1);
++    } else {
++        NSUInteger first = [addressPort rangeOfString:@":"].location;
++        if (first != NSNotFound) {
++            NSUInteger last = [addressPort rangeOfString:@":" options:NSBackwardsSearch].location;
++            ipv6 = last != first;
++            if (!ipv6) {
++                hostRange = NSMakeRange(0, first);
++                portRange = NSMakeRange(first + 1, length - first - 1);
++            }
++        }
+     }
+-    else {
+-        // It's an IPv4 address, so just cut at the port separator
+-        *address = NSMakeRange(0, [addressPort rangeOfString:@":"].location);
++
++    NSString *host = [addressPort substringWithRange:hostRange];
++    if (!host.length) return NO;
++    if (ipv6) {
++        NSArray<NSString *> *parts = [host componentsSeparatedByString:@"%"];
++        struct in6_addr binary;
++        if (parts.count > 2 || inet_pton(AF_INET6, parts.firstObject.UTF8String, &binary) != 1) return NO;
++        if (parts.count == 2) {
++            NSString *scope = parts.lastObject;
++            NSCharacterSet *scopeCharacters = [NSCharacterSet characterSetWithCharactersInString:
++                @"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz._-"];
++            if (!scope.length || [scope rangeOfCharacterFromSet:scopeCharacters.invertedSet].location != NSNotFound) return NO;
++        }
++    } else {
++        NSMutableCharacterSet *hostCharacters = [NSCharacterSet.alphanumericCharacterSet mutableCopy];
++        [hostCharacters addCharactersInString:@"._-"];
++        if ([host rangeOfCharacterFromSet:hostCharacters.invertedSet].location != NSNotFound) return NO;
+     }
+-    
+-    NSUInteger remainingStringLocation = address->location + address->length;
+-    NSRange remainingStringRange = NSMakeRange(remainingStringLocation, [addressPort length] - remainingStringLocation);
+-    NSInteger locationOfPortSeparator = [addressPort rangeOfString:@":" options:0 range:remainingStringRange].location;
+-    if (locationOfPortSeparator != NSNotFound) {
+-        *port = NSMakeRange(locationOfPortSeparator + 1, [addressPort length] - locationOfPortSeparator - 1);
++
++    if (portRange.location != NSNotFound) {
++        if (!portRange.length || portRange.length > 5) return NO;
++        unsigned number = 0;
++        for (NSUInteger index = portRange.location; index < NSMaxRange(portRange); index++) {
++            unichar digit = [addressPort characterAtIndex:index];
++            if (digit < '0' || digit > '9') return NO;
++            number = number * 10 + (unsigned)(digit - '0');
++        }
++        if (number == 0 || number > UINT16_MAX) return NO;
+     }
+-    else {
+-        *port = NSMakeRange(NSNotFound, 0);
+-    }
+-    
+-    return TRUE;
++    *address = hostRange;
++    *port = portRange;
++    return YES;
+ }
+ 
+--- a/Limelight/Network/HttpManager.m
++++ b/Limelight/Network/HttpManager.m
+@@ -95,9 +95,11 @@
+     
+     NSString* address = [Utils addressPortStringToAddress:hostAddressPortString];
++    if (!address.length) return self;
+     unsigned short port = [Utils addressPortStringToPort:hostAddressPortString];
+-    
+-    // If this is an IPv6 literal, we must properly enclose it in brackets
++
++    // IPv6 scopes on the socket address are raw; URL authorities encode the percent sign.
+     if ([address containsString:@":"]) {
+-        _urlSafeHostName = [NSString stringWithFormat:@"[%@]", address];
++        NSString *urlAddress = [address stringByReplacingOccurrencesOfString:@"%" withString:@"%25"];
++        _urlSafeHostName = [NSString stringWithFormat:@"[%@]", urlAddress];
+     } else {
+         _urlSafeHostName = address;
+@@ -114,4 +116,5 @@
+ 
+ - (BOOL) ensureHttpsUrlPopulated:(bool)fastFail {
++    if (!_baseHTTPURL) return NO;
+     if (!_baseHTTPSURL) {
+         // Use the caller's provided port if one was specified
+@@ -207,4 +210,5 @@
+ - (NSURLRequest*) createRequestFromString:(NSString*) urlString timeout:(int)timeout {
+     NSURL* url = [[NSURL alloc] initWithString:urlString];
++    if (!url.host.length) return nil;
+     NSMutableURLRequest* request = [NSMutableURLRequest requestWithURL:url];
+     [request setTimeoutInterval:timeout];
+@@ -274,4 +278,5 @@
+ 
+ - (NSURLRequest *)newHttpServerInfoRequest:(bool)fastFail {
++    if (!_baseHTTPURL) return nil;
+     NSString* urlString = [NSString stringWithFormat:@"%@/serverinfo", _baseHTTPURL];
+     return [self createRequestFromString:urlString timeout:(fastFail ? SHORT_TIMEOUT_SEC : NORMAL_TIMEOUT_SEC)];
+--- a/Limelight/Network/DiscoveryManager.m
++++ b/Limelight/Network/DiscoveryManager.m
+@@ -232,5 +232,6 @@
+     struct addrinfo* result;
+     int err;
+-    
++    if (!address.length || [address containsString:@":"]) return NO;
++
+     // We're explicitly using AF_INET here because we don't want to
+     // ever receive a synthesized IPv6 address here, even on NAT64.
+@@ -265,5 +266,9 @@
+     HttpManager* hMan = [[HttpManager alloc] initWithAddress:address httpsPort:0 serverCert:nil];
+     ServerInfoResponse* serverInfoResponse = [[ServerInfoResponse alloc] init];
+-    [hMan executeRequestSynchronously:[HttpRequest requestForResponse:serverInfoResponse withUrlRequest:[hMan newServerInfoRequest:false] fallbackError:401 fallbackRequest:[hMan newHttpServerInfoRequest]]];
++    [hMan executeRequestSynchronously:[HttpRequest requestForResponse:serverInfoResponse
++        withUrlRequest:[hMan newHttpServerInfoRequest:false]]];
++    if (![serverInfoResponse isStatusOk]) {
++        Log(LOG_W, @"Host discovery %@ failed (%ld)", address, (long)serverInfoResponse.statusCode);
++    }
+     return serverInfoResponse;
+ }
+@@ -308,11 +313,14 @@
+         }
+     }
+-    if (hostAddress.length == 0 ||
+-        [hostAddress rangeOfCharacterFromSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].location != NSNotFound ||
+-        [hostAddress rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"/?#@"]].location != NSNotFound) {
++    NSString *networkAddress = [Utils addressPortStringToAddress:hostAddress];
++    if (!networkAddress.length) {
+         callback(nil, @"Enter a host name or IP address, optionally followed by its streaming port.");
+         return;
+     }
+-    BOOL prohibitedAddress = [DiscoveryManager isProhibitedAddress:hostAddress];
++    BOOL prohibitedAddress = [DiscoveryManager isProhibitedAddress:networkAddress];
++    unsigned short port = [Utils addressPortStringToPort:hostAddress];
++    struct in_addr numericAddress;
++    BOOL standardLanIPv4 = port == 47989 && inet_pton(AF_INET, networkAddress.UTF8String, &numericAddress) == 1 &&
++        [DiscoveryManager isAddressLAN:numericAddress.s_addr];
+     NSString* prohibitedAddressMessage = [NSString stringWithFormat: @"Moonlight only supports adding PCs on your local network on %s.",
+     #if TARGET_OS_TV
+@@ -334,5 +342,5 @@
+         if (![self getHostInDiscovery:host.uuid]) {
+             // Enforce LAN restriction for App Store Guideline 4.2.7a
+-            if ([DiscoveryManager isProhibitedAddress:hostAddress]) {
++            if (prohibitedAddress) {
+                 // We have a prohibited address. This might be because the user specified their WAN address
+                 // instead of their LAN address. If that's the case, we'll try their LAN address and if we
+@@ -366,5 +374,5 @@
+                 return;
+             }
+-            else if ([DiscoveryManager isAddressLAN:inet_addr([hostAddress UTF8String])]) {
++            else if (standardLanIPv4) {
+                 // Don't send a STUN request if we're connected to a VPN. We'll likely get the VPN
+                 // gateway's external address rather than the external address of the LAN.
+@@ -388,4 +396,10 @@
+         if (![self addHostToDiscovery:host]) {
+             TemporaryHost *existing = [self getHostInDiscovery:host.uuid];
++            if (existing && host.httpsPort) {
++                // A manual refresh can change the route while retaining the previously trusted certificates.
++                existing.httpsPort = host.httpsPort;
++                if (host.requiresDeviceAccess) existing.requiresDeviceAccess = YES;
++                [[[DataManager alloc] init] updateHost:existing];
++            }
+             callback(existing, existing ? nil : @"The host did not return a valid device identifier.");
+         } else {
+--- a/Limelight/Network/DiscoveryWorker.m
++++ b/Limelight/Network/DiscoveryWorker.m
+@@ -46,9 +46,13 @@
+     NSMutableArray *array = [[NSMutableArray alloc] initWithCapacity:3];
+ 
++    // Try an explicitly selected custom endpoint before any saved standard-port discovery route.
++    NSString *configured = _host.address;
++    BOOL customPort = configured.length && [Utils addressPortStringToPort:configured] != 47989;
++    if (customPort) [array addObject:configured];
+     if (_host.localAddress != nil) {
+         [array addObject:_host.localAddress];
+     }
+-    if (_host.address != nil) {
+-        [array addObject:_host.address];
++    if (configured.length && !customPort) {
++        [array addObject:configured];
+     }
+     if (_host.externalAddress != nil) {

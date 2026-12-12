@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AssemblyName>piulink-host</AssemblyName>
+    <Version>0.2.285</Version>
+    <InformationalVersion>0.2.285</InformationalVersion>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.285.0</FileVersion>
+    <SatelliteResourceLanguages>en;zh-Hans;zh-Hant</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../PiuLink.Host/Services/HostPreferences.cs" Link="HostPreferences.cs" />
+    <Compile Include="../PiuLink.Host/Services/SunshineManagedIdentity.cs" Link="SunshineManagedIdentity.cs" />
+    <Compile Include="../PiuLink.Host/Services/WindowsCredentialStore.cs" Link="WindowsCredentialStore.cs" />
+    <ProjectReference Include="..\PiuLink.Host.Core\PiuLink.Host.Core.csproj" GlobalPropertiesToRemove="Version" />
+  </ItemGroup>
+  <Import Project="..\..\..\..\packages\diagnostics\Diagnostics.targets" />
+</Project>

@@ -1,0 +1,34 @@
+services:
+  piulink-rendezvous:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: piulink-rendezvous:local
+    container_name: piulink-rendezvous
+    restart: unless-stopped
+    environment:
+      # HTTP 信令监听地址（容器内）
+      PIULINK_HTTP_LISTEN: ":5086"
+      # 令牌中继 TCP 监听地址（容器内）
+      PIULINK_RELAY_LISTEN: ":5087"
+      # 对外通告的中继公网地址（必填，格式为 你的域名或公网IP:端口，例如 connect.example.org:5087）
+      PIULINK_RELAY_PUBLIC: "${PIULINK_RELAY_PUBLIC:?请在 .env 中设置 PIULINK_RELAY_PUBLIC，例如 example.com:5087}"
+      # 单方向中继限速（Mbps），0 表示不限速（个人自用建议 20~50）
+      PIULINK_RELAY_MAX_MBPS: "${PIULINK_RELAY_MAX_MBPS:-30}"
+      # 备用 STUN 端口（用于对称型 NAT 探测）
+      PIULINK_STUN_ALT_PORT: "${PIULINK_STUN_ALT_PORT:-3479}"
+      # 可选：额外外部 STUN 服务器列表，逗号分隔
+      PIULINK_EXTRA_STUN: "${PIULINK_EXTRA_STUN:-}"
+    ports:
+      # 信令 HTTP（建议前方挂 Caddy/Nginx 做 HTTPS 反代，或直接内网/自签测试）
+      - "${PIULINK_HTTP_PORT:-5086}:5086/tcp"
+      # 方案三令牌中继 TCP 端口（若防火墙严格，可对外映射为 443 或 8443）
+      - "${PIULINK_RELAY_PORT:-5087}:5087/tcp"
+      # STUN Binding 双端口（UDP）
+      - "3478:3478/udp"
+      - "3479:3479/udp"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

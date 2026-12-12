@@ -1,0 +1,839 @@
+diff --git a/Limelight/ViewControllers/MainFrameViewController.m b/Limelight/ViewControllers/MainFrameViewController.m
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -14,6 +14,8 @@
+ #import "../PLDeviceAccess.h"
+ #import "../PLInviteScanner.h"
+ #import "../PLSendFile.h"
++#import "../PLStreamEngine.h"
++#import "../PLMatteWebHome.h"
+ #import "../Network/PiuLinkInvite.h"
+ #define PL_ANDROID_HOME_IMPLEMENTATION
+ #import "../PLAndroidHome.h"
+@@ -141,6 +171,11 @@
+     UIBarButtonItem *_plBack, *_plMore;
+     UISearchController *_plSearch;
+     NSString *_plDesktopHostID, *_plPrivacyDisplayID;
++    PLMatteWebHome *_plMatteWeb;
++    NSString *_plWebConnectID; NSMutableDictionary<NSString *, NSString *> *_plWebAppsRequests;
++    NSUInteger _plWebRouteGeneration;
++    NSProgress *_plWebRouteAttempt, *_plWebAccessAttempt;
++    PLDeviceAccessAnswer _plWebAccessAnswer;
+     NSString *_plHostToReveal;
+     NSString *_plLibraryFilter;
+ #endif
+@@ -263,6 +325,9 @@
+     // Capture the host here because it can change once we
+     // leave the main thread
+     TemporaryHost* host = _selectedHost;
++#if !TARGET_OS_TV
++    NSProgress *appsAttempt = [_plWebConnectID isEqualToString:host.uuid] ? _plWebRouteAttempt : nil;
++#endif
+     if (host == nil) {
+         [self hideLoadingFrame: nil];
+         return;
+@@ -275,6 +340,9 @@
+     ) {
+         usingCachedAppList = true;
+         dispatch_async(dispatch_get_main_queue(), ^{
++#if !TARGET_OS_TV
++            if (appsAttempt && self->_plWebRouteAttempt != appsAttempt) return;
++#endif
+             if (host != self->_selectedHost) {
+                 [self hideLoadingFrame: nil];
+                 return;
+@@ -286,6 +354,9 @@
+     }
+     Log(LOG_I, @"Using cached app list: %d", usingCachedAppList);
+     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
++#if !TARGET_OS_TV
++        if (appsAttempt.cancelled) return;
++#endif
+         // Exempt this host from discovery while handling the applist query
+         [self->_discMan pauseDiscoveryForHost:host];
+         
+@@ -296,6 +367,9 @@
+         if (![appListResp isStatusOk] || [appListResp getAppList] == nil) {
+             Log(LOG_W, @"Failed to get applist: %@", appListResp.statusMessage);
+             dispatch_async(dispatch_get_main_queue(), ^{
++#if !TARGET_OS_TV
++                if (appsAttempt && self->_plWebRouteAttempt != appsAttempt) return;
++#endif
+                 if (host != self->_selectedHost) {
+                     [self hideLoadingFrame: nil];
+                     return;
+@@ -314,6 +388,9 @@
+             });
+         } else {
+             dispatch_async(dispatch_get_main_queue(), ^{
++#if !TARGET_OS_TV
++                if (appsAttempt && self->_plWebRouteAttempt != appsAttempt) return;
++#endif
+                 [self updateApplist:[appListResp getAppList] forHost:host];
+ 
+                 if (host != self->_selectedHost) {
+@@ -423,6 +500,7 @@
+     _showHiddenApps = NO;
+ #if !TARGET_OS_TV
+     _selectedHost.selectedConnectionRoute = nil;
++    [self plFinishWebConnection];
+ #endif
+     _selectedHost = nil;
+     _sortedAppList = nil;
+@@ -476,6 +557,13 @@
+     // than just hanging for a while and failing as we would in this
+     // code path.
+     if (host.state != StateOnline && view != nil) {
++#if !TARGET_OS_TV
++        if (_plWebRouteAttempt && [_plWebConnectID isEqualToString:host.uuid]) {
++            [self plFinishWebConnection];
++            [_plMatteWeb toast:@"主机当前不可用。"];
++            return;
++        }
++#endif
+         [self hostLongClicked:host view:view];
+         return;
+     }
+@@ -484,6 +572,7 @@
+     _selectedHost = host;
+ #if !TARGET_OS_TV
+     if (view && host.uuid.length) _plPreferredHomeHostID = [host.uuid copy];
++    NSProgress *connectionAttempt = [_plWebConnectID isEqualToString:host.uuid] ? _plWebRouteAttempt : nil;
+ #endif
+     [self updateTitle];
+     [self enableUpButton];
+@@ -508,12 +597,21 @@
+         dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+             // Wait for the PC's status to be known
+             while (host.state == StateUnknown) {
++#if !TARGET_OS_TV
++                if (connectionAttempt.cancelled) return;
++#endif
+                 sleep(1);
+             }
+             
++#if !TARGET_OS_TV
++            if (connectionAttempt.cancelled) return;
++#endif
+             // Don't bother polling if the server is already offline
+             if (host.state == StateOffline) {
+                 dispatch_async(dispatch_get_main_queue(), ^{
++#if !TARGET_OS_TV
++                    if (connectionAttempt && self->_plWebRouteAttempt != connectionAttempt) return;
++#endif
+                     [self hideLoadingFrame:^{
+                         [self showHostSelectionView];
+                     }];
+@@ -529,10 +627,15 @@
+             [hMan executeRequestSynchronously:[HttpRequest requestForResponse:serverInfoResp withUrlRequest:[hMan newServerInfoRequest:false]
+                                                                 fallbackError:401 fallbackRequest:[hMan newHttpServerInfoRequest]]];
+             [self->_discMan resumeDiscoveryForHost:host];
+-            
++#if !TARGET_OS_TV
++            if (connectionAttempt.cancelled) return;
++#endif
+             if (![serverInfoResp isStatusOk]) {
+                 Log(LOG_W, @"Failed to get server info: %@", serverInfoResp.statusMessage);
+                 dispatch_async(dispatch_get_main_queue(), ^{
++#if !TARGET_OS_TV
++                    if (connectionAttempt && self->_plWebRouteAttempt != connectionAttempt) return;
++#endif
+                     if (host != self->_selectedHost) {
+                         [self hideLoadingFrame:nil];
+                         return;
+@@ -556,11 +659,27 @@
+                     host.state = StateOffline;
+                 });
+             } else {
+-                // Update the host object with this data
+-                [serverInfoResp populateHost:host];
+-                if (host.pairState == PairStatePaired) {
++                // Accept the response on the same queue that owns selection and cancellation.
++                __block BOOL selected = NO;
++                __block BOOL paired = NO;
++                dispatch_sync(dispatch_get_main_queue(), ^{
++#if !TARGET_OS_TV
++                    if (connectionAttempt && self->_plWebRouteAttempt != connectionAttempt) return;
++#endif
++                    if (host != self->_selectedHost) return;
++                    selected = YES;
++                    [serverInfoResp populateHost:host];
++                    paired = host.pairState == PairStatePaired;
++                });
++                if (!selected) return;
++                if (paired) {
+                     Log(LOG_I, @"Already Paired");
+-                    [self alreadyPaired];
++                    dispatch_async(dispatch_get_main_queue(), ^{
++#if !TARGET_OS_TV
++                        if (connectionAttempt && self->_plWebRouteAttempt != connectionAttempt) return;
++#endif
++                        if (host == self->_selectedHost) [self alreadyPaired];
++                    });
+                 }
+                 // Only pair when this was the result of explicit user action
+                 else if (view != nil) {
+@@ -568,9 +687,15 @@
+                     if ([PLDeviceAccess requiredForHost:host]) {
+                         dispatch_async(dispatch_get_main_queue(), ^{
+                             [self hideLoadingFrame:^{
+-                                if (host != self->_selectedHost || self->_awaitingAccess) return;
++                                if (host != self->_selectedHost || self->_awaitingAccess ||
++                                    (connectionAttempt && self->_plWebRouteAttempt != connectionAttempt)) return;
+                                 self->_awaitingAccess = YES;
+-                                [PLDeviceAccess authorizeHost:host from:[self activeViewController] completion:^(MobileAccessGrant *grant) {
++                                self->_plWebAccessAttempt = connectionAttempt;
++                                [PLDeviceAccess authorizeHost:host from:[self activeViewController]
++                                    challenge:[self plWebAccessChallengeForHost:host] attempt:connectionAttempt
++                                    completion:^(MobileAccessGrant *grant) {
++                                    if (connectionAttempt && self->_plWebAccessAttempt != connectionAttempt) return;
++                                    self->_plWebAccessAttempt = nil;
+                                     self->_awaitingAccess = NO;
+                                     if (host != self->_selectedHost) return;
+                                     if (!grant) { [self showHostSelectionView]; return; }
+@@ -591,12 +716,35 @@
+-                    Log(LOG_I, @"Trying to pair");
+-                    // Polling the server while pairing causes the server to screw up
+-                    [self->_discMan stopDiscoveryBlocking];
+-                    PairManager* pMan = [[PairManager alloc] initWithManager:hMan clientCert:self->_clientCert callback:self];
+-                    [self->_opQueue addOperation:pMan];
++                    dispatch_async(dispatch_get_main_queue(), ^{
++                        [self hideLoadingFrame:^{
++#if !TARGET_OS_TV
++                            if (connectionAttempt && self->_plWebRouteAttempt != connectionAttempt) return;
++                            if (host != self->_selectedHost) return;
++                            if (self->_plWebConnectID.length && [self->_plMatteWeb usesPage]) {
++                                [self plFinishWebConnection];
++                                [self->_plMatteWeb toast:@"目标主机未启用设备授权，请升级对方 PiuLink 后重试。"];
++                                [self showHostSelectionView];
++                                return;
++                            }
++#endif
++                            if (host != self->_selectedHost) return;
++                            UIAlertController *alert = [UIAlertController alertControllerWithTitle:
++                                PLClientText(@"Device authorization required", @"需要设备授权")
++                                message:PLClientText(@"This host does not advertise PiuLink device authorization. Upgrade PiuLink on the host and try again.",
++                                    @"目标主机未启用设备授权，请升级对方 PiuLink 后重试。")
++                                preferredStyle:UIAlertControllerStyleAlert];
++                            [alert addAction:[UIAlertAction actionWithTitle:PLClientText(@"OK", @"确定")
++                                style:UIAlertActionStyleCancel handler:^(__unused UIAlertAction *action) {
++                                [self showHostSelectionView];
++                            }]];
++                            [[self activeViewController] presentViewController:alert animated:YES completion:nil];
++                        }];
++                    });
+                 }
+                 else {
+                     // Not user action, so just return to host screen
+                     dispatch_async(dispatch_get_main_queue(), ^{
++#if !TARGET_OS_TV
++                        if (connectionAttempt && self->_plWebRouteAttempt != connectionAttempt) return;
++#endif
+                         [self hideLoadingFrame:^{
+                             [self showHostSelectionView];
+                         }];
+@@ -750,18 +900,23 @@
+         void (^launch)(MobileAccessGrant *) = ^(MobileAccessGrant *grant) {
+             self->_awaitingAccess = NO;
+-            if (!grant || self->_selectedHost != host || config != self->_streamConfig ||
++            if (!grant) {
++                [self plFinishWebConnection];
++                return;
++            }
++            if (self->_selectedHost != host || config != self->_streamConfig ||
+                 ![address isEqual:host.activeAddress] || ![config.host isEqual:grant.gameStreamRoute] ||
+                 config.httpsPort != grant.gameStreamHTTPSPort || !grant.companionPort) return;
+             config.serverCert = grant.certificate;
+             config.accessPermit = grant.permit;
+             config.companionPort = grant.companionPort;
+             [self performSegueWithIdentifier:@"createStreamFrame" sender:nil];
+         };
+         MobileAccessGrant *cached = _pendingGrant;
+         _pendingGrant = nil;
+         if (cached && host == _grantHost && [_grantAddress isEqual:address] &&
+             [config.host isEqual:cached.gameStreamRoute] && config.httpsPort == cached.gameStreamHTTPSPort &&
+             NSProcessInfo.processInfo.systemUptime - _grantTime < 25) { launch(cached); return; }
+         _awaitingAccess = YES;
+-        [PLDeviceAccess authorizeHost:host from:self completion:launch];
++        [PLDeviceAccess authorizeHost:host from:self challenge:[self plWebAccessChallengeForHost:host]
++            attempt:_plWebRouteAttempt completion:launch];
+         return;
+@@ -969,12 +1118,43 @@
+ }
+ 
+ - (void)scanHostInvitation {
++    [self.view endEditing:YES];
++    dispatch_async(dispatch_get_main_queue(), ^{ [self plPresentInviteScannerAfterTransition:YES]; });
++}
++
++- (void)plPresentInviteScannerAfterTransition:(BOOL)canWait {
++    UIViewController *presenter = [self activeViewController];
++    if ([presenter isKindOfClass:PLInviteScanner.class]) return;
++    id<UIViewControllerTransitionCoordinator> transition = presenter.transitionCoordinator;
++    if (canWait && transition && (presenter.isBeingPresented || presenter.isBeingDismissed)) {
++        __weak typeof(self) weakSelf = self;
++        BOOL scheduled = [transition animateAlongsideTransition:nil completion:^(__unused id<UIViewControllerTransitionCoordinatorContext> context) {
++            [weakSelf plPresentInviteScannerAfterTransition:NO];
++        }];
++        if (scheduled) return;
++    }
++    if (!presenter.viewIfLoaded.window || presenter.isBeingDismissed || presenter.isBeingPresented) {
++        if ([_plMatteWeb usesPage]) [_plMatteWeb toast:@"暂时无法打开扫码。请重试。"];
++        return;
++    }
++
+     __weak typeof(self) weakSelf = self;
+     PLInviteScanner *scanner = [[PLInviteScanner alloc] initWithResult:^(NSString *invitation, BOOL paste) {
+-        if (paste) [weakSelf addHostClicked];
+-        else if (invitation) [weakSelf discoverEnteredHost:invitation];
++        MainFrameViewController *owner = weakSelf;
++        if (!owner) return;
++        if (paste) {
++            if ([owner->_plMatteWeb usesPage]) [owner->_plMatteWeb openNewConnection];
++            else [owner addHostClicked];
++        } else if (invitation.length && [PLDeviceAccess isPresentationLink:invitation]) {
++            [UIApplication.sharedApplication openURL:[NSURL URLWithString:invitation] options:@{} completionHandler:nil];
++        } else if (invitation) {
++            [owner discoverEnteredHost:invitation];
++        }
+     }];
+-    [[self activeViewController] presentViewController:scanner animated:YES completion:nil];
++    [presenter presentViewController:scanner animated:YES completion:^{
++        MainFrameViewController *owner = weakSelf;
++        if (owner) [owner->_plMatteWeb closeNewConnection];
++    }];
+ }
+ #endif
+ 
+@@ -1503,6 +1683,12 @@
+ }
+ 
+ - (void) showLoadingFrame:(void (^)(void))completion {
++#if !TARGET_OS_TV
++    if (_plWebConnectID.length && [_plMatteWeb usesPage]) {
++        if (completion) completion();
++        return;
++    }
++#endif
+     [_loadingFrame showLoadingFrame:completion];
+ }
+ 
+@@ -1525,10 +1711,15 @@
+     
+     [self adjustScrollViewForSafeArea:self.collectionView];
+     [self adjustScrollViewForSafeArea:self->hostScrollView];
++#if !TARGET_OS_TV
++    [_plMatteWeb updateSafeArea:_plHome.safeAreaInsets];
++#endif
+ }
+ 
+ 
+ #if !TARGET_OS_TV
++#include "../PLMatteWebActions.inc"
++
+ - (void)plInstallHome {
+     self.view.backgroundColor = PLClientCanvas();
+     self.collectionView.backgroundColor = PLClientCanvas();
+@@ -1671,10 +1862,45 @@
+         [_plPageDeck.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
+         [_plPageDeck.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor],
+     ]];
++
++    NSURL *page = [NSBundle.mainBundle URLForResource:@"PiuLinkMatte" withExtension:@"html"];
++    if (!page) return;
++    PLMatteWebHome *web = [[PLMatteWebHome alloc] initWithPage:page settings:[self plWebSettings]];
++    _plMatteWeb = web;
++    web.translatesAutoresizingMaskIntoConstraints = NO;
++    web.hidden = YES;
++    web.command = ^(NSString *command, NSArray *args) { [weakSelf plReceiveMatteCommand:command args:args]; };
++    web.ready = ^{
++        MainFrameViewController *owner = weakSelf;
++        if (!owner) return;
++        for (UIView *child in owner->_plHomePage.subviews) {
++            child.hidden = YES;
++        }
++        owner->_plMatteWeb.hidden = owner->_plShowingSettings;
++        [owner->_plMatteWeb updateSafeArea:owner->_plHome.safeAreaInsets];
++        [owner plRefreshHostCards];
++    };
++    web.fallback = ^{
++        MainFrameViewController *owner = weakSelf;
++        if (!owner) return;
++        owner->_plMatteWeb.hidden = YES;
++        [owner->_plWebAppsRequests removeAllObjects];
++        [owner plWebCancelConnection];
++        for (UIView *child in owner->_plHomePage.subviews) child.hidden = NO;
++        [owner plRefreshHostCards];
++    };
++    [_plHome addSubview:web];
++    [NSLayoutConstraint activateConstraints:@[
++        [web.topAnchor constraintEqualToAnchor:_plHome.topAnchor],
++        [web.bottomAnchor constraintEqualToAnchor:_plHome.bottomAnchor],
++        [web.leadingAnchor constraintEqualToAnchor:_plHome.leadingAnchor],
++        [web.trailingAnchor constraintEqualToAnchor:_plHome.trailingAnchor],
++    ]];
+ }
+ 
+ - (void)viewDidLayoutSubviews {
+     [super viewDidLayoutSubviews];
++    [_plMatteWeb updateSafeArea:_plHome.safeAreaInsets];
+     if (!_plPageDeck) return;
+     CGSize size = _plHome.safeAreaLayoutGuide.layoutFrame.size;
+     UIContentSizeCategory category = self.traitCollection.preferredContentSizeCategory;
+@@ -1716,8 +1942,10 @@
+     [_plHomeBackdrop refreshAppearance];
+     _plSettingsPage.view.hidden = YES;
+     _plHomePage.hidden = NO;
++    _plMatteWeb.hidden = !_plMatteWeb.hasPage;
+     _plSettingsBack.hidden = YES;
+     _plShowingSettings = NO;
++    [_plMatteWeb updateSettings:[self plWebSettings]];
+     PLAnimateBentoEntrance(_plHomePage, 0.25, 8);
+ }
+ 
+@@ -1746,6 +1974,7 @@
+     }
+     [_plSettingsPage reloadVideoSettings];
+     _plHomePage.hidden = YES;
++    _plMatteWeb.hidden = YES;
+     _plSettingsPage.view.hidden = NO;
+     _plSettingsBack.hidden = NO;
+     _plShowingSettings = YES;
+@@ -1902,6 +2131,9 @@
+             return [left compareName:right];
+         }];
+     }
++
++    [self plPublishWebHosts:hosts];
++    if ([_plMatteWeb usesPage]) return;
+ 
+     if (!hosts.count) {
+         UILabel *empty = PLHomeLabel(PLClientText(@"No computers added yet", @"还没有添加电脑"), 32, UIFontWeightSemibold, UIFontTextStyleTitle1);
+@@ -2259,6 +2491,8 @@
+ - (void)plConnectHost:(TemporaryHost *)host usingRoute:(NSString *)route p2pOnly:(BOOL)p2pOnly {
+     if (_plResolvingRoute || !host.uuid.length) return;
+     _plResolvingRoute = YES;
++    NSUInteger routeGeneration = ++_plWebRouteGeneration;
++    NSProgress *routeAttempt = _plWebRouteAttempt;
+     NSString *invite = [PiuLinkInvite savedLink:host.uuid];
+     [self showLoadingFrame:^{
+         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+@@ -2267,7 +2501,7 @@
+             if (p2pOnly) {
+                 if (invite.length && ![PiuLinkInvite isLANOnly:invite] &&
+                     [host.uuid caseInsensitiveCompare:[PiuLinkInvite hostID:invite] ?: @""] == NSOrderedSame) {
+-                    NSString *tunnelRoute = [PiuLinkInvite punch:invite pin:host.serverCert errorText:&failure];
++                    NSString *tunnelRoute = [PiuLinkInvite punch:invite pin:host.serverCert attempt:routeAttempt errorText:&failure];
+                     if (tunnelRoute.length) candidates = @[tunnelRoute];
+                 }
+             } else if ([self plIsDirectRoute:route]) {
+@@ -2281,6 +2515,7 @@
+             NSString *matched = nil;
+             ServerInfoResponse *verified = nil;
+             for (NSString *candidate in candidates) {
++                if (routeAttempt.cancelled) break;
+                 HttpManager *manager = [[HttpManager alloc] initWithAddress:candidate httpsPort:0 serverCert:host.serverCert];
+                 NSURLRequest *request = [manager newServerInfoRequest:true];
+                 if (!request) continue;
+@@ -2293,11 +2528,20 @@
+                     break;
+                 }
+             }
+-            if (!matched.length && p2pOnly && candidates.count) [PiuLinkInvite closeForHost:host.uuid];
++            if ((!matched.length || routeAttempt.cancelled) && p2pOnly && candidates.count) {
++                if (routeAttempt) [PiuLinkInvite closeForAttempt:routeAttempt];
++                else [PiuLinkInvite closeForHost:host.uuid];
++            }
+             dispatch_async(dispatch_get_main_queue(), ^{
++                if (routeAttempt.cancelled || routeGeneration != self->_plWebRouteGeneration) return;
+                 [self hideLoadingFrame:^{
+                     self->_plResolvingRoute = NO;
+                     if (!matched.length) {
++                        if (self->_plWebConnectID.length) {
++                            [self plFinishWebConnection];
++                            [self->_plMatteWeb toast:failure ?: @"此路线未返回所选主机。"];
++                            return;
++                        }
+                         UIAlertController *alert = [UIAlertController alertControllerWithTitle:PLClientText(@"Route unavailable", @"连接路线不可用")
+                             message:failure ?: PLClientText(@"This route did not return the selected host.", @"此路线未返回所选主机。")
+                             preferredStyle:UIAlertControllerStyleAlert];
+@@ -2466,14 +2710,19 @@
+ }
+ 
+ - (void)plShowHostDisplaysForHost:(TemporaryHost *)host privacySource:(UIView *)source {
+-    if (_plLoadingHostDisplays || ![self plCanChooseDisplayForHost:host]) return;
+-    _plLoadingHostDisplays = YES;
++    NSProgress *webAttempt = source == _plMatteWeb ? _plWebRouteAttempt : nil;
++    if ((!webAttempt && _plLoadingHostDisplays) || ![self plCanChooseDisplayForHost:host]) {
++        if (webAttempt) [self hostClicked:host view:source];
++        return;
++    }
++    if (!webAttempt) _plLoadingHostDisplays = YES;
+     NSString *route = [host.activeAddress copy];
+     NSString *hostID = [host.uuid copy];
+     uint16_t httpsPort = host.httpsPort;
+     NSData *serverCertificate = host.serverCert;
+     __weak typeof(self) weakSelf = self;
+     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
++        if (webAttempt.cancelled) return;
+         NSError *error = nil;
+         NSString *pin = MobileCertificatePin(serverCertificate, &error);
+         NSString *address = [Utils addressPortStringToAddress:route];
+@@ -2481,23 +2730,36 @@
+         NSData *key = [CryptoManager readKeyFromFile];
+         uint16_t companionPort = pin
+             ? PLResolveCompanionPort(address, httpsPort, hostID, pin, certificate, key, &error) : 0;
++        if (webAttempt.cancelled) return;
+         MobileDisplayInventory *inventory = companionPort
+             ? MobileReadDisplayInventory(address, companionPort, pin, certificate, key, &error) : nil;
+         dispatch_async(dispatch_get_main_queue(), ^{
+             MainFrameViewController *owner = weakSelf;
+             if (!owner) return;
+-            owner->_plLoadingHostDisplays = NO;
+-            BOOL activePage = source ? (!owner->_selectedHost && !owner->_plHome.hidden && !owner->_plHomePage.hidden)
++            if (!webAttempt) owner->_plLoadingHostDisplays = NO;
++            if (webAttempt && owner->_plWebRouteAttempt != webAttempt) return;
++            BOOL activePage = source ? ((webAttempt || !owner->_selectedHost) && !owner->_plHome.hidden && !owner->_plHomePage.hidden)
+                                      : owner->_selectedHost == host;
++            if (!activePage && webAttempt) { [owner plFinishWebConnection]; return; }
+             if (!activePage || ![route isEqualToString:host.activeAddress] ||
+                 httpsPort != host.httpsPort || ![hostID isEqualToString:host.uuid] ||
+-                ![serverCertificate isEqualToData:host.serverCert] || !owner.viewIfLoaded.window) return;
++                ![serverCertificate isEqualToData:host.serverCert] || !owner.viewIfLoaded.window) {
++                if (webAttempt) {
++                    [owner plFinishWebConnection];
++                    [owner->_plMatteWeb toast:@"主机连接信息已变更，请重试。"];
++                }
++                return;
++            }
+             UIViewController *presenter = [owner activeViewController];
+-            if ([presenter isKindOfClass:UIAlertController.class]) return;
++            if ([presenter isKindOfClass:UIAlertController.class]) {
++                if (webAttempt) [owner plFinishWebConnection];
++                return;
++            }
+             if (inventory && !error) {
+                 Log(LOG_I, @"Protected Host display inventory received on companion port %u", (unsigned)companionPort);
+             }
+             if (!inventory || error) {
++                if (webAttempt) { [owner plFinishWebConnection]; [owner->_plMatteWeb toast:@"无法读取主机屏幕，隔离隐私桌面未启动。"]; return; }
+                 UIAlertController *notice = [UIAlertController alertControllerWithTitle:
+                     PLClientText(@"Host displays", @"主机屏幕")
+                     message:PLClientText(@"The host did not return display information. Check the connection and try again.",
+@@ -2518,6 +2780,7 @@
+                     [owner hostClicked:host view:source];
+                     return;
+                 }
++                if (webAttempt) { [owner plFinishWebConnection]; [owner->_plMatteWeb toast:@"主机没有可用的隔离隐私桌面。"]; return; }
+                 UIAlertController *notice = [UIAlertController alertControllerWithTitle:
+                     PLClientText(@"Privacy screen", @"隐私屏")
+                     message:hostBusy ? PLClientText(@"End the current session before opening the privacy screen.", @"请结束当前串流后再打开隐私屏。")
+@@ -3104,6 +3367,7 @@
+     
+ #if !TARGET_OS_TV
+     [self plRecordHost:host];
++    [self plCompleteWebConnection];
+     BOOL openingLibrary = !_plHome.hidden;
+     _plHome.hidden = YES;
+     self.navigationItem.searchController = _plSearch;
+diff --git a/Limelight/Limelight-Info.plist b/Limelight/Limelight-Info.plist
+--- a/Limelight/Limelight-Info.plist
++++ b/Limelight/Limelight-Info.plist
+@@ -99,6 +99,7 @@
+ 	<true/>
+ 	<key>UISupportedInterfaceOrientations</key>
+ 	<array>
++		<string>UIInterfaceOrientationPortrait</string>
+ 		<string>UIInterfaceOrientationLandscapeLeft</string>
+ 		<string>UIInterfaceOrientationLandscapeRight</string>
+ 	</array>
+diff --git a/Limelight/ViewControllers/StreamFrameViewController.m b/Limelight/ViewControllers/StreamFrameViewController.m
+--- a/Limelight/ViewControllers/StreamFrameViewController.m
++++ b/Limelight/ViewControllers/StreamFrameViewController.m
+@@ -97,6 +97,18 @@
+     
+ #if !TARGET_OS_TV
+     [[self revealViewController] setPrimaryViewController:self];
++    if (@available(iOS 16.0, *)) {
++        [self setNeedsUpdateOfSupportedInterfaceOrientations];
++        [self.navigationController setNeedsUpdateOfSupportedInterfaceOrientations];
++        UIWindowScene *scene = self.view.window.windowScene;
++        if (scene && UIInterfaceOrientationIsPortrait(scene.interfaceOrientation)) {
++            UIWindowSceneGeometryPreferencesIOS *preferences =
++                [[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:UIInterfaceOrientationMaskLandscape];
++            [scene requestGeometryUpdateWithPreferences:preferences errorHandler:nil];
++        }
++    } else {
++        [UIViewController attemptRotationToDeviceOrientation];
++    }
+     [self restoreStreamKeyboardFocus];
+ #endif
+ }
+@@ -1772,6 +1784,14 @@
+     return YES;
+ }
+ 
++- (UIInterfaceOrientationMask)supportedInterfaceOrientations {
++    return UIInterfaceOrientationMaskLandscape;
++}
++
++- (UIInterfaceOrientation)preferredInterfaceOrientationForPresentation {
++    return UIInterfaceOrientationLandscapeRight;
++}
++
+ - (BOOL)prefersPointerLocked {
+     // Pointer lock breaks the UIKit mouse APIs, which is a problem because
+     // GCMouse is horribly broken on iOS 14.0 for certain mice. Only lock
+diff --git a/Limelight/Input/StreamView.m b/Limelight/Input/StreamView.m
+--- a/Limelight/Input/StreamView.m
++++ b/Limelight/Input/StreamView.m
+@@ -826,7 +826,7 @@
+ }
+ 
+ - (UIPointerStyle *)pointerInteraction:(UIPointerInteraction *)interaction styleForRegion:(UIPointerRegion *)region  API_AVAILABLE(ios(13.4)) {
+-    // Always hide the mouse cursor over our stream view
++    if ([NSUserDefaults.standardUserDefaults boolForKey:@"PiuLink.MatteLocalCursor"]) return nil;
+     return [UIPointerStyle hiddenPointerStyle];
+ }
+ 
+diff --git a/Limelight/ViewControllers/SWRevealViewController.m b/Limelight/ViewControllers/SWRevealViewController.m
+--- a/Limelight/ViewControllers/SWRevealViewController.m
++++ b/Limelight/ViewControllers/SWRevealViewController.m
+@@ -1393,7 +1393,15 @@
+     if (@available(iOS 14.0, *)) {
+         [self setNeedsUpdateOfPrefersPointerLocked];
+     }
++}
++
++#if !TARGET_OS_TV
++- (UIInterfaceOrientationMask)supportedInterfaceOrientations {
++    return _primaryViewController
++        ? [_primaryViewController supportedInterfaceOrientations]
++        : [super supportedInterfaceOrientations];
+ }
++#endif
+ 
+ - (UIViewController*)childViewControllerForHomeIndicatorAutoHidden
+ {
+diff --git a/Limelight/Network/PiuLinkInvite.h b/Limelight/Network/PiuLinkInvite.h
+--- a/Limelight/Network/PiuLinkInvite.h
++++ b/Limelight/Network/PiuLinkInvite.h
+@@ -5,7 +5,10 @@
+ + (NSString*)savedLink:(NSString*)uuid;
+ + (NSString*)storageKey:(NSString*)uuid;
+ + (NSString*)punch:(NSString*)link pin:(NSData*)pin errorText:(NSString**)message;
+++ (NSString*)punch:(NSString*)link pin:(NSData*)pin attempt:(NSProgress*)attempt errorText:(NSString**)message;
+ + (void)closeForHost:(NSString*)uuid;
+++ (void)closeForAttempt:(NSProgress*)attempt;
+++ (void)completeAttempt:(NSProgress*)attempt;
+ #if !TARGET_OS_TV
+ + (BOOL)isLANOnly:(NSString *)link;
+ + (uint16_t)fileTransferPortForHost:(NSString *)uuid;
+diff --git a/Limelight/Network/DiscoveryManager.h b/Limelight/Network/DiscoveryManager.h
+--- a/Limelight/Network/DiscoveryManager.h
++++ b/Limelight/Network/DiscoveryManager.h
+@@ -27,5 +27,7 @@
+ - (void) pauseDiscoveryForHost:(TemporaryHost *)host;
+ - (void) resumeDiscoveryForHost:(TemporaryHost *)host;
+ - (void) discoverHost:(NSString*)hostAddress withCallback:(void (^)(TemporaryHost*, NSString*))callback;
++- (void) discoverHost:(NSString*)hostAddress expectedHostID:(NSString*)hostID attempt:(NSProgress*)attempt
++         withCallback:(void (^)(TemporaryHost*, NSString*))callback;
+ 
+ @end
+diff --git a/Limelight/Network/DiscoveryManager.m b/Limelight/Network/DiscoveryManager.m
+--- a/Limelight/Network/DiscoveryManager.m
++++ b/Limelight/Network/DiscoveryManager.m
+@@ -14,6 +14,7 @@
+ #import "../PLAndroidTheme.h"
+ static MobileSession* directSession;
+ static NSString* directHost;
++static NSProgress* directAttempt;
+ #endif
+ #import "CryptoManager.h"
+ #import "HttpManager.h"
+@@ -81,6 +82,10 @@
+ #endif
+ }
+ + (NSString*)punch:(NSString*)link pin:(NSData*)pin errorText:(NSString**)message {
++    return [self punch:link pin:pin attempt:nil errorText:message];
++}
++
+++ (NSString*)punch:(NSString*)link pin:(NSData*)pin attempt:(NSProgress*)attempt errorText:(NSString**)message {
+ #if !TARGET_OS_TV
+     MobileAccessInvite *invite = MobileParseAccessInvite(link, NULL);
+     if (!invite.hostID.length) return nil;
+@@ -90,16 +95,31 @@
+         return nil;
+     }
+     @synchronized (self) {
++        if (attempt.cancelled) return nil;
++        if (directAttempt.cancelled) {
++            [directSession stop];
++            directSession = nil;
++            directHost = nil;
++            directAttempt = nil;
++        }
+         if ([directSession alive]) {
+-            if ([link isEqual:directHost]) return [Utils addressAndPortToAddressPortString:@"127.0.0.1"
+-                port:PLGameStreamDedicatedHTTPPort];
++            if ([link isEqual:directHost]) {
++                // A committed session is borrowed and never owned by a later request.
++                if (directAttempt && attempt) directAttempt = attempt;
++                return [Utils addressAndPortToAddressPortString:@"127.0.0.1" port:PLGameStreamDedicatedHTTPPort];
++            }
+             if (message) *message = @"Another Host is using the P2P connection.";
+             return nil;
+         }
+         [directSession stop];
+         NSError* error = nil;
+         directSession = MobileStartInvite(link, [CryptoManager readCertFromFile], [CryptoManager readKeyFromFile], pin, &error);
++        if (attempt.cancelled) {
++            [directSession stop];
++            directSession = nil;
++        }
+         directHost = directSession ? [link copy] : nil;
++        directAttempt = directSession ? attempt : nil;
+         if (!directSession && message) *message = error.localizedDescription;
+         return directSession ? [Utils addressAndPortToAddressPortString:@"127.0.0.1" port:PLGameStreamDedicatedHTTPPort] : nil;
+     }
+@@ -111,11 +131,33 @@
+ #if !TARGET_OS_TV
+     @synchronized (self) {
+         if (uuid && directHost && [uuid caseInsensitiveCompare:[self hostID:directHost]] == NSOrderedSame) {
+-            [directSession stop]; directSession = nil; directHost = nil;
++            [directSession stop]; directSession = nil; directHost = nil; directAttempt = nil;
+         }
++    }
++#endif
++}
+++ (void)closeForAttempt:(NSProgress *)attempt {
++#if !TARGET_OS_TV
++    if (!attempt) return;
++    @synchronized (self) {
++        if (attempt != directAttempt) return;
++        [directSession stop];
++        directSession = nil;
++        directHost = nil;
++        directAttempt = nil;
++    }
++#endif
++}
++
+++ (void)completeAttempt:(NSProgress *)attempt {
++#if !TARGET_OS_TV
++    if (!attempt) return;
++    @synchronized (self) {
++        if (attempt == directAttempt && !attempt.cancelled) directAttempt = nil;
+     }
+ #endif
+ }
++
+ - (void)URLSession:(NSURLSession*)session task:(NSURLSessionTask*)task willPerformHTTPRedirection:(NSHTTPURLResponse*)response
+           newRequest:(NSURLRequest*)request completionHandler:(void (^)(NSURLRequest*))completionHandler { completionHandler(nil); }
+ #if !TARGET_OS_TV
+@@ -356,7 +398,17 @@
+ }
+ 
+ - (void) discoverHost:(NSString *)hostAddress withCallback:(void (^)(TemporaryHost *, NSString*))callback {
++    [self discoverHost:hostAddress expectedHostID:nil attempt:nil withCallback:callback];
++}
++
++- (void) discoverHost:(NSString *)hostAddress expectedHostID:(NSString *)hostID attempt:(NSProgress *)attempt
++         withCallback:(void (^)(TemporaryHost *, NSString*))callback {
++    if (attempt.cancelled) return;
+     NSString* expected = [PiuLinkInvite hostID:hostAddress];
++    if (expected.length && hostID.length && [hostID caseInsensitiveCompare:expected] != NSOrderedSame) {
++        callback(nil, @"The saved invitation belongs to a different host.");
++        return;
++    }
+     NSString* invitation = expected ? hostAddress : nil;
+ #if !TARGET_OS_TV
+     BOOL lanOnly = [PiuLinkInvite isLANOnly:invitation];
+@@ -383,12 +435,15 @@
+         }
+         if (!hostAddress) {
+             TemporaryHost* known = [self getHostInDiscovery:expected];
+-            hostAddress = [PiuLinkInvite punch:invitation pin:known.serverCert errorText:&error];
++            hostAddress = [PiuLinkInvite punch:invitation pin:known.serverCert attempt:attempt errorText:&error];
+             if (hostAddress) serverInfoResponse = [self getServerInfoResponseForAddress:hostAddress];
+             NSString *found = [[serverInfoResponse getStringTag:TAG_UNIQUE_ID] trim];
+             if (!hostAddress || ![serverInfoResponse isStatusOk] || !found.length ||
+                 [expected caseInsensitiveCompare:found] != NSOrderedSame) {
+-                if (hostAddress) [PiuLinkInvite closeForHost:expected];
++                if (hostAddress) {
++                    if (attempt) [PiuLinkInvite closeForAttempt:attempt];
++                    else [PiuLinkInvite closeForHost:expected];
++                }
+ #if !TARGET_OS_TV
+                 if (local.count) {
+                     callback(nil, PLClientText(
+@@ -449,6 +504,10 @@
+         host.activeAddress = host.address = hostAddress;
+         host.state = StateOnline;
+         [serverInfoResponse populateHost:host];
++        if (hostID.length && (!host.uuid.length || [hostID caseInsensitiveCompare:host.uuid] != NSOrderedSame)) {
++            callback(nil, @"The saved route returned a different host.");
++            return;
++        }
+ #if !TARGET_OS_TV
+         if (!invitation) {
+             NSString *saved = [PiuLinkInvite savedLink:host.uuid];
+@@ -517,30 +576,37 @@
+             }
+         }
+         
+-        if (invitation && ![PiuLinkInvite saveLink:invitation uuid:host.uuid]) {
+-            callback(nil, @"无法安全保存此邀请，请解锁设备后重试。"); return;
+-        }
+-        if (![self addHostToDiscovery:host]) {
+-            TemporaryHost *existing = [self getHostInDiscovery:host.uuid];
++        unsigned short discoveredPort = port;
++        dispatch_block_t applyResult = ^{
++            if (attempt.cancelled) return;
++            if (invitation && ![PiuLinkInvite saveLink:invitation uuid:host.uuid]) {
++                callback(nil, @"无法安全保存此邀请，请解锁设备后重试。"); return;
++            }
++            if (![self addHostToDiscovery:host]) {
++                TemporaryHost *existing = [self getHostInDiscovery:host.uuid];
+ #if !TARGET_OS_TV
+-            existing.companionPortDiscoveryHint = host.companionPortDiscoveryHint;
++                existing.companionPortDiscoveryHint = host.companionPortDiscoveryHint;
+ #endif
+-            if (existing && host.httpsPort) {
+-                // A manual refresh can change the route while retaining the previously trusted certificates.
+-                existing.httpsPort = host.httpsPort;
+-                if (host.requiresDeviceAccess) existing.requiresDeviceAccess = YES;
+-                [[[DataManager alloc] init] updateHost:existing];
++                if (existing && host.httpsPort) {
++                    // A manual refresh can change the route while retaining the previously trusted certificates.
++                    existing.httpsPort = host.httpsPort;
++                    if (host.requiresDeviceAccess) existing.requiresDeviceAccess = YES;
++                    [[[DataManager alloc] init] updateHost:existing];
++                }
++                if (existing) {
++                    Log(LOG_I, @"Host discovery refreshed a saved Host (HTTP %u, HTTPS %u, protected %d)",
++                        (unsigned)discoveredPort, (unsigned)host.httpsPort, existing.requiresDeviceAccess);
++                }
++                callback(existing, existing ? nil : @"The host did not return a valid device identifier.");
++            } else {
++                Log(LOG_I, @"Host discovery added a Host (HTTP %u, HTTPS %u, protected %d)",
++                    (unsigned)discoveredPort, (unsigned)host.httpsPort, host.requiresDeviceAccess);
++                callback(host, nil);
+             }
+-            if (existing) {
+-                Log(LOG_I, @"Host discovery refreshed a saved Host (HTTP %u, HTTPS %u, protected %d)",
+-                    (unsigned)port, (unsigned)host.httpsPort, existing.requiresDeviceAccess);
+-            }
+-            callback(existing, existing ? nil : @"The host did not return a valid device identifier.");
+-        } else {
+-            Log(LOG_I, @"Host discovery added a Host (HTTP %u, HTTPS %u, protected %d)",
+-                (unsigned)port, (unsigned)host.httpsPort, host.requiresDeviceAccess);
+-            callback(host, nil);
+-        }
++        };
++        // A web cancellation and the persisted discovery result are serialized on the UI queue.
++        if (attempt) dispatch_async(dispatch_get_main_queue(), applyResult);
++        else applyResult();
+     } else if (!prohibitedAddress) {
+         callback(nil, @"Check that PiuLink Host or Sunshine is running and that the host address is reachable. For a custom configuration, include the Sunshine HTTP port.");
+     } else {

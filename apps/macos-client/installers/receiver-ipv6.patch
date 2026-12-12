@@ -1,0 +1,159 @@
+diff --git a/app/backend/computermanager.cpp b/app/backend/computermanager.cpp
+--- a/app/backend/computermanager.cpp
++++ b/app/backend/computermanager.cpp
+@@ -713,6 +713,13 @@
+
+ void ComputerManager::addNewHostManually(QString address)
+ {
++    // Treat the CLI bracket pair as an address literal so a raw zone beginning
++    // with "25" cannot be mistaken for an already URL-escaped percent sign.
++    NvAddress ipv6 = NvAddress::fromBracketedIpv6(address);
++    if (!ipv6.isNull()) {
++        addNewHost(ipv6, false);
++        return;
++    }
+     QUrl url = QUrl::fromUserInput("moonlight://" + address);
+     if (url.isValid() && !url.host().isEmpty() && url.scheme() == "moonlight") {
+         // If there wasn't a port specified, use the default
+diff --git a/app/backend/computerseeker.cpp b/app/backend/computerseeker.cpp
+--- a/app/backend/computerseeker.cpp
++++ b/app/backend/computerseeker.cpp
+@@ -46,6 +46,15 @@
+
+ bool ComputerSeeker::matchComputer(NvComputer *computer) const
+ {
++    const NvAddress ipv6 = NvAddress::fromBracketedIpv6(m_ComputerName);
++    if (!ipv6.isNull()) {
++        for (const NvAddress& address : computer->uniqueAddresses()) {
++            const QHostAddress candidate(address.address());
++            if (candidate.protocol() == QAbstractSocket::IPv6Protocol && NvAddress(candidate, address.port()) == ipv6)
++                return true;
++        }
++        return false;
++    }
+     QString value = m_ComputerName.toLower();
+
+     if (computer->name.toLower() == value || computer->uuid.toLower() == value) {
+diff --git a/app/backend/nvaddress.cpp b/app/backend/nvaddress.cpp
+--- a/app/backend/nvaddress.cpp
++++ b/app/backend/nvaddress.cpp
+@@ -1,6 +1,7 @@
+ #include "nvaddress.h"
+
+ #include <QHostAddress>
++#include <QRegularExpression>
+
+ NvAddress::NvAddress()
+ {
+@@ -18,6 +19,29 @@
+ {
+     setAddress(addr);
+     setPort(port);
++}
++
++NvAddress NvAddress::fromBracketedIpv6(const QString& target)
++{
++    if (!target.startsWith('[')) return {};
++    const int bracket = target.indexOf(']');
++    if (bracket < 2) return {};
++    const QString literal = target.mid(1, bracket - 1);
++    const QHostAddress host(literal);
++    if (host.protocol() != QAbstractSocket::IPv6Protocol) return {};
++    static const QRegularExpression validScope(R"(\A[A-Za-z0-9_.-]+\z)");
++    if (literal.contains('%') && !validScope.match(host.scopeId()).hasMatch()) return {};
++
++    uint16_t port = DEFAULT_HTTP_PORT;
++    if (bracket + 1 < target.size()) {
++        static const QRegularExpression validPort(R"(\A:[0-9]{1,5}\z)");
++        const QString suffix = target.mid(bracket + 1);
++        if (!validPort.match(suffix).hasMatch()) return {};
++        bool ok;
++        port = suffix.mid(1).toUShort(&ok);
++        if (!ok || port == 0) return {};
++    }
++    return NvAddress(host, port);
+ }
+
+ uint16_t NvAddress::port() const
+diff --git a/app/backend/nvhttp.cpp b/app/backend/nvhttp.cpp
+--- a/app/backend/nvhttp.cpp
++++ b/app/backend/nvhttp.cpp
+@@ -52,8 +52,10 @@
+
+     m_Address = address;
+
+-    m_BaseUrlHttp.setHost(address.address());
+-    m_BaseUrlHttps.setHost(address.address());
++    const auto mode = QHostAddress(address.address()).protocol() == QAbstractSocket::IPv6Protocol
++        ? QUrl::DecodedMode : QUrl::TolerantMode;
++    m_BaseUrlHttp.setHost(address.address(), mode);
++    m_BaseUrlHttps.setHost(address.address(), mode);
+
+     m_BaseUrlHttp.setPort(address.port());
+ }
+@@ -489,7 +491,7 @@
+     const bool secure = url.scheme() == QStringLiteral("https");
+     if (secure && m_ServerCert.isNull())
+         throw GfeHttpResponseException(401, "Pairing required");
+-    if (piulinkHeadlessLoopback() && url.host() != "127.0.0.1") {
++    if (piulinkHeadlessLoopback() && !piulinkHeadlessLoopbackHost(url.host())) {
+         throw QtNetworkReplyException(QNetworkReply::ProtocolInvalidOperationError, "Non-loopback fixture Host");
+     }
+     QNetworkRequest request(url);
+diff --git a/app/main.cpp b/app/main.cpp
+--- a/app/main.cpp
++++ b/app/main.cpp
+@@ -338,7 +338,7 @@
+     else {
+         return 2;
+     }
+-    static const QRegularExpression loopback(R"(\A127[.]0[.]0[.]1:([0-9]{1,5})\z)");
++    static const QRegularExpression loopback(R"(\A(?:127[.]0[.]0[.]1|\[::1\]):([0-9]{1,5})\z)");
+     const auto match = loopback.match(host);
+     const int port = match.captured(1).toInt();
+     if (!match.hasMatch() || port < 1024 || port > 65535 || port == DEFAULT_HTTP_PORT) {
+@@ -349,7 +349,7 @@
+     ComputerManager manager(preferences);
+     for (const auto* computer : manager.getComputers()) {
+         for (const auto& address : computer->uniqueAddresses()) {
+-            if (address.address() != "127.0.0.1") {
++            if (!piulinkHeadlessLoopbackHost(address.address())) {
+                 qCritical() << "Headless loopback requires an isolated portable Host configuration";
+                 return 2;
+             }
+diff --git a/app/streaming/session.cpp b/app/streaming/session.cpp
+--- a/app/streaming/session.cpp
++++ b/app/streaming/session.cpp
+@@ -1582,7 +1582,7 @@
+     // Older GFE and Sunshine versions didn't have this field
+     QByteArray rtspSessionUrlStr;
+     if (piulinkHeadlessLoopback() &&
+-            (!rtspSessionUrl.isEmpty() && QUrl(rtspSessionUrl).host() != "127.0.0.1")) {
++            (!rtspSessionUrl.isEmpty() && !piulinkHeadlessLoopbackHost(QUrl(rtspSessionUrl).host()))) {
+         emit displayLaunchError(tr("The fixture Host advertised a non-loopback stream."));
+         return false;
+     }
+diff --git a/app/backend/nvaddress.h b/app/backend/nvaddress.h
+--- a/app/backend/nvaddress.h
++++ b/app/backend/nvaddress.h
+@@ -11,6 +11,7 @@
+     NvAddress();
+     explicit NvAddress(QString addr, uint16_t port);
+     explicit NvAddress(QHostAddress addr, uint16_t port);
++    static NvAddress fromBracketedIpv6(const QString& target);
+
+     uint16_t port() const;
+     void setPort(uint16_t port);
+diff --git a/app/streaming/video/decoder.h b/app/streaming/video/decoder.h
+--- a/app/streaming/video/decoder.h
++++ b/app/streaming/video/decoder.h
+@@ -8,5 +8,9 @@
+ #define SDL_CODE_VIDEO_SIZE_CHANGED 110
+
+ bool piulinkHeadlessLoopback();
++inline bool piulinkHeadlessLoopbackHost(const QString& address)
++{
++    return address == "127.0.0.1" || address == "::1";
++}
+
+ #define MAX_SLICES 4

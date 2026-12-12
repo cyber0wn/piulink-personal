@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../FluidWindowMotion.cs" Link="FluidWindowMotion.cs" />
+    <Compile Include="../../../apps/windows-host/src/PiuLink.Host/HostArtwork.cs" Link="HostArtwork.cs" />
+    <Compile Include="../../../apps/windows-host/src/PiuLink.Host/HostLayout.cs" Link="HostLayout.cs" />
+    <Compile Include="../../../apps/windows-host/src/PiuLink.Host/SettingsIconSheet.cs" Link="SettingsIconSheet.cs" />
+    <Resource Include="../../../assets/brand/host-lunar-settings-sheet.png" Link="Assets/LunarSettings.png" />
+    <InternalsVisibleTo Include="PiuLink.Host" />
+    <InternalsVisibleTo Include="PiuLink.Client" />
+  </ItemGroup>
+</Project>

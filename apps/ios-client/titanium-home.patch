@@ -1,0 +1,183 @@
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -101 +101,2 @@
+-    CGFloat _plHostCardWidth;
++    CGFloat _plHostCardWidth, _plHomeCoverHeight;
++    UIView *_plBottomRailFill, *_plHomeWordmarkTile;
+@@ -1355 +1356,22 @@
+-    UILabel *heading = PLHomeLabel(@"PiuLink", 28, UIFontWeightMedium, UIFontTextStyleTitle1);
++    UILabel *heading = PLHomeLabel(@"PiuLink", 30, UIFontWeightSemibold, UIFontTextStyleTitle1);
++    UIImageView *wordmark = [[UIImageView alloc] initWithImage:[[UIImage imageNamed:@"PLRailMark"]
++        imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate]];
++    wordmark.contentMode = UIViewContentModeScaleAspectFit;
++    wordmark.tintColor = PLHomePearlInk();
++    wordmark.translatesAutoresizingMaskIntoConstraints = NO;
++    UIView *wordmarkTile = [UIView new];
++    _plHomeWordmarkTile = wordmarkTile;
++    wordmarkTile.backgroundColor = PLHomePearl();
++    wordmarkTile.layer.cornerRadius = 13;
++    wordmarkTile.layer.cornerCurve = kCACornerCurveContinuous;
++    [wordmarkTile addSubview:wordmark];
++    NSLayoutConstraint *wordmarkWidth = [wordmarkTile.widthAnchor constraintEqualToConstant:40];
++    wordmarkWidth.priority = UILayoutPriorityDefaultHigh;
++    [NSLayoutConstraint activateConstraints:@[
++        wordmarkWidth,
++        [wordmarkTile.heightAnchor constraintEqualToConstant:40],
++        [wordmark.centerXAnchor constraintEqualToAnchor:wordmarkTile.centerXAnchor],
++        [wordmark.centerYAnchor constraintEqualToAnchor:wordmarkTile.centerYAnchor],
++        [wordmark.widthAnchor constraintEqualToConstant:30],
++        [wordmark.heightAnchor constraintEqualToConstant:28],
++    ]];
+@@ -1358 +1380 @@
+-    _plHistoryButton = PLHomeButton(nil, @"clock", NO, YES);
++    _plHistoryButton = PLHomeButton(nil, @"clock.arrow.circlepath", NO, YES);
+@@ -1369 +1391,2 @@
+-    UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[heading, _plHistoryButton, add]];
++    UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[wordmarkTile, heading, _plHistoryButton, add]];
++    [header setCustomSpacing:12 afterView:wordmarkTile];
+@@ -1380 +1403 @@
+-    _plHostCards.spacing = 12;
++    _plHostCards.spacing = 14;
+@@ -1384,0 +1408,4 @@
++    NSLayoutConstraint *headerFill = [header.widthAnchor constraintEqualToAnchor:_plHomePage.widthAnchor constant:-40];
++    NSLayoutConstraint *cardsFill = [_plHostCards.widthAnchor constraintEqualToAnchor:hostScrollView.frameLayoutGuide.widthAnchor constant:-40];
++    headerFill.priority = UILayoutPriorityDefaultHigh;
++    cardsFill.priority = UILayoutPriorityDefaultHigh;
+@@ -1387,2 +1414,4 @@
+-        [header.leadingAnchor constraintEqualToAnchor:_plHomePage.leadingAnchor constant:20],
+-        [header.trailingAnchor constraintEqualToAnchor:_plHomePage.trailingAnchor constant:-20],
++        [header.centerXAnchor constraintEqualToAnchor:_plHomePage.centerXAnchor],
++        [header.widthAnchor constraintLessThanOrEqualToConstant:PLHomeWorkspaceWidth],
++        [header.widthAnchor constraintLessThanOrEqualToAnchor:_plHomePage.widthAnchor constant:-40],
++        headerFill,
+@@ -1395,2 +1424,4 @@
+-        [_plHostCards.leadingAnchor constraintEqualToAnchor:hostScrollView.frameLayoutGuide.leadingAnchor constant:20],
+-        [_plHostCards.trailingAnchor constraintEqualToAnchor:hostScrollView.frameLayoutGuide.trailingAnchor constant:-20],
++        [_plHostCards.centerXAnchor constraintEqualToAnchor:hostScrollView.frameLayoutGuide.centerXAnchor],
++        [_plHostCards.widthAnchor constraintLessThanOrEqualToConstant:PLHomeWorkspaceWidth],
++        [_plHostCards.widthAnchor constraintLessThanOrEqualToAnchor:hostScrollView.frameLayoutGuide.widthAnchor constant:-40],
++        cardsFill,
+@@ -1409 +1440,2 @@
+-    _plHomeTabs.backgroundColor = PLClientRail();
++    UIColor *railFill = PLAndroidColor(0xEDEEF2, 0x15171D);
++    _plHomeTabs.backgroundColor = railFill;
+@@ -1429 +1461 @@
+-    _plBottomTabHeight = [_plHomeTabs.heightAnchor constraintEqualToConstant:64];
++    _plBottomTabHeight = [_plHomeTabs.heightAnchor constraintEqualToConstant:66];
+@@ -1436,0 +1469,5 @@
++
++    _plBottomRailFill = [UIView new];
++    _plBottomRailFill.translatesAutoresizingMaskIntoConstraints = NO;
++    _plBottomRailFill.backgroundColor = railFill;
++    [_plHome addSubview:_plBottomRailFill];
+@@ -1437,0 +1475,5 @@
++        [_plBottomRailFill.topAnchor constraintEqualToAnchor:_plHomeLayout.bottomAnchor],
++        [_plBottomRailFill.bottomAnchor constraintEqualToAnchor:_plHome.bottomAnchor],
++        [_plBottomRailFill.leadingAnchor constraintEqualToAnchor:_plHome.leadingAnchor],
++        [_plBottomRailFill.trailingAnchor constraintEqualToAnchor:_plHome.trailingAnchor],
++
+@@ -1457 +1499 @@
+-        _plBottomTabHeight.constant = accessibility ? 78 : 64;
++        _plBottomTabHeight.constant = accessibility ? 78 : 66;
+@@ -1464,2 +1506,4 @@
+-    CGFloat cardWidth = size.width - (useRail ? 97 : 0) - 40;
+-    if (abs((int)(cardWidth - _plHostCardWidth)) >= 1 || categoryChanged || wideCard != _plUsesWideHomeCard) {
++    CGFloat cardWidth = MIN(PLHomeWorkspaceWidth, size.width - (useRail ? 97 : 0) - 40);
++    CGFloat coverHeight = size.height < 440 ? 136 : 168;
++    if (fabs(cardWidth - _plHostCardWidth) >= 1 || categoryChanged ||
++        wideCard != _plUsesWideHomeCard || coverHeight != _plHomeCoverHeight) {
+@@ -1467,0 +1512 @@
++        _plHomeCoverHeight = coverHeight;
+@@ -1471,0 +1517,2 @@
++    _plHomeWordmarkTile.hidden = accessibility || useRail;
++    _plBottomRailFill.hidden = useRail;
+@@ -1560,2 +1607,3 @@
+-    avatar.backgroundColor = PLClientControl();
+-    avatar.layer.cornerRadius = 14;
++    avatar.backgroundColor = PLHomeTitaniumFill();
++    avatar.layer.cornerRadius = 15;
++    avatar.layer.cornerCurve = kCACornerCurveContinuous;
+@@ -1591 +1639 @@
+-    UIColor *ink = offline ? PLAndroidColor(0xB3261E, 0xFF6961) : PLClientMuted();
++    UIColor *ink = PLHomeQuietInk();
+@@ -1593,2 +1641,2 @@
+-        fill = PLHomeAlphaColor(0x1A167938, 0xFF1B2D22);
+-        rim = PLHomeAlphaColor(0x38167938, 0x3830D158);
++        fill = PLHomeAlphaColor(0x1A167938, 0xFF1D2923);
++        rim = PLHomeAlphaColor(0x38167938, 0x3430D158);
+@@ -1597,2 +1645,2 @@
+-        fill = PLHomeAlphaColor(0x1C8A5600, 0xFF29251D);
+-        rim = PLHomeAlphaColor(0x388A5600, 0x42F2C97D);
++        fill = PLHomeAlphaColor(0x1C8A5600, 0xFF22252E);
++        rim = PLHomeAlphaColor(0x388A5600, 0xFF3B404E);
+@@ -1599,0 +1648,4 @@
++    } else if (offline) {
++        fill = PLHomeAlphaColor(0x1AB3261E, 0xFF281F22);
++        rim = PLHomeAlphaColor(0x38B3261E, 0x3EF5827C);
++        ink = PLAndroidColor(0xB3261E, 0xF5827C);
+@@ -1605 +1657 @@
+-    if (available || pairing) {
++    if (available || pairing || offline) {
+@@ -1671 +1723 @@
+-        UIButton *add = PLHomeButton(PLClientText(@"Add with an invitation or address", @"使用邀请或地址添加"), nil, YES, NO);
++        UIButton *add = PLHomeButton(PLClientText(@"Add with an invitation or address", @"使用邀请或地址添加"), @"plus", YES, NO);
+@@ -1679 +1731 @@
+-        [add.widthAnchor constraintEqualToAnchor:emptyCard.layoutMarginsGuide.widthAnchor].active = YES;
++        [add.widthAnchor constraintLessThanOrEqualToAnchor:emptyCard.layoutMarginsGuide.widthAnchor].active = YES;
+@@ -1705 +1757,2 @@
+-        UILabel *title = PLHomeLabel(host.name, 20, UIFontWeightMedium, UIFontTextStyleTitle3);
++        UILabel *title = PLHomeLabel(host.name, first ? 24 : 20, UIFontWeightSemibold,
++            first ? UIFontTextStyleTitle2 : UIFontTextStyleTitle3);
+@@ -1727 +1780 @@
+-        [desktop.widthAnchor constraintGreaterThanOrEqualToConstant:148].active = YES;
++        [desktop.widthAnchor constraintGreaterThanOrEqualToConstant:136].active = YES;
+@@ -1730 +1783 @@
+-        UIButton *library = PLHomeButton(titles[1], @"desktopcomputer", NO, NO);
++        UIButton *library = PLHomeButton(titles[1], @"square.grid.2x2", NO, NO);
+@@ -1763 +1816 @@
+-                UIButton *privacy = PLHomeButton(titles[3], @"pip", NO, NO);
++                UIButton *privacy = PLHomeButton(titles[3], @"lock.rectangle", NO, NO);
+@@ -1780 +1833,14 @@
+-        if (buttons.count) [body addArrangedSubview:[self plHomeCapsules:buttons availableWidth:buttonWidth]];
++        if (buttons.count) {
++            UIView *divider = [UIView new];
++            divider.backgroundColor = PLHomeSubtleRim();
++            [divider.heightAnchor constraintEqualToConstant:1].active = YES;
++            [body addArrangedSubview:divider];
++            if (wide && buttonWidth < 360 && buttons.count == 3) {
++                [body addArrangedSubview:buttons.firstObject];
++                [body addArrangedSubview:[self plHomeCapsules:[buttons subarrayWithRange:NSMakeRange(1, 2)]
++                                             availableWidth:buttonWidth]];
++            } else {
++                [body addArrangedSubview:[self plHomeCapsules:buttons availableWidth:buttonWidth]];
++            }
++            [body setCustomSpacing:10 afterView:divider];
++        }
+@@ -1789 +1855,2 @@
+-            cover.layer.cornerRadius = 18;
++            cover.layer.cornerRadius = 17;
++            cover.layer.cornerCurve = kCACornerCurveContinuous;
+@@ -1806,0 +1874,18 @@
++            if (cover.enabled) {
++                UIImageView *launchMark = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"arrow.up.right"
++                    withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightSemibold]]];
++                launchMark.contentMode = UIViewContentModeCenter;
++                launchMark.tintColor = UIColor.whiteColor;
++                launchMark.backgroundColor = [UIColor colorWithWhite:0.10 alpha:0.78];
++                launchMark.layer.cornerRadius = 15;
++                launchMark.layer.borderWidth = 1;
++                launchMark.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.20].CGColor;
++                launchMark.translatesAutoresizingMaskIntoConstraints = NO;
++                [cover addSubview:launchMark];
++                [NSLayoutConstraint activateConstraints:@[
++                    [launchMark.topAnchor constraintEqualToAnchor:cover.topAnchor constant:10],
++                    [launchMark.trailingAnchor constraintEqualToAnchor:cover.trailingAnchor constant:-10],
++                    [launchMark.widthAnchor constraintEqualToConstant:30],
++                    [launchMark.heightAnchor constraintEqualToConstant:30],
++                ]];
++            }
+@@ -1818,2 +1903,2 @@
+-                wide ? [cover.heightAnchor constraintGreaterThanOrEqualToConstant:144] :
+-                       [cover.heightAnchor constraintEqualToConstant:144],
++                wide ? [cover.heightAnchor constraintGreaterThanOrEqualToConstant:_plHomeCoverHeight ?: 150] :
++                       [cover.heightAnchor constraintEqualToConstant:_plHomeCoverHeight ?: 150],

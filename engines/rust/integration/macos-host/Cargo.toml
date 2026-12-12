@@ -1,0 +1,54 @@
+[package]
+name = "piulink-macos-capture"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+aes-gcm = { version = "0.10.3", default-features = false, features = ["aes"] }
+
+[build-dependencies]
+cc = "1"
+
+[[bin]]
+name = "PiuLinkHost"
+path = "src/main.rs"
+test = true
+
+[[bin]]
+name = "PiuLinkDirectoryTransfer"
+path = "src/directory_tool.rs"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+anyhow = "1"
+base64 = "0.22"
+cbc = "0.1.2"
+form_urlencoded = "1"
+fs2 = "0.4"
+hex = "0.4"
+httparse = "1"
+libc = "0.2"
+piulink-client-core = { path = "../../client-core" }
+piulink-file-transfer = { path = "../../../../apps/windows-client/file-transfer" }
+rand = "0.8"
+ring = "0.17"
+rsa = { version = "0.9", features = ["sha2"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-pemfile = "2"
+rusty_enet = "0.4.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+socket2 = "0.6"
+subtle = "2"
+tempfile = "3"
+uuid = { version = "1", features = ["v4"] }
+x509-parser = "0.18"
+zeroize = { version = "1", features = ["derive"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

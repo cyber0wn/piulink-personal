@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stream_touch_mode">Touch mode</string>
+    <string name="stream_touch_mode_value">Touch mode · %1$s</string>
+    <string name="stream_touch_trackpad">Trackpad</string>
+    <string name="stream_touch_direct">Direct tap</string>
+    <string name="stream_touch_trackpad_choice">Trackpad (two fingers scroll)</string>
+    <string name="stream_touch_direct_choice">Direct tap (pinch to zoom)</string>
+    <string name="stream_advanced_settings">Advanced settings</string>
+    <string name="stream_advanced_expanded">Expanded</string>
+    <string name="stream_advanced_collapsed">Collapsed</string>
+    <string name="stream_network_warnings">Connection quality warnings</string>
+</resources>

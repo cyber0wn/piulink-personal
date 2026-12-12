@@ -1,0 +1,55 @@
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -94 +94,2 @@
+-    BOOL _plUsesBentoColumns;
++    BOOL _plUsesBentoColumns, _plUsesAccessibilityLayout;
++    UIContentSizeCategory _plHomeContentSizeCategory;
+@@ -1382,0 +1384,26 @@
++- (void)plUpdateHomeTabStyleForAccessibility:(BOOL)accessibility {
++    _plBottomTabHeight.constant = accessibility ? 78 : 64;
++    for (UIView *view in _plHomeTabs.arrangedSubviews) {
++        if (![view isKindOfClass:[UIButton class]]) continue;
++        UIButton *button = (UIButton *)view;
++        UIButtonConfiguration *configuration = button.configuration;
++        configuration.imagePlacement = accessibility ? NSDirectionalRectEdgeLeading : NSDirectionalRectEdgeTop;
++        configuration.imagePadding = accessibility ? 8 : 4;
++        configuration.preferredSymbolConfigurationForImage = nil;
++        configuration.titleTextAttributesTransformer = nil;
++        if (accessibility) {
++            UIFont *baseFont = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
++            UIFont *font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody]
++                scaledFontForFont:baseFont maximumPointSize:26 compatibleWithTraitCollection:self.traitCollection];
++            configuration.preferredSymbolConfigurationForImage =
++                [UIImageSymbolConfiguration configurationWithPointSize:22 weight:UIImageSymbolWeightRegular];
++            configuration.titleTextAttributesTransformer = ^NSDictionary<NSAttributedStringKey, id> *(NSDictionary<NSAttributedStringKey, id> *attributes) {
++                NSMutableDictionary<NSAttributedStringKey, id> *updated = [attributes mutableCopy];
++                updated[NSFontAttributeName] = font;
++                return updated;
++            };
++        }
++        button.configuration = configuration;
++    }
++}
++
+@@ -1384,0 +1412 @@
++    if (!_plHomeTabs) return;
+@@ -1386 +1414,10 @@
+-    BOOL usesRail = size.width >= 600 && size.width > size.height;
++    UIContentSizeCategory category = self.traitCollection.preferredContentSizeCategory;
++    BOOL accessibility = UIContentSizeCategoryIsAccessibilityCategory(category);
++    BOOL accessibilityChanged = accessibility != _plUsesAccessibilityLayout;
++    _plUsesAccessibilityLayout = accessibility;
++    if (![_plHomeContentSizeCategory isEqualToString:category]) {
++        _plHomeContentSizeCategory = category;
++        [self plUpdateHomeTabStyleForAccessibility:accessibility];
++    }
++
++    BOOL usesRail = !accessibility && size.width >= 600 && size.width > size.height;
+@@ -1389,3 +1426,2 @@
+-    BOOL useColumns = cardWidth >= 660 &&
+-        !UIContentSizeCategoryIsAccessibilityCategory(self.traitCollection.preferredContentSizeCategory);
+-    if (useColumns != _plUsesBentoColumns) {
++    BOOL useColumns = !accessibility && cardWidth >= 660;
++    if (useColumns != _plUsesBentoColumns || accessibilityChanged) {
+@@ -1523,0 +1560 @@
++        actions.axis = _plUsesAccessibilityLayout ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;

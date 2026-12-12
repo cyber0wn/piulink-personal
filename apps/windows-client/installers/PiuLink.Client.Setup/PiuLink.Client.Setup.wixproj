@@ -1,0 +1,29 @@
+<Project Sdk="WixToolset.Sdk/6.0.0">
+  <PropertyGroup>
+    <OutputType>Package</OutputType>
+    <Platform>x64</Platform>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <Cultures>zh-CN</Cultures>
+    <ClientVersionFile>$(MSBuildThisFileDirectory)..\..\rust-client\installer-version.txt</ClientVersionFile>
+    <ClientVersion>$([System.IO.File]::ReadAllText('$(ClientVersionFile)').Trim())</ClientVersion>
+    <OutputName>PiuLink-Client-$(ClientVersion)-win-x64</OutputName>
+    <BindTrackingFilePrefix>$(OutputName)</BindTrackingFilePrefix>
+    <PublishDirectory>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\..\..\artifacts\windows-client-msi\payload'))</PublishDirectory>
+    <DefineConstants>PublishDir=$(PublishDirectory);ClientVersion=$(ClientVersion);LicenseRtf=$(MSBuildThisFileDirectory)..\..\..\windows-suite\PiuLink-License.zh-CN.rtf</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Firewall.wixext" Version="6.0.0" />
+    <PackageReference Include="WixToolset.UI.wixext" Version="6.0.0" />
+  </ItemGroup>
+  <Target Name="PublishClient" BeforeTargets="BeforeBuild">
+    <Error Condition="'$(ClientVersion)' == ''" Text="The Rust Windows client is missing its installer version." />
+    <Exec Command="pwsh.exe -NoProfile -File &quot;$(MSBuildThisFileDirectory)..\Build-Client.ps1&quot; -OutputDirectory &quot;$(PublishDirectory)&quot; -SkipArchive" />
+    <!-- The staging path can change between builds of the same version. Rebind
+         the MSI to the files just published even when the old tree still exists. -->
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <Touch Files="$(IntermediateOutputPath)client-published.stamp" AlwaysCreate="true" />
+    <ItemGroup>
+      <Content Include="$(IntermediateOutputPath)client-published.stamp" />
+    </ItemGroup>
+  </Target>
+</Project>

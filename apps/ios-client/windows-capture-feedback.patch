@@ -1,0 +1,65 @@
+--- a/Limelight/ViewControllers/StreamFrameViewController.m
++++ b/Limelight/ViewControllers/StreamFrameViewController.m
+@@ -81,6 +81,7 @@
+     NSArray<PLLiveMacOutput *> *_liveMacOutputs;
+     PLWindowsSuperScreenState *_windowsSuperScreen;
+     BOOL _triedSavedWindowsPhysicalMode;
++    BOOL _windowsCaptureUnidentified;
+     BOOL _liveMacReadPending, _liveMacSwitchPending;
+     UIButton *_streamApplyVideoMode;
+     AVPictureInPictureController *_pictureInPicture;
+@@ -641,17 +642,22 @@
+     if (!session || _liveMacReadPending || _liveMacSwitchPending) return;
+     _liveMacReadPending = YES;
+     NSDictionary *saved = _triedSavedWindowsPhysicalMode ? nil : [self savedWindowsPhysicalMode];
+-    if (saved) _triedSavedWindowsPhysicalMode = YES;
+     __weak typeof(self) weakSelf = self;
+     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+-        PLWindowsSuperScreenState *detected = [session windowsSuperScreen:NULL];
+-        PLWindowsSuperScreenState *windows = saved ? PLRestoreWindowsPhysicalMode(session, detected, saved) : detected;
++        NSError *displayError = nil;
++        PLWindowsSuperScreenState *detected = [session windowsSuperScreen:&displayError];
++        BOOL captureUnidentified = [displayError.domain isEqualToString:PLMobileBridgeErrorDomain] &&
++            displayError.code == PLMobileBridgeErrorWindowsCaptureUnidentified;
++        BOOL canRestore = saved && detected.physicalDesktop;
++        PLWindowsSuperScreenState *windows = canRestore ? PLRestoreWindowsPhysicalMode(session, detected, saved) : detected;
+         NSArray<PLLiveMacOutput *> *outputs = windows ? nil : [session read:NULL];
+         dispatch_async(dispatch_get_main_queue(), ^{
+             StreamFrameViewController *owner = weakSelf;
+             if (!owner) return;
+             owner->_liveMacReadPending = NO;
+             if (!owner->_streamMenuReady || session != owner->_streamMan.liveMacDisplays) return;
++            owner->_windowsCaptureUnidentified = captureUnidentified;
++            if (canRestore) owner->_triedSavedWindowsPhysicalMode = YES;
+             owner->_windowsSuperScreen = windows;
+             owner->_liveMacOutputs = outputs;
+             if (windows != detected) PLRequestIdrFrame();
+@@ -786,7 +792,13 @@
+     NSInteger limit = VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC) ? 8192 : 4096;
+     NSMutableArray<UIAction *> *items = [NSMutableArray new];
+     __weak typeof(self) weakSelf = self;
+-    for (NSDictionary *mode in desktop[@"modes"]) {
++    NSArray *advertised = desktop[@"modes"];
++    NSMutableArray *orderedModes = [NSMutableArray new];
++    if ([advertised containsObject:current]) [orderedModes addObject:current];
++    for (NSDictionary *mode in advertised.reverseObjectEnumerator) {
++        if (![mode isEqual:current]) [orderedModes addObject:mode];
++    }
++    for (NSDictionary *mode in orderedModes) {
+         NSInteger width = [mode[@"width"] integerValue], height = [mode[@"height"] integerValue];
+         if ([mode[@"fps"] integerValue] != rate || width > limit || height > limit) continue;
+         UIAction *option = [UIAction actionWithTitle:[NSString stringWithFormat:@"%ld × %ld", (long)width, (long)height]
+@@ -859,6 +871,13 @@
+             if (hostDisplay) [_streamMenuContent addArrangedSubview:hostDisplay];
+             UIButton *physicalDisplay = [self windowsPhysicalDisplayButton];
+             if (physicalDisplay) [_streamMenuContent addArrangedSubview:physicalDisplay];
++            if (_windowsCaptureUnidentified) {
++                UILabel *hint = [self streamMenuLabel:PLClientText(
++                    @"The host has not identified the screen it is capturing. To use host display controls, disconnect, then choose a screen from the app library and reconnect.",
++                    @"主机未报告当前采集的屏幕。若要操作主机屏幕，请退出串流，在应用库中选择一块屏幕后重新连接。")];
++                hint.accessibilityIdentifier = @"piulink.stream.windows-capture-unidentified";
++                [_streamMenuContent addArrangedSubview:hint];
++            }
+             if (self.applyVideoMode) {
+                 [_streamMenuContent addArrangedSubview:[self streamVideoModePickerForFrameRates:NO]];
+                 [_streamMenuContent addArrangedSubview:[self streamVideoModePickerForFrameRates:YES]];

@@ -1,0 +1,11 @@
+@update_catalog {
+    method GET HEAD
+    path /updates/channels.json
+}
+handle @update_catalog {
+    root * /srv/piulink-update-catalog
+    rewrite * /channels.json
+    header Cache-Control "no-cache"
+    header Access-Control-Allow-Origin "*"
+    file_server
+}

@@ -1,0 +1,725 @@
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -131,7 +131,9 @@
+     UIButton *_plHistoryButton;
+     SettingsViewController *_plSettingsPage;
+     CGFloat _plHostCardWidth, _plHomeCoverHeight;
+-    UIView *_plHomeWordmarkTile;
++    UIButton *_plHomeBrand;
++    PLHomeMatteBackdrop *_plHomeBackdrop;
++    __weak UIStackView *_plDiscoveryRows;
+     UIBarButtonItem *_plBack, *_plMore;
+     UISearchController *_plSearch;
+     NSString *_plDesktopHostID, *_plPrivacyDisplayID;
+@@ -799,19 +801,23 @@
+             style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) { [self plEditRemarkForHost:host]; }]];
+     }
+ #endif
+-    [longClickAlert addAction:[UIAlertAction actionWithTitle:PLClientText(@"Remove Host", @"移除电脑") style:UIAlertActionStyleDestructive handler:^(UIAlertAction* action) {
+-        [self->_discMan removeHostFromDiscovery:host];
+-        DataManager* dataMan = [[DataManager alloc] init];
+-        [dataMan removeHost:host];
+-#if !TARGET_OS_TV
+-        NSString *remarkKey = PLHostRemarkKey(host);
+-        if (remarkKey) [NSUserDefaults.standardUserDefaults removeObjectForKey:remarkKey];
+-#endif
+-        @synchronized(hostList) {
+-            [hostList removeObject:host];
+-            [self updateAllHosts:[hostList allObjects]];
+-        }
+-        
++    [longClickAlert addAction:[UIAlertAction actionWithTitle:PLClientText(@"Remove Host", @"移除电脑") style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action) {
++        UIAlertController *confirm = [UIAlertController alertControllerWithTitle:PLClientText(@"Remove this computer?", @"移除此电脑？")
++            message:name preferredStyle:UIAlertControllerStyleAlert];
++        [confirm addAction:[UIAlertAction actionWithTitle:PLClientText(@"Cancel", @"取消") style:UIAlertActionStyleCancel handler:nil]];
++        [confirm addAction:[UIAlertAction actionWithTitle:PLClientText(@"Remove", @"移除") style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *remove) {
++            [self->_discMan removeHostFromDiscovery:host];
++            [[[DataManager alloc] init] removeHost:host];
++#if !TARGET_OS_TV
++            NSString *remarkKey = PLHostRemarkKey(host);
++            if (remarkKey) [NSUserDefaults.standardUserDefaults removeObjectForKey:remarkKey];
++#endif
++            @synchronized(hostList) {
++                [hostList removeObject:host];
++                [self updateAllHosts:[hostList allObjects]];
++            }
++        }]];
++        [[self activeViewController] presentViewController:confirm animated:YES completion:nil];
+     }]];
+     [longClickAlert addAction:[UIAlertAction actionWithTitle:PLClientText(@"Cancel", @"取消") style:UIAlertActionStyleCancel handler:nil]];
+     
+@@ -861,12 +867,60 @@
+ }
+
+ #if !TARGET_OS_TV
++- (void)plUpdateDiscoveryRows {
++    UIStackView *rows = _plDiscoveryRows;
++    if (!rows) return;
++    for (UIView *row in rows.arrangedSubviews) [row removeFromSuperview];
++    NSArray<TemporaryHost *> *hosts;
++    @synchronized (hostList) {
++        hosts = [[hostList allObjects] sortedArrayUsingSelector:@selector(compareName:)];
++    }
++    BOOL found = NO;
++    __weak typeof(self) weakSelf = self;
++    for (TemporaryHost *host in hosts) {
++        if (host.state != StateOnline) continue;
++        found = YES;
++        UIButton *item = PLHomeButton(PLHostDisplayName(host), @"desktopcomputer", NO, NO);
++        [item addAction:[UIAction actionWithHandler:^(UIAction *action) {
++            MainFrameViewController *owner = weakSelf;
++            if (!owner) return;
++            UIView *source = (UIView *)action.sender;
++            [[owner activeViewController] dismissViewControllerAnimated:!PLMatteReducedMotion() completion:^{
++                owner->_plDesktopHostID = host.uuid;
++                [owner hostClicked:host view:source];
++            }];
++        }] forControlEvents:UIControlEventTouchUpInside];
++        [rows addArrangedSubview:item];
++    }
++    if (!found) {
++        UILabel *hint = PLHomeLabel(PLClientText(@"Make sure this device and the host are on the same network.",
++            @"请确认此设备与电脑处于同一个局域网。"), 14, UIFontWeightRegular, UIFontTextStyleSubheadline);
++        hint.textColor = PLClientMuted();
++        hint.numberOfLines = 0;
++        [rows addArrangedSubview:hint];
++    }
++}
++
+ - (void)plRevealDiscoverableHosts {
++    UIStackView *rows = [UIStackView new];
++    rows.axis = UILayoutConstraintAxisVertical;
++    rows.spacing = 8;
++    _plDiscoveryRows = rows;
++    [self plUpdateDiscoveryRows];
++
++    UILabel *status = PLHomeLabel(PLClientText(@"Looking for nearby computers…", @"正在查找附近的电脑…"),
++        14, UIFontWeightMedium, UIFontTextStyleSubheadline);
++    status.numberOfLines = 0;
++    UIButton *back = PLHomeButton(PLClientText(@"Back", @"返回"), @"chevron.left", NO, NO);
++    PLMatteSheet *sheet = [[PLMatteSheet alloc] initWithTitle:PLClientText(@"Discover nearby computers", @"发现附近的电脑")
++        content:@[status, rows, back]];
++    __weak PLMatteSheet *weakSheet = sheet;
++    [back addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
++        [weakSheet dismissViewControllerAnimated:!PLMatteReducedMotion() completion:^{ [self addHostClicked]; }];
++    }] forControlEvents:UIControlEventTouchUpInside];
++    [[self activeViewController] presentViewController:sheet animated:!PLMatteReducedMotion() completion:nil];
+     [_discMan resetDiscoveryState];
+     [_discMan startDiscovery];
+-    [self plRefreshHostCards];
+-    UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,
+-        PLClientText(@"Looking for nearby computers", @"正在查找附近的电脑"));
+ }
+
+ - (void)scanHostInvitation {
+@@ -879,71 +933,105 @@
+ }
+ #endif
+
+-- (void) addHostClicked {
++- (void)addHostClicked {
+     Log(LOG_D, @"Clicked add host");
+ #if TARGET_OS_TV
+-    NSString *message = PLClientText(@"Paste the Host or presentation invitation link, IP address or host name. Confirm the first pairing on the Host.", @"粘贴主机邀请或演示链接，或输入 IP 地址或主机名。首次配对需要在主机上确认。");
++    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"New connection"
++        message:@"Enter the host address." preferredStyle:UIAlertControllerStyleAlert];
++    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) { field.keyboardType = UIKeyboardTypeURL; }];
++    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
++    __weak UIAlertController *weakAlert = alert;
++    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
++        NSString *address = [weakAlert.textFields.firstObject.text trim];
++        if (address.length) [self discoverEnteredHost:address];
++    }]];
++    [[self activeViewController] presentViewController:alert animated:YES completion:nil];
+ #else
+-    NSString *message = PLClientText(@"Scan a QR code, paste an invitation, or enter the host address.", @"扫描二维码、粘贴邀请，或输入主机地址。");
+-#endif
+-    UIAlertController* alertController = [UIAlertController alertControllerWithTitle:PLClientText(@"New connection", @"新建连接") message:message preferredStyle:UIAlertControllerStyleAlert];
+-    [alertController addAction:[UIAlertAction actionWithTitle:PLClientText(@"Cancel", @"取消") style:UIAlertActionStyleCancel handler:nil]];
+-    __weak UIAlertController *weakAlert = alertController;
+-    UIAlertAction *submit = [UIAlertAction actionWithTitle:PLClientText(@"OK", @"确定") style:UIAlertActionStyleDefault handler:^(UIAlertAction* action){
+-        NSString *hostAddress = [weakAlert.textFields.firstObject.text trim];
+-        if (!hostAddress.length) return;
+-        if ([PLDeviceAccess isPresentationLink:hostAddress]) {
+-            [UIApplication.sharedApplication openURL:[NSURL URLWithString:hostAddress] options:@{} completionHandler:^(BOOL success) {
+-                if (!success) {
++    UILabel *label = PLHomeLabel(PLClientText(@"Invitation link, IP address or hostname", @"邀请链接、IP 或主机名"),
++        14, UIFontWeightMedium, UIFontTextStyleSubheadline);
++    label.numberOfLines = 0;
++    UITextField *field = [UITextField new];
++    field.accessibilityIdentifier = @"piulink.newConnection.address";
++    field.placeholder = @"192.168.1.10";
++    field.borderStyle = UITextBorderStyleRoundedRect;
++    field.backgroundColor = PLClientSurface();
++    field.textColor = PLClientInk();
++    field.autocorrectionType = UITextAutocorrectionTypeNo;
++    field.autocapitalizationType = UITextAutocapitalizationTypeNone;
++    field.spellCheckingType = UITextSpellCheckingTypeNo;
++    field.keyboardType = UIKeyboardTypeURL;
++    [field.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
++
++    UIButton *submit = PLHomeButton(PLClientText(@"Continue", @"继续"), @"arrow.up.right", YES, NO);
++    submit.accessibilityIdentifier = @"piulink.newConnection.continue";
++    submit.enabled = NO;
++    UIButton *scan = PLHomeButton(PLClientText(@"Scan invitation QR", @"扫描邀请二维码"), @"qrcode.viewfinder", NO, NO);
++    scan.accessibilityIdentifier = @"piulink.invite.scan.open";
++    UIButton *discover = PLHomeButton(PLClientText(@"Discover nearby computers", @"发现附近的电脑"), @"dot.radiowaves.left.and.right", NO, NO);
++    UIButton *history = PLHomeButton(PLClientText(@"Connection history", @"连接历史"), @"clock.arrow.circlepath", NO, NO);
++    UIButton *tailscale = PLCommunityButton(PLClientText(@"Open Tailscale", @"打开 Tailscale"), @"globe", @"https://tailscale.com/download/ios");
++    UIButton *guide = PLHomeButton(PLClientText(@"Connection guide", @"连接向导"), @"questionmark.circle", NO, NO);
++    PLMatteSheet *sheet = [[PLMatteSheet alloc] initWithTitle:PLClientText(@"New connection", @"新建连接")
++        content:@[label, field, submit, scan, discover, history, tailscale, guide]];
++    sheet.view.accessibilityIdentifier = @"piulink.newConnection";
++
++    __weak PLMatteSheet *weakSheet = sheet;
++    __weak UITextField *weakField = field;
++    __weak UIButton *weakSubmit = submit;
++    [field addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
++        weakSubmit.enabled = [weakField.text trim].length > 0;
++    }] forControlEvents:UIControlEventEditingChanged];
++    [submit addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
++        NSString *address = [weakField.text trim];
++        if (!address.length) return;
++        [weakField resignFirstResponder];
++        [weakSheet dismissViewControllerAnimated:!PLMatteReducedMotion() completion:^{
++            if ([PLDeviceAccess isPresentationLink:address]) {
++                [UIApplication.sharedApplication openURL:[NSURL URLWithString:address] options:@{} completionHandler:^(BOOL success) {
++                    if (success) return;
+                     UIAlertController *error = [UIAlertController alertControllerWithTitle:PLClientText(@"Unable to open presentation", @"无法打开演示")
+                         message:nil preferredStyle:UIAlertControllerStyleAlert];
+                     [error addAction:[UIAlertAction actionWithTitle:PLClientText(@"OK", @"确定") style:UIAlertActionStyleCancel handler:nil]];
+                     [[self activeViewController] presentViewController:error animated:YES completion:nil];
+-                }
+-            }];
+-            return;
+-        }
+-        [self discoverEnteredHost:hostAddress];
+-    }];
+-    submit.enabled = NO;
+-    [alertController addAction:submit];
+-#if !TARGET_OS_TV
+-    [alertController addAction:[UIAlertAction actionWithTitle:PLClientText(@"Scan invitation QR", @"扫描邀请二维码")
+-        style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) { [self scanHostInvitation]; }]];
+-    [alertController addAction:[UIAlertAction actionWithTitle:PLClientText(@"Discover nearby computers", @"发现附近的电脑")
+-        style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) { [self plRevealDiscoverableHosts]; }]];
+-    [alertController addAction:[UIAlertAction actionWithTitle:PLClientText(@"Connection history", @"连接历史")
+-        style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) { [self plShowHistory]; }]];
+-#endif
+-    [alertController addTextFieldWithConfigurationHandler:^(UITextField* field) {
+-#if !TARGET_OS_TV
+-        UIButton *scanButton = [UIButton buttonWithType:UIButtonTypeSystem];
+-        scanButton.frame = CGRectMake(0, 0, 44, 36);
+-        [scanButton setImage:[UIImage systemImageNamed:@"qrcode.viewfinder"] forState:UIControlStateNormal];
+-        scanButton.accessibilityIdentifier = @"piulink.invite.scan.open";
+-        scanButton.accessibilityLabel = PLClientText(@"Scan Invitation QR", @"扫描邀请二维码");
+-        [scanButton addAction:[UIAction actionWithHandler:^(UIAction *action) {
+-            UIAlertController *form = weakAlert;
+-            [form dismissViewControllerAnimated:YES completion:^{ [self scanHostInvitation]; }];
++                }];
++            } else {
++                [self discoverEnteredHost:address];
++            }
++        }];
++    }] forControlEvents:UIControlEventTouchUpInside];
++    NSArray<UIButton *> *alternatives = @[scan, discover, history, guide];
++    NSArray<void (^)(void)> *actions = @[
++        ^{ [self scanHostInvitation]; }, ^{ [self plRevealDiscoverableHosts]; },
++        ^{ [self plShowHistory]; }, ^{ [self plShowNewConnectionGuide]; }
++    ];
++    for (NSUInteger index = 0; index < alternatives.count; ++index) {
++        void (^open)(void) = actions[index];
++        [alternatives[index] addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
++            [weakField resignFirstResponder];
++            [weakSheet dismissViewControllerAnimated:!PLMatteReducedMotion() completion:open];
+         }] forControlEvents:UIControlEventTouchUpInside];
+-        field.rightView = scanButton;
+-        field.rightViewMode = UITextFieldViewModeAlways;
+-        __weak UIAlertAction *weakSubmit = submit;
+-        [field addAction:[UIAction actionWithHandler:^(UIAction *action) {
+-            UITextField *input = (UITextField *)action.sender;
+-            weakSubmit.enabled = [input.text trim].length > 0;
+-        }] forControlEvents:UIControlEventEditingChanged];
+-#else
+-        submit.enabled = YES;
+-#endif
+-        field.placeholder = @"192.168.1.10";
+-        field.autocorrectionType = UITextAutocorrectionTypeNo;
+-        field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+-        field.spellCheckingType = UITextSpellCheckingTypeNo;
+-        field.keyboardType = UIKeyboardTypeURL;
+-    }];
+-    [[self activeViewController] presentViewController:alertController animated:YES completion:nil];
+-}
++    }
++    [[self activeViewController] presentViewController:sheet animated:!PLMatteReducedMotion() completion:nil];
++#endif
++}
++
++#if !TARGET_OS_TV
++- (void)plShowNewConnectionGuide {
++    NSArray<NSString *> *steps = @[
++        PLClientText(@"1. Open PiuLink Host on the computer and enable connections.", @"1. 在电脑端打开 PiuLink Host 并允许连接。"),
++        PLClientText(@"2. Scan its invitation or enter its LAN address.", @"2. 扫描主机邀请二维码或输入局域网地址。"),
++        PLClientText(@"3. Complete the connection password or access approval on the host.", @"3. 在电脑端完成连接密码或访问授权。")
++    ];
++    NSMutableArray<UIView *> *rows = [NSMutableArray array];
++    for (NSString *step in steps) {
++        UILabel *label = PLHomeLabel(step, 15, UIFontWeightRegular, UIFontTextStyleBody);
++        label.numberOfLines = 0;
++        [rows addObject:label];
++    }
++    PLMatteSheet *sheet = [[PLMatteSheet alloc] initWithTitle:PLClientText(@"Connection guide", @"连接向导") content:rows];
++    [[self activeViewController] presentViewController:sheet animated:!PLMatteReducedMotion() completion:nil];
++}
++#endif
+
+ - (void)openPreparedStream {
+ #if !TARGET_OS_TV
+@@ -1431,10 +1519,10 @@
+     }
+
+     _plHome = [UIView new];
+-    PLHomeMatteBackdrop *backdrop = [PLHomeMatteBackdrop new];
+-    backdrop.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+-    backdrop.frame = _plHome.bounds;
+-    [_plHome addSubview:backdrop];
++    _plHomeBackdrop = [PLHomeMatteBackdrop new];
++    _plHomeBackdrop.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
++    _plHomeBackdrop.frame = _plHome.bounds;
++    [_plHome addSubview:_plHomeBackdrop];
+     _plHome.translatesAutoresizingMaskIntoConstraints = NO;
+     _plHome.backgroundColor = PLClientCanvas();
+     [self.collectionView addSubview:_plHome];
+@@ -1457,30 +1545,24 @@
+         [_plHomePage.trailingAnchor constraintEqualToAnchor:_plPageDeck.trailingAnchor],
+     ]];
+
+-    UILabel *heading = PLHomeLabel(@"PiuLink", 21, UIFontWeightSemibold, UIFontTextStyleHeadline);
+-    UIImageView *wordmark = [[UIImageView alloc] initWithImage:[[UIImage imageNamed:@"PLRailMark"]
+-        imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate]];
+-    wordmark.contentMode = UIViewContentModeScaleAspectFit;
+-    wordmark.tintColor = PLHomePearlInk();
+-    wordmark.translatesAutoresizingMaskIntoConstraints = NO;
+-    UIView *wordmarkTile = [UIView new];
+-    _plHomeWordmarkTile = wordmarkTile;
+-    wordmarkTile.backgroundColor = PLHomePearl();
+-    wordmarkTile.layer.cornerRadius = 13;
+-    wordmarkTile.layer.cornerCurve = kCACornerCurveContinuous;
+-    [wordmarkTile addSubview:wordmark];
+-    NSLayoutConstraint *wordmarkWidth = [wordmarkTile.widthAnchor constraintEqualToConstant:40];
+-    wordmarkWidth.priority = UILayoutPriorityDefaultHigh;
+-    [NSLayoutConstraint activateConstraints:@[
+-        wordmarkWidth,
+-        [wordmarkTile.heightAnchor constraintEqualToConstant:40],
+-        [wordmark.centerXAnchor constraintEqualToAnchor:wordmarkTile.centerXAnchor],
+-        [wordmark.centerYAnchor constraintEqualToAnchor:wordmarkTile.centerYAnchor],
+-        [wordmark.widthAnchor constraintEqualToConstant:30],
+-        [wordmark.heightAnchor constraintEqualToConstant:28],
+-    ]];
+-    heading.numberOfLines = 0;
+-    heading.accessibilityTraits |= UIAccessibilityTraitHeader;
++    UIButton *brand = PLHomeButton(@"PiuLink", nil, NO, NO);
++    UIButtonConfiguration *brandConfig = brand.configuration;
++    UIImage *mark = [UIImage imageNamed:@"PLRailMark"];
++    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(28, 28)];
++    UIImage *brandImage = [renderer imageWithActions:^(__unused UIGraphicsImageRendererContext *context) {
++        [mark drawInRect:CGRectMake(0, 0, 28, 28)];
++    }];
++    brandConfig.image = [brandImage imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
++    brand.configuration = brandConfig;
++    brand.accessibilityLabel = PLClientText(@"About PiuLink", @"关于 PiuLink");
++    brand.accessibilityIdentifier = @"piulink.home.about";
++    __weak typeof(self) weakSelf = self;
++    [brand addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
++        MainFrameViewController *owner = weakSelf;
++        if (owner) PLPresentAbout([owner activeViewController]);
++    }] forControlEvents:UIControlEventTouchUpInside];
++    _plHomeBrand = brand;
++    UIView *headerSpace = [UIView new];
+     _plHistoryButton = PLHomeButton(nil, @"clock.arrow.circlepath", NO, YES);
+     _plHistoryButton.accessibilityLabel = PLClientText(@"Connection history", @"连接历史");
+     [_plHistoryButton addTarget:self action:@selector(plShowHistory) forControlEvents:UIControlEventTouchUpInside];
+@@ -1496,8 +1578,7 @@
+         [button.widthAnchor constraintEqualToConstant:48].active = YES;
+         [button.heightAnchor constraintEqualToConstant:48].active = YES;
+     }
+-    UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[wordmarkTile, heading, _plHistoryButton, add, settingsButton]];
+-    [header setCustomSpacing:12 afterView:wordmarkTile];
++    UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[brand, headerSpace, _plHistoryButton, add, settingsButton]];
+     header.alignment = UIStackViewAlignmentCenter;
+     header.spacing = 6;
+     header.translatesAutoresizingMaskIntoConstraints = NO;
+@@ -1556,11 +1637,16 @@
+     BOOL accessibility = UIContentSizeCategoryIsAccessibilityCategory(category);
+     _plUsesAccessibilityLayout = accessibility;
+     _plHomeContentSizeCategory = category;
+-    _plHomeWordmarkTile.hidden = accessibility || size.width < 350;
+-
+-    BOOL wideCard = !accessibility && size.width >= 600;
++    UIButtonConfiguration *brandConfig = _plHomeBrand.configuration;
++    NSString *brandTitle = accessibility || size.width < 344 ? @"" : @"PiuLink";
++    if (![brandConfig.title isEqualToString:brandTitle]) {
++        brandConfig.title = brandTitle;
++        _plHomeBrand.configuration = brandConfig;
++    }
++
++    BOOL wideCard = !accessibility && size.width >= 660;
+     CGFloat cardWidth = MIN(PLHomeWorkspaceWidth, size.width - 40);
+-    CGFloat coverHeight = size.height < 440 ? 144 : 180;
++    CGFloat coverHeight = wideCard ? 174 : 98;
+     if (fabs(cardWidth - _plHostCardWidth) >= 1 || categoryChanged ||
+         wideCard != _plUsesWideHomeCard || coverHeight != _plHomeCoverHeight) {
+         _plUsesWideHomeCard = wideCard;
+@@ -1574,6 +1660,7 @@
+
+ - (void)plHostDiscoveryChanged:(NSNotification *)notification {
+     dispatch_async(dispatch_get_main_queue(), ^{
++        [self plUpdateDiscoveryRows];
+         if (!self->_plHome.hidden && self.viewIfLoaded.window) [self plRefreshHostCards];
+     });
+ }
+@@ -1581,6 +1668,7 @@
+ - (void)plShowComputers {
+     if (!_plShowingSettings) return;
+     [_plSettingsPage saveSettings];
++    [_plHomeBackdrop refreshAppearance];
+     _plSettingsPage.view.hidden = YES;
+     _plHomePage.hidden = NO;
+     _plSettingsBack.hidden = YES;
+@@ -1733,6 +1821,22 @@
+     return flow;
+ }
+
++- (void)plAddCommunityLinks {
++    UIButton *github = PLCommunityButton(PLClientText(@"GitHub", @"GitHub 开源"), @"star", PLCommunityGitHub);
++    UIButton *feedback = PLCommunityButton(PLClientText(@"Feedback", @"BUG 反馈群"), @"bubble.left", PLCommunityFeedback);
++    UIButton *bilibili = PLCommunityButton(PLClientText(@"Bilibili", @"B站 @ATIPIU"), @"play.rectangle", PLCommunityBilibili);
++    UIButton *about = PLHomeButton(PLClientText(@"Blog and social", @"博客与社媒"), @"link", NO, NO);
++    __weak typeof(self) weakSelf = self;
++    [about addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
++        MainFrameViewController *owner = weakSelf;
++        if (owner) PLPresentAbout([owner activeViewController]);
++    }] forControlEvents:UIControlEventTouchUpInside];
++    UIStackView *links = [self plHomeCapsules:@[github, feedback, bilibili, about]
++        availableWidth:MAX(180, _plHostCardWidth)];
++    links.accessibilityIdentifier = @"piulink.home.community";
++    [_plHostCards addArrangedSubview:links];
++}
++
+ - (void)plRefreshHostCards {
+     if (!_plHostCards) return;
+     for (UIView *view in _plHostCards.arrangedSubviews) [view removeFromSuperview];
+@@ -1755,7 +1859,7 @@
+     }
+
+     if (!hosts.count) {
+-        UILabel *empty = PLHomeLabel(PLClientText(@"No computers found", @"未找到电脑"), 32, UIFontWeightSemibold, UIFontTextStyleTitle1);
++        UILabel *empty = PLHomeLabel(PLClientText(@"No computers added yet", @"还没有添加电脑"), 32, UIFontWeightSemibold, UIFontTextStyleTitle1);
+         empty.textAlignment = NSTextAlignmentCenter;
+         empty.numberOfLines = 0;
+         empty.accessibilityTraits |= UIAccessibilityTraitHeader;
+@@ -1764,42 +1868,57 @@
+         hint.textAlignment = NSTextAlignmentCenter;
+         hint.textColor = PLClientMuted();
+         hint.numberOfLines = 0;
+-        UIButton *add = PLHomeButton(PLClientText(@"Add with an invitation or address", @"使用邀请或地址添加"), @"plus", YES, NO);
++        UIButton *add = PLHomeButton(PLClientText(@"New connection", @"新建连接"), @"plus", YES, NO);
++        UIButton *scan = PLHomeButton(PLClientText(@"Scan QR code", @"扫描二维码"), @"qrcode.viewfinder", NO, NO);
++        scan.accessibilityIdentifier = @"piulink.home.scan";
++        [scan addTarget:self action:@selector(scanHostInvitation) forControlEvents:UIControlEventTouchUpInside];
+         [add addTarget:self action:@selector(addHostClicked) forControlEvents:UIControlEventTouchUpInside];
+         PLHomeArtwork *art = [[PLHomeArtwork alloc] initWithFrame:CGRectZero];
+         [art.widthAnchor constraintEqualToConstant:240].active = YES;
+         [art.heightAnchor constraintEqualToConstant:158].active = YES;
+-        PLHomeCard *emptyCard = [[PLHomeCard alloc] initWithArrangedSubviews:@[art, empty, hint, add]];
++        UIStackView *actions = [self plHomeCapsules:@[add, scan] availableWidth:MAX(180, _plHostCardWidth - 20)];
++        PLHomeCard *emptyCard = [[PLHomeCard alloc] initWithArrangedSubviews:@[art, empty, hint, actions]];
+         emptyCard.plain = YES;
+         emptyCard.axis = UILayoutConstraintAxisVertical;
+         emptyCard.alignment = UIStackViewAlignmentCenter;
+         emptyCard.spacing = 8;
+         emptyCard.layoutMarginsRelativeArrangement = YES;
+         emptyCard.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(24, 24, 24, 24);
+-        [add.widthAnchor constraintLessThanOrEqualToAnchor:emptyCard.layoutMarginsGuide.widthAnchor].active = YES;
++        [actions.widthAnchor constraintLessThanOrEqualToAnchor:emptyCard.layoutMarginsGuide.widthAnchor].active = YES;
+         [emptyCard setCustomSpacing:14 afterView:emptyCard.arrangedSubviews.firstObject];
+         [emptyCard setCustomSpacing:18 afterView:hint];
+         emptyCard.available = YES;
+         [emptyCard configureSurface];
+         [_plHostCards addArrangedSubview:emptyCard];
++        [self plAddCommunityLinks];
+         return;
+     }
+
+     PLHomeCard *hostCardToReveal = nil;
+     UILabel *hostTitleToReveal = nil;
++    PLHomeCard *otherDevices = nil;
+     __weak typeof(self) weakSelf = self;
+     for (TemporaryHost *host in hosts) {
+         if (hosts.count > 1 && host == hosts[1]) {
+             UILabel *other = PLHomeLabel(PLClientText(@"Other computers", @"其他设备"), 14, UIFontWeightSemibold, UIFontTextStyleSubheadline);
+             other.accessibilityTraits |= UIAccessibilityTraitHeader;
++            other.text = [NSString stringWithFormat:@"%@ (%lu)", other.text, (unsigned long)hosts.count - 1];
+             [_plHostCards addArrangedSubview:other];
++            otherDevices = [[PLHomeCard alloc] initWithArrangedSubviews:@[]];
++            otherDevices.axis = UILayoutConstraintAxisVertical;
++            otherDevices.spacing = 3;
++            otherDevices.available = YES;
++            otherDevices.layoutMarginsRelativeArrangement = YES;
++            otherDevices.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(5, 12, 5, 12);
++            [otherDevices configureSurface];
++            [_plHostCards addArrangedSubview:otherDevices];
+         }
+         BOOL first = host == hosts.firstObject;
+         BOOL online = host.state == StateOnline;
+         BOOL offline = host.state == StateOffline;
+         BOOL available = online && host.pairState == PairStatePaired && host.serverCert.length;
+         BOOL pairing = online && host.pairState == PairStateUnpaired;
+-        BOOL canTryDesktop = available || (!online && host.serverCert.length);
++        BOOL canTryDesktop = available || !online;
+         NSString *status = online ? PLClientText(@"Online", @"在线") :
+             (offline ? PLClientText(@"Offline", @"离线") : PLClientText(@"Connecting", @"正在探测"));
+         if (online && host.activeAddress && [host.activeAddress isEqualToString:host.localAddress]) {
+@@ -1813,13 +1932,34 @@
+         title.accessibilityTraits |= UIAccessibilityTraitHeader;
+         title.numberOfLines = _plUsesAccessibilityLayout ? 0 : 2;
+         UIView *badge = [self plHomeStatus:status available:available pairing:pairing offline:offline];
+-        NSMutableArray<UIView *> *identityContent = [NSMutableArray arrayWithArray:@[title, badge]];
+-        NSString *route = host.activeAddress ?: host.localAddress;
+-        if (first && route.length) {
+-            UILabel *address = PLHomeLabel(route, 13, UIFontWeightRegular, UIFontTextStyleFootnote);
++        NSMutableArray<UIView *> *identityContent = [NSMutableArray array];
++        BOOL running = online && available && host.currentGame.length && ![host.currentGame isEqualToString:@"0"];
++        if (first) {
++            NSString *route = host.activeAddress.length ? host.activeAddress : host.localAddress;
++            for (NSString *suffix in @[@":48989", @":48984"]) {
++                if ([route hasSuffix:suffix]) {
++                    route = [route substringToIndex:route.length - suffix.length];
++                    break;
++                }
++            }
++            UILabel *address = PLHomeLabel(route.length ? route : PLClientText(@"Local network", @"本地局域网"),
++                12, UIFontWeightRegular, UIFontTextStyleFootnote);
+             address.textColor = PLClientMuted();
+             address.numberOfLines = 0;
+-            [identityContent insertObject:address atIndex:0];
++            UIStackView *meta = [[UIStackView alloc] initWithArrangedSubviews:@[badge, address]];
++            meta.axis = _plUsesAccessibilityLayout ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
++            meta.alignment = _plUsesAccessibilityLayout ? UIStackViewAlignmentLeading : UIStackViewAlignmentCenter;
++            meta.spacing = 8;
++            [identityContent addObjectsFromArray:@[meta, title]];
++            if (!available && online) {
++                UILabel *hint = PLHomeLabel(PLClientText(@"Complete the connection password or access approval on the host.",
++                    @"首次连接需在电脑端完成连接密码或访问授权。"), 13, UIFontWeightRegular, UIFontTextStyleFootnote);
++                hint.textColor = PLClientMuted();
++                hint.numberOfLines = 0;
++                [identityContent addObject:hint];
++            }
++        } else {
++            [identityContent addObjectsFromArray:@[title, badge]];
+         }
+         UIStackView *identity = [[UIStackView alloc] initWithArrangedSubviews:identityContent];
+         identity.axis = UILayoutConstraintAxisVertical;
+@@ -1833,12 +1973,23 @@
+             MainFrameViewController *owner = weakSelf;
+             if (!owner) return;
+             owner->_plPrivacyDisplayID = nil;
+-            owner->_plDesktopHostID = desktop && online ? host.uuid : nil;
++            if (desktop && host.state == StateOffline) {
++                if (host.mac.length && ![host.mac isEqualToString:@"00:00:00:00:00:00"]) {
++                    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ [WakeOnLanManager wakeHost:host]; });
++                }
++                NSString *address = host.activeAddress ?: host.localAddress ?: host.address;
++                if (address.length) [owner discoverEnteredHost:address];
++                else [owner hostLongClicked:host view:source];
++                return;
++            }
++            owner->_plDesktopHostID = desktop ? host.uuid : nil;
+             [owner hostClicked:host view:source];
+         };
+-        UIButton *desktop = PLHomeButton(titles[0], @"desktopcomputer", YES, NO);
++        NSString *desktopTitle = running ? PLClientText(@"Resume stream", @"恢复串流")
++            : (!online ? PLClientText(@"Reconnect or wake", @"重连 / 唤醒") : titles[0]);
++        UIButton *desktop = PLHomeButton(desktopTitle, @"arrow.up.right", YES, NO);
+         desktop.accessibilityIdentifier = @"piulink.home.desktop";
+-        desktop.accessibilityLabel = [NSString stringWithFormat:PLClientText(@"Open desktop on %@", @"进入 %@ 的桌面"), displayName];
++        desktop.accessibilityLabel = [NSString stringWithFormat:@"%@ · %@", desktopTitle, displayName];
+         [desktop.widthAnchor constraintGreaterThanOrEqualToConstant:136].active = YES;
+         [desktop addAction:[UIAction actionWithHandler:^(UIAction *action) { connect(action.sender, YES); }]
+              forControlEvents:UIControlEventTouchUpInside];
+@@ -1847,9 +1998,9 @@
+         library.accessibilityLabel = [NSString stringWithFormat:PLClientText(@"App library on %@", @"打开 %@ 的应用库"), displayName];
+         [library addAction:[UIAction actionWithHandler:^(UIAction *action) { connect(action.sender, NO); }]
+              forControlEvents:UIControlEventTouchUpInside];
+-        UIButton *pair = PLHomeButton(titles[2], nil, NO, NO);
++        UIButton *pair = PLHomeButton(PLClientText(@"Pair and connect", @"配对并连接"), @"link", YES, NO);
+         pair.accessibilityIdentifier = @"piulink.home.pair";
+-        [pair addAction:[UIAction actionWithHandler:^(UIAction *action) { connect(action.sender, NO); }]
++        [pair addAction:[UIAction actionWithHandler:^(UIAction *action) { connect(action.sender, YES); }]
+              forControlEvents:UIControlEventTouchUpInside];
+         UIButton *more = PLHomeButton(nil, @"ellipsis", NO, YES);
+         more.accessibilityIdentifier = @"piulink.home.details";
+@@ -1860,7 +2011,7 @@
+         }] forControlEvents:UIControlEventTouchUpInside];
+
+         NSMutableArray<UIView *> *identityItems = [NSMutableArray array];
+-        if (!first && !_plUsesAccessibilityLayout) {
++        if (!first && !_plUsesAccessibilityLayout && _plHostCardWidth >= 350) {
+             [identityItems addObject:[self plHomeAvatar:online waiting:!online && !offline]];
+         }
+         [identityItems addObject:identity];
+@@ -1886,7 +2037,7 @@
+         }
+         if (first) [buttons addObject:more];
+         BOOL wide = first && _plUsesWideHomeCard;
+-        CGFloat buttonWidth = wide ? (_plHostCardWidth - 14) * 0.525 - 36 : _plHostCardWidth - 36;
++        CGFloat buttonWidth = wide ? (_plHostCardWidth - 40) * 0.56 : _plHostCardWidth - 40;
+         UIStackView *body = [[UIStackView alloc] initWithArrangedSubviews:@[hostHeader]];
+         body.axis = UILayoutConstraintAxisVertical;
+         body.spacing = 14;
+@@ -1906,7 +2057,12 @@
+         PLHomeCard *card = [[PLHomeCard alloc] initWithArrangedSubviews:@[body]];
+         card.axis = wide ? UILayoutConstraintAxisHorizontal : UILayoutConstraintAxisVertical;
+         card.available = available;
+-        card.plain = YES;
++        card.plain = !first;
++        if (first) {
++            card.layoutMarginsRelativeArrangement = YES;
++            card.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(16, 20, 16, 20);
++            card.alignment = wide ? UIStackViewAlignmentCenter : UIStackViewAlignmentFill;
++        }
+         [card configureSurface];
+         if (first) {
+             UIButton *cover = [UIButton buttonWithType:UIButtonTypeCustom];
+@@ -1933,7 +2089,7 @@
+             ]];
+             if (wide) {
+                 [card addArrangedSubview:inset];
+-                [body.widthAnchor constraintEqualToAnchor:card.widthAnchor multiplier:0.525].active = YES;
++                [body.widthAnchor constraintEqualToAnchor:card.layoutMarginsGuide.widthAnchor multiplier:0.56].active = YES;
+             } else {
+                 [card insertArrangedSubview:inset atIndex:0];
+             }
+@@ -1944,13 +2100,15 @@
+                 forControlEvents:UIControlEventTouchUpInside];
+             [hostHeader insertArrangedSubview:open atIndex:hostHeader.arrangedSubviews.count - 1];
+         }
+-        [_plHostCards addArrangedSubview:card];
++        if (first) [_plHostCards addArrangedSubview:card];
++        else [otherDevices addArrangedSubview:card];
+         if (_plHostToReveal.length && host.uuid.length &&
+             [host.uuid caseInsensitiveCompare:_plHostToReveal] == NSOrderedSame) {
+             hostCardToReveal = card;
+             hostTitleToReveal = title;
+         }
+     }
++    [self plAddCommunityLinks];
+     if (hostCardToReveal && !_plHome.hidden && !_plHomePage.hidden && self.viewIfLoaded.window && !_background) {
+         _plHostToReveal = nil;
+         [self plRevealAddedHostCard:hostCardToReveal title:hostTitleToReveal];
+@@ -1959,17 +2117,18 @@
+
+ - (void)plOpenDesktopForHost:(TemporaryHost *)host {
+     if (_selectedHost != host || ![_plDesktopHostID isEqualToString:host.uuid]) return;
+-    for (TemporaryApp *app in host.appList) {
+-        if ([app.name caseInsensitiveCompare:@"Desktop"] != NSOrderedSame) continue;
+-        TemporaryApp *running = [self findRunningApp:host];
+-        if (running && ![running.id isEqualToString:app.id]) {
+-            [self appClicked:app view:nil];
+-            _plDesktopHostID = nil;
+-            _plPrivacyDisplayID = nil;
+-            return;
+-        }
+-        [self plRecordApp:app];
+-        [self prepareToStreamApp:app];
++    TemporaryApp *target = [self findRunningApp:host];
++    if (!target) {
++        for (TemporaryApp *app in host.appList) {
++            if ([app.name caseInsensitiveCompare:@"Desktop"] == NSOrderedSame) {
++                target = app;
++                break;
++            }
++        }
++    }
++    if (target) {
++        [self plRecordApp:target];
++        [self prepareToStreamApp:target];
+         _plDesktopHostID = nil;
+         [self openPreparedStream];
+         return;
+--- a/Limelight/ViewControllers/SettingsViewController.m
++++ b/Limelight/ViewControllers/SettingsViewController.m
+@@ -487,7 +487,6 @@
+
+     UILabel *pageHeading = PLHomeLabel(PLClientText(@"Settings", @"设置"), 28, UIFontWeightMedium, UIFontTextStyleTitle1);
+     pageHeading.accessibilityTraits |= UIAccessibilityTraitHeader;
+-    UIStackView *quickModes = PLSettingsPair(touch, sound);
+     UIStackView *streamStats = PLSettingsCard(PLClientText(@"Performance", @"性能"));
+     PLSettingsAddControl(streamStats, PLClientText(@"Statistics overlay", @"串流统计"), self.statsOverlaySelector);
+     UILabel *displayHeading = PLHomeLabel(PLClientText(@"Display", @"显示"), 12.5, UIFontWeightMedium, UIFontTextStyleCaption1);
+@@ -505,8 +504,8 @@
+     [diagnostics addTarget:self action:@selector(plSettingsDiagnostics) forControlEvents:UIControlEventTouchUpInside];
+     [guide addTarget:self action:@selector(plSettingsConnectionGuide) forControlEvents:UIControlEventTouchUpInside];
+     UISegmentedControl *sections = [[UISegmentedControl alloc] initWithItems:@[
+-        PLClientText(@"Streaming", @"串流"), PLClientText(@"Input", @"输入"),
+-        PLClientText(@"Diagnostics", @"诊断"), PLClientText(@"Updates", @"更新")
++        PLClientText(@"Picture", @"画面"), PLClientText(@"Input", @"输入"),
++        PLClientText(@"Audio", @"声音"), PLClientText(@"More", @"更多")
+     ]];
+     sections.accessibilityIdentifier = @"piulink.settings.section";
+     sections.selectedSegmentTintColor = PLClientAccent();
+@@ -514,10 +513,41 @@
+     [sections setTitleTextAttributes:@{NSForegroundColorAttributeName: PLClientOnAccent()} forState:UIControlStateSelected];
+     sections.selectedSegmentIndex = 0;
+     UIStackView *streamPage = [[UIStackView alloc] initWithArrangedSubviews:@[picture, displayHeading, controlGrid]];
+-    UIStackView *inputPage = [[UIStackView alloc] initWithArrangedSubviews:@[quickModes, deviceHeading, devices]];
+-    UIStackView *diagnosticsPage = [[UIStackView alloc] initWithArrangedSubviews:@[diagnostics, guide]];
+-    UIStackView *updatePage = [[UIStackView alloc] initWithArrangedSubviews:@[clientHeading, updates]];
+-    NSArray<UIStackView *> *pages = @[streamPage, inputPage, diagnosticsPage, updatePage];
++    UIStackView *inputPage = [[UIStackView alloc] initWithArrangedSubviews:@[touch, deviceHeading, devices]];
++    UIStackView *audioPage = [[UIStackView alloc] initWithArrangedSubviews:@[sound]];
++    UIButton *about = PLHomeButton(PLClientText(@"About PiuLink", @"关于 PiuLink"), @"info.circle", NO, NO);
++    about.accessibilityIdentifier = @"piulink.settings.about";
++    __weak typeof(self) weakSelf = self;
++    [about addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
++        if (weakSelf) PLPresentAbout(weakSelf);
++    }] forControlEvents:UIControlEventTouchUpInside];
++    UIStackView *appearance = PLSettingsCard(PLClientText(@"Appearance", @"外观"));
++    NSArray<NSString *> *titles = @[PLClientText(@"Transparency", @"透明效果"), PLClientText(@"Reduce motion", @"减少动态效果")];
++    NSArray<NSString *> *keys = @[PLMatteSolidPreference, PLMatteReducedMotionPreference];
++    for (NSUInteger index = 0; index < keys.count; ++index) {
++        NSString *key = keys[index];
++        BOOL inverts = index == 0;
++        UISwitch *toggle = [UISwitch new];
++        toggle.on = [NSUserDefaults.standardUserDefaults boolForKey:key] != inverts;
++        toggle.accessibilityLabel = titles[index];
++        toggle.accessibilityIdentifier = inverts ? @"piulink.settings.transparency" : @"piulink.settings.reduceMotion";
++        [toggle addAction:[UIAction actionWithHandler:^(UIAction *action) {
++            BOOL on = ((UISwitch *)action.sender).on;
++            [NSUserDefaults.standardUserDefaults setBool:on != inverts forKey:key];
++        }] forControlEvents:UIControlEventValueChanged];
++        UILabel *label = PLSettingsLabel(titles[index], UIFontTextStyleSubheadline, PLClientInk());
++        UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[label, toggle]];
++        row.alignment = UIStackViewAlignmentCenter;
++        row.spacing = 8;
++        [label setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
++        [toggle setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
++        [appearance addArrangedSubview:row];
++    }
++    UIStackView *morePage = [[UIStackView alloc] initWithArrangedSubviews:@[appearance, clientHeading, updates, diagnostics, guide,
++        PLCommunityButton(PLClientText(@"Open source on GitHub", @"GitHub 开源主页"), @"star", PLCommunityGitHub),
++        PLCommunityButton(PLClientText(@"Feedback and QQ community", @"BUG 反馈与 QQ 交流群"), @"bubble.left", PLCommunityFeedback),
++        about]];
++    NSArray<UIStackView *> *pages = @[streamPage, inputPage, audioPage, morePage];
+     for (UIStackView *page in pages) {
+         page.axis = UILayoutConstraintAxisVertical;
+         page.spacing = 12;
+@@ -531,7 +561,7 @@
+         }];
+         [scroll setContentOffset:CGPointMake(0, -scroll.adjustedContentInset.top) animated:NO];
+     }] forControlEvents:UIControlEventValueChanged];
+-    _plSettingsPairs = @[quickModes, controlGrid];
++    _plSettingsPairs = @[controlGrid];
+     UIStackView *content = [[UIStackView alloc] initWithArrangedSubviews:
+         [@[pageHeading, sections] arrayByAddingObjectsFromArray:pages]];
+     content.axis = UILayoutConstraintAxisVertical;

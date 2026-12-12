@@ -1,0 +1,73 @@
+[package]
+name = "piulink-windows-client"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+default-run = "piulink-windows-client"
+
+[[bin]]
+name = "piulink"
+path = "src/cli_main.rs"
+
+[dependencies]
+rand = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zeroize = "1"
+
+[target.'cfg(windows)'.dependencies]
+aes-gcm = "0.10"
+cbc = "0.1.2"
+opus-pure = "=0.2.6"
+base64 = "0.22"
+dioxus = { version = "0.6", features = ["desktop"] }
+flate2 = "1"
+qrcode = { version = "0.14.1", default-features = false }
+quircs = "=0.10.3"
+hkdf = "0.12"
+hmac = "0.12"
+httparse = "1"
+piulink-client-core = { path = "../../../engines/rust/client-core" }
+piulink-file-transfer = { path = "../file-transfer" }
+piulink-tunnel = { path = "../../../engines/rust/tunnel" }
+quinn = { version = "0.11.12", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
+roxmltree = "0.21"
+rcgen = "0.14"
+rsa = { version = "0.9", features = ["sha2"] }
+russh = { version = "=0.65.4", default-features = false, features = ["ring", "rsa"] }
+russh-sftp = { version = "=4.0.0", default-features = false, features = ["raw-string"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-pemfile = "2"
+sha2 = "0.10"
+sha1 = "0.10"
+socket2 = "0.6"
+subtle = "2"
+time = { version = "0.3", features = ["formatting", "parsing"] }
+tokio = { version = "1", features = ["rt", "net", "time", "io-util", "sync", "macros"] }
+ureq = { version = "3.5", features = ["json"] }
+uuid = { version = "1", features = ["v4"] }
+vt100 = "=0.18.1"
+webrtc-ice = "0.17.3"
+webrtc-util = { version = "0.17.3", default-features = false, features = ["conn"] }
+x509-parser = "0.18"
+windows = { version = "0.62.2", features = [
+    "Win32_Foundation", "Win32_Graphics_Imaging", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints",
+    "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell",
+] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader",
+    "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock",
+    "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Console", "Win32_System_DataExchange", "Win32_System_IO", "Win32_System_Memory", "Win32_System_Pipes",
+    "Win32_System_JobObjects", "Win32_System_Registry", "Win32_System_RemoteDesktop", "Win32_System_SystemServices", "Win32_System_Threading",
+    "Win32_UI_Accessibility", "Win32_UI_Controls", "Win32_UI_Controls_Dialogs", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"
+] }
+
+[dev-dependencies]
+opus-decoder = "0.1.1"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

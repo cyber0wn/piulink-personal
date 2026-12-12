@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- PiuLink Matte Glass Light Frosted Palette -->
+    <color name="piulink_background">#DCE5E7</color>
+    <color name="piulink_rail">#E6ECEC</color>
+    <color name="piulink_surface">#F4F7F6</color>
+    <color name="piulink_surface_secondary">#E5ECEE</color>
+    <color name="piulink_surface_pressed">#D5DFE2</color>
+    <color name="piulink_text_primary">#24323A</color>
+    <color name="piulink_text_secondary">#52646C</color>
+    <color name="piulink_blue">#3D5964</color>
+    <color name="piulink_blue_pressed">#314953</color>
+    <color name="piulink_blue_soft">#DCE6E9</color>
+    <color name="piulink_purple">#4C6B77</color>
+    <color name="piulink_success">#2E7D5B</color>
+    <color name="piulink_warning">#B8742A</color>
+    <color name="piulink_danger">#B84A44</color>
+    <color name="piulink_danger_fill">#F9E6E5</color>
+    <color name="piulink_danger_rim">#38B84A44</color>
+    <color name="piulink_divider">#26324E58</color>
+    <color name="piulink_focus">#3D5964</color>
+    <color name="piulink_on_accent">#FFFFFF</color>
+    <color name="home_device_start">#F7FAF9</color>
+    <color name="home_device_end">#ECF2F1</color>
+
+    <color name="airbuddy_glass_top">#F7FAF9</color>
+    <color name="airbuddy_glass_bottom">#ECF2F1</color>
+    <color name="airbuddy_glass_rim">#30324E58</color>
+    <color name="airbuddy_glass_rim_strong">#42324E58</color>
+    <color name="airbuddy_glass_rim_subtle">#22324E58</color>
+    <color name="airbuddy_input_fill">#FFFFFF</color>
+    <color name="airbuddy_input_rim">#33324E58</color>
+    <color name="airbuddy_inner_divider">#1C324E58</color>
+    <color name="airbuddy_switch_off">#C5CFCB</color>
+    <color name="airbuddy_switch_off_disabled">#80C5CFCB</color>
+    <color name="airbuddy_switch_on_disabled">#662E7D5B</color>
+    <color name="airbuddy_mode_track">#E2EAEB</color>
+    <color name="airbuddy_online_badge_bg">#1A2E7D5B</color>
+    <color name="airbuddy_online_badge_rim">#382E7D5B</color>
+    <color name="airbuddy_pair_badge_bg">#1CB8742A</color>
+    <color name="airbuddy_pair_badge_rim">#38B8742A</color>
+    <color name="airbuddy_offline_badge_bg">#1AB84A44</color>
+    <color name="airbuddy_offline_badge_rim">#38B84A44</color>
+    <color name="airbuddy_neutral_badge_bg">#1452646C</color>
+    <color name="airbuddy_neutral_badge_rim">#22324E58</color>
+    <color name="airbuddy_stream_card">#F01C1E22</color>
+    <color name="airbuddy_stream_card_deep">#F2151619</color>
+</resources>

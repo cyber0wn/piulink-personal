@@ -1,0 +1,76 @@
+--- a/Limelight/ViewControllers/StreamFrameViewController.m
++++ b/Limelight/ViewControllers/StreamFrameViewController.m
+@@ -297,2 +297,2 @@
+-    button.backgroundColor = PLStreamColor(selected ? 0x3e4149 : 0x2a2c32, 1);
+-    button.layer.borderColor = PLStreamColor(selected ? 0x6c707b : 0x34363c, 1).CGColor;
++    button.backgroundColor = PLStreamColor(selected ? 0x3b404e : 0x22252e, 1);
++    button.layer.borderColor = PLStreamColor(selected ? 0x6c707b : 0x313542, 1).CGColor;
+@@ -300,0 +301 @@
++    button.layer.cornerCurve = kCACornerCurveContinuous;
+@@ -382,2 +383,3 @@
+-    _streamMenuPanel.layer.cornerRadius = 21;
+-    _streamMenuPanel.layer.borderColor = PLStreamColor(0x8b8d97, 0.32).CGColor;
++    _streamMenuPanel.layer.cornerRadius = 24;
++    _streamMenuPanel.layer.cornerCurve = kCACornerCurveContinuous;
++    _streamMenuPanel.layer.borderColor = PLStreamColor(0x313542, 1).CGColor;
+@@ -392,3 +394,2 @@
+-    _streamMenuBackground.colors = @[(__bridge id)PLStreamColor(0x23252a, 0.98).CGColor,
+-                                     (__bridge id)PLStreamColor(0x1c1e22, 0.98).CGColor,
+-                                     (__bridge id)PLStreamColor(0x151619, 0.98).CGColor];
++    _streamMenuBackground.colors = @[(__bridge id)PLStreamColor(0x1c1e25, 0.95).CGColor,
++                                     (__bridge id)PLStreamColor(0x121318, 0.96).CGColor];
+@@ -399 +400 @@
+-    UILabel *title = [self streamMenuLabel:@"串流菜单"];
++    UILabel *title = [self streamMenuLabel:PLClientText(@"Stream menu", @"串流菜单")];
+@@ -404 +405 @@
+-    close.accessibilityLabel = @"关闭串流菜单";
++    close.accessibilityLabel = PLClientText(@"Close stream menu", @"关闭串流菜单");
+@@ -411 +412,2 @@
+-    NSArray<NSString *> *labels = @[@"屏幕", @"输入", @"连接", @"会话"];
++    NSArray<NSString *> *labels = @[PLClientText(@"Screen", @"屏幕"), PLClientText(@"Input", @"输入"),
++        PLClientText(@"Network", @"连接"), PLClientText(@"Session", @"会话")];
+@@ -425 +427 @@
+-    tabs.spacing = 4;
++    tabs.spacing = 2;
+@@ -426,0 +429,7 @@
++    tabs.layoutMarginsRelativeArrangement = YES;
++    tabs.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(3, 3, 3, 3);
++    tabs.backgroundColor = PLStreamColor(0x141519, 1);
++    tabs.layer.cornerRadius = 25;
++    tabs.layer.cornerCurve = kCACornerCurveContinuous;
++    tabs.layer.borderWidth = 1;
++    tabs.layer.borderColor = PLStreamColor(0x282a31, 1).CGColor;
+@@ -436 +445 @@
+-    UIButton *exit = [self streamMenuButton:@"退出串流" symbol:@"rectangle.portrait.and.arrow.right"
++    UIButton *exit = [self streamMenuButton:PLClientText(@"Disconnect", @"退出串流") symbol:@"rectangle.portrait.and.arrow.right"
+@@ -439 +448 @@
+-    exitConfiguration.baseForegroundColor = PLStreamColor(0xf3a19b, 1);
++    exitConfiguration.baseForegroundColor = PLStreamColor(0xf5827c, 1);
+@@ -440,0 +450,2 @@
++    exit.backgroundColor = PLStreamColor(0x281f22, 1);
++    exit.layer.borderColor = PLStreamColor(0xf5827c, 0.25).CGColor;
+@@ -612 +622,0 @@
+-    _liveMacOutputs = nil;
+@@ -657 +667 @@
+-    if (_liveMacOutputs.count < 2 || !_streamMan.liveMacDisplays) return nil;
++    if (!_liveMacOutputs.count || !_streamMan.liveMacDisplays) return nil;
+@@ -665 +675 @@
+-    button.enabled = !_liveMacReadPending && !_liveMacSwitchPending;
++    button.enabled = _liveMacOutputs.count > 1 && !_liveMacReadPending && !_liveMacSwitchPending;
+@@ -686 +696,6 @@
+-        [self styleStreamMenuButton:button selected:selected];
++        button.selected = selected;
++        if (selected) button.accessibilityTraits |= UIAccessibilityTraitSelected;
++        else button.accessibilityTraits &= ~UIAccessibilityTraitSelected;
++        button.backgroundColor = selected ? PLStreamColor(0xf2f3f7, 1) : UIColor.clearColor;
++        button.layer.borderWidth = 0;
++        button.layer.cornerRadius = 24;
+@@ -688 +703 @@
+-        configuration.baseForegroundColor = selected ? UIColor.whiteColor : PLStreamColor(0xb4b6be, 1);
++        configuration.baseForegroundColor = selected ? PLStreamColor(0x121316, 1) : PLStreamColor(0x989ca8, 1);
+@@ -695,0 +711,2 @@
++            UIButton *hostDisplay = [self liveMacDisplayButton];
++            if (hostDisplay) [_streamMenuContent addArrangedSubview:hostDisplay];
+@@ -705,2 +721,0 @@
+-            UIButton *hostDisplay = [self liveMacDisplayButton];
+-            if (hostDisplay) [_streamMenuContent addArrangedSubview:hostDisplay];

@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Version>0.1.32</Version>
+    <SatelliteResourceLanguages>en;zh-Hans;zh-Hant</SatelliteResourceLanguages>
+    <AssemblyName Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('linux-'))">PiuLink.Linux</AssemblyName>
+    <UseAppHost>true</UseAppHost>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <DefineConstants Condition="'$(PiuLinkAppStore)' == 'true'">$(DefineConstants);PIULINK_APP_STORE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="PiuLink.Desktop.Ui.Tests" />
+    <EmbeddedResource Include="../../../windows-client/rust-client/src/matte_theme.rs" LogicalName="PiuLink.Mac.MatteTheme" />
+    <EmbeddedResource Include="../../../windows-client/rust-client/src/matte_icons.rs" LogicalName="PiuLink.Mac.MatteIcons" />
+    <EmbeddedResource Include="MatteWorkspace.html" LogicalName="PiuLink.Mac.MatteWorkspace" />
+    <EmbeddedResource Include="../../../ios-client/PiuLink.png" LogicalName="PiuLink.Mac.AppIcon" />
+    <Compile Include="../../../../packages/updates/ReleaseDownload.cs" Link="Updates/ReleaseDownload.cs" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.19" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.19" />
+    <PackageReference Include="QRCoder" Version="1.7.0" />
+    <None Update="ThirdParty/QRCoder-LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
+    <ProjectReference Include="../../../../packages/client-core/src/PiuLink.Client.Core/PiuLink.Client.Core.csproj" />
+  </ItemGroup>
+  <Target Name="BuildMacMatteWebView"
+          BeforeTargets="AssignTargetPaths"
+          Condition="$([MSBuild]::IsOSPlatform('OSX')) And ('$(RuntimeIdentifier)' == 'osx-arm64' Or '$(RuntimeIdentifier)' == 'osx-x64' Or '$(RuntimeIdentifier)' == '')">
+    <PropertyGroup>
+      <MacMatteArch Condition="'$(RuntimeIdentifier)' == 'osx-arm64'">-arch arm64</MacMatteArch>
+      <MacMatteArch Condition="'$(RuntimeIdentifier)' == 'osx-x64'">-arch x86_64</MacMatteArch>
+      <MacMatteLibrary>$(IntermediateOutputPath)PiuLinkMatteWebView.dylib</MacMatteLibrary>
+    </PropertyGroup>
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <Exec Command="xcrun clang $(MacMatteArch) -fobjc-arc -Wall -Werror -O2 -mmacosx-version-min=12.0 -dynamiclib -framework Cocoa -framework WebKit -o &quot;$(MacMatteLibrary)&quot; &quot;$(MSBuildProjectDirectory)/MacMatteWebView.m&quot;" />
+    <ItemGroup>
+      <None Include="$(MacMatteLibrary)" TargetPath="PiuLinkMatteWebView.dylib"
+            CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+  <Import Project="../../../../engines/rust/tunnel/UnixTransport.targets" />
+  <Import Project="../../../../packages/diagnostics/Diagnostics.targets" />
+</Project>

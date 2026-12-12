@@ -1,0 +1,90 @@
+diff --git a/app/streaming/session.cpp b/app/streaming/session.cpp
+--- a/app/streaming/session.cpp
++++ b/app/streaming/session.cpp
+@@ -5,6 +5,7 @@
+
+ #include <Limelight.h>
+ #include <SDL.h>
++#include <cstdio>
+ #include "utils.h"
+
+ #ifdef HAVE_FFMPEG
+@@ -212,6 +213,14 @@
+
+ void Session::clSetHdrMode(bool enabled)
+ {
++    if (piulinkHeadlessLoopback() && enabled) {
++        static SDL_atomic_t reported = {};
++        if (SDL_AtomicCAS(&reported, 0, 1)) {
++            std::fputs("PIULINK_TEST_HEADLESS_HDR_CONTROL\n", stdout);
++            std::fflush(stdout);
++        }
++    }
++
+     // If we're in the process of recreating our decoder when we get
+     // this callback, we'll drop it. The main thread will make the
+     // callback when it finishes creating the new decoder.
+diff --git a/app/streaming/video/ffmpeg.cpp b/app/streaming/video/ffmpeg.cpp
+--- a/app/streaming/video/ffmpeg.cpp
++++ b/app/streaming/video/ffmpeg.cpp
+@@ -1401,19 +1401,41 @@
+ class HeadlessLoopbackSink final : public IFFmpegRenderer
+ {
+ public:
+-    bool initialize(PDECODER_PARAMETERS) override { return true; }
++    bool initialize(PDECODER_PARAMETERS params) override
++    {
++        m_Main10 = params->videoFormat == VIDEO_FORMAT_H265_MAIN10;
++        return true;
++    }
++
+     bool prepareDecoderContext(AVCodecContext*, AVDictionary**) override { return true; }
++    int getRendererAttributes() override { return m_Main10 ? RENDERER_ATTRIBUTE_HDR_SUPPORT : 0; }
++    int getDecoderColorspace() override { return m_Main10 ? COLORSPACE_REC_2020 : COLORSPACE_REC_601; }
+
+     void renderFrame(AVFrame* frame) override
+     {
++        if (frame->width <= 0 || frame->height <= 0 || frame->data[0] == nullptr ||
++                (frame->flags & AV_FRAME_FLAG_CORRUPT)) {
++            return;
++        }
++
+         static SDL_atomic_t reported = {};
+-        if (frame->width > 0 && frame->height > 0 && frame->data[0] != nullptr &&
+-                !(frame->flags & AV_FRAME_FLAG_CORRUPT) && SDL_AtomicCAS(&reported, 0, 1)) {
++        if (SDL_AtomicCAS(&reported, 0, 1)) {
+             LiSendMouseMoveEvent(3, -2);
+             std::fputs("PIULINK_TEST_HEADLESS_FRAME_DECODED\n", stdout);
+             std::fflush(stdout);
+         }
+-    }
++
++        static SDL_atomic_t hdrReported = {};
++        if (m_Main10 && frame->format == AV_PIX_FMT_YUV420P10 &&
++                frame->color_primaries == AVCOL_PRI_BT2020 && frame->colorspace == AVCOL_SPC_BT2020_NCL &&
++                frame->color_trc == AVCOL_TRC_SMPTE2084 && SDL_AtomicCAS(&hdrReported, 0, 1)) {
++            std::fputs("PIULINK_TEST_HEADLESS_HDR_FRAME_DECODED\n", stdout);
++            std::fflush(stdout);
++        }
++    }
++
++private:
++    bool m_Main10 = false;
+ };
+ }
+
+@@ -1421,10 +1443,12 @@
+ {
+     if (piulinkHeadlessLoopback()) {
+         if (params->vds == StreamingPreferences::VDS_FORCE_HARDWARE) return false;
++        const bool main10 = params->videoFormat == VIDEO_FORMAT_H265_MAIN10;
+         const auto codecId = params->videoFormat == VIDEO_FORMAT_H264 ? AV_CODEC_ID_H264 :
+-            params->videoFormat == VIDEO_FORMAT_H265 ? AV_CODEC_ID_HEVC : AV_CODEC_ID_NONE;
++            (params->videoFormat == VIDEO_FORMAT_H265 || main10) ? AV_CODEC_ID_HEVC : AV_CODEC_ID_NONE;
++        const auto pixelFormat = main10 ? AV_PIX_FMT_YUV420P10 : AV_PIX_FMT_YUV420P;
+         const AVCodec* codec = avcodec_find_decoder(codecId);
+-        return codec != nullptr && tryInitializeRenderer(codec, AV_PIX_FMT_YUV420P, params, nullptr, nullptr,
++        return codec != nullptr && tryInitializeRenderer(codec, pixelFormat, params, nullptr, nullptr,
+             []() -> IFFmpegRenderer* { return new HeadlessLoopbackSink(); });
+     }
+     // Increase log level until the first frame is decoded

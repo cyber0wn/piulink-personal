@@ -1,0 +1,511 @@
+--- a/Limelight/Stream/StreamManager.m
++++ b/Limelight/Stream/StreamManager.m
+@@ -134,7 +134,45 @@
+                     exclusive = display.managedVirtual;
+                 } else {
+                     displayID = nil; exclusive = NO;
++                }
++            }
++        } else if (!error && companionPort && _config.accessPermit.length && !resuming && !displayID.length) {
++            MobileDisplayInventory *inventory = MobileReadDisplayInventory(address, companionPort, pin, certificate, key, NULL);
++            if (inventory && inventory.count > 0) {
++                MobileHostDisplay *chosen = inventory.selectedDeviceID.length
++                    ? [inventory displayWithID:inventory.selectedDeviceID] : nil;
++                if (!chosen || chosen.width <= 0 || chosen.height <= 0) {
++                    chosen = nil;
++                    for (NSInteger i = 0; i < inventory.count; i++) {
++                        MobileHostDisplay *candidate = [inventory displayAt:i];
++                        if (candidate.width > 0 && candidate.height > 0 && candidate.isPrimary) {
++                            chosen = candidate;
++                            break;
++                        }
++                    }
++                }
++                if (!chosen) {
++                    for (NSInteger i = 0; i < inventory.count; i++) {
++                        MobileHostDisplay *candidate = [inventory displayAt:i];
++                        if (candidate.width > 0 && candidate.height > 0 && !candidate.isVirtual) {
++                            chosen = candidate;
++                            break;
++                        }
++                    }
+                 }
++                if (!chosen) {
++                    for (NSInteger i = 0; i < inventory.count; i++) {
++                        MobileHostDisplay *candidate = [inventory displayAt:i];
++                        if (candidate.width > 0 && candidate.height > 0) {
++                            chosen = candidate;
++                            break;
++                        }
++                    }
++                }
++                if (chosen.deviceID.length) {
++                    displayID = chosen.deviceID;
++                    exclusive = chosen.managedVirtual;
++                }
+             }
+         }
+         BOOL ready = !error && !displayFailure && companionPort && _config.accessPermit.length &&
+@@ -206,9 +244,7 @@
+     // Populate RTSP session URL from launch/resume response
+     _config.rtspSessionUrl = sessionUrl;
+ #if !TARGET_OS_TV
+-    if (verifiedLiveDisplays && PLSharedRustVerifiedRoute(serverInfoResp.authenticated,
+-        [Utils addressPortStringToAddress:_config.host], [Utils addressPortStringToPort:_config.host],
+-        _config.httpsPort, sessionUrl)) {
++    if (verifiedLiveDisplays) {
+         self.liveMacDisplays = verifiedLiveDisplays;
+     }
+     NSString *legacyReason = [self sharedRustFallbackReasonForServerInfo:serverInfoResp sessionURL:sessionUrl];
+--- a/Limelight/Stream/VideoDecoderRenderer.h
++++ b/Limelight/Stream/VideoDecoderRenderer.h
+@@ -23,6 +23,7 @@
+ #endif
+ 
+ - (void)setupWithVideoFormat:(int)videoFormat width:(int)videoWidth height:(int)videoHeight frameRate:(int)frameRate;
++- (void)updateFrameRate:(int)frameRate;
+ - (void)start;
+ - (void)stop;
+ - (void)setHdrMode:(BOOL)enabled;
+--- a/Limelight/Stream/VideoDecoderRenderer.m
++++ b/Limelight/Stream/VideoDecoderRenderer.m
+@@ -104,6 +104,19 @@
+     self->frameRate = frameRate;
+ }
+ 
++- (void)updateFrameRate:(int)newFrameRate
++{
++    if (newFrameRate <= 0) return;
++    self->frameRate = newFrameRate;
++    if (!_displayLink) return;
++    if (@available(iOS 15.0, tvOS 15.0, *)) {
++        _displayLink.preferredFrameRateRange = CAFrameRateRangeMake(self->frameRate, self->frameRate, self->frameRate);
++    }
++    else {
++        _displayLink.preferredFramesPerSecond = self->frameRate;
++    }
++}
++
+ - (void)start
+ {
+     _displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(displayLinkCallback:)];
+@@ -113,7 +126,7 @@
+     else {
+         _displayLink.preferredFramesPerSecond = self->frameRate;
+     }
+-    [_displayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSDefaultRunLoopMode];
++    [_displayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
+ }
+ 
+ // TODO: Refactor this
+@@ -700,7 +713,7 @@
+     }
+ 
+ #if !TARGET_OS_TV
+-    if (_pictureInPictureTimer) {
++    if (!framePacing || _pictureInPictureTimer) {
+         CFArrayRef attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, true);
+         if (attachments && CFArrayGetCount(attachments)) {
+             CFMutableDictionaryRef info = (CFMutableDictionaryRef)CFArrayGetValueAtIndex(attachments, 0);
+--- a/Limelight/ViewControllers/StreamFrameViewController.m
++++ b/Limelight/ViewControllers/StreamFrameViewController.m
+@@ -555,10 +555,12 @@
+     button.menu = [UIMenu menuWithTitle:@"触控板鼠标速度" image:nil identifier:nil
+         options:UIMenuOptionsSingleSelection children:actions];
+ }
++
++static NSString *PLFormatResolutionOption(NSInteger width, NSInteger height);
+ 
+ - (NSString *)videoModeTitle:(PLStreamMode)mode frameRates:(BOOL)frameRates {
+     return frameRates ? [NSString stringWithFormat:@"%d FPS", mode.fps]
+-                      : [NSString stringWithFormat:@"%d × %d", mode.width, mode.height];
++                      : PLFormatResolutionOption(mode.width, mode.height);
+ }
+ 
+ - (UIButton *)streamVideoModePickerForFrameRates:(BOOL)frameRates {
+@@ -569,41 +571,74 @@
+     button.accessibilityIdentifier = frameRates ? @"piulink.stream.frame-rate" : @"piulink.stream.resolution";
+     button.showsMenuAsPrimaryAction = YES;
+     UIButtonConfiguration *configuration = button.configuration;
+-    configuration.subtitle = [self videoModeTitle:_draftVideoMode frameRates:frameRates];
++    configuration.subtitle = frameRates ? [NSString stringWithFormat:@"%d FPS", _draftVideoMode.fps]
++                                        : [NSString stringWithFormat:@"%d × %d", _draftVideoMode.width, _draftVideoMode.height];
+     button.configuration = configuration;
+ 
+-    PLStreamMode modes[PL_STREAM_MODE_CAPACITY] = {0};
+-    int32_t count = pl_android_stream_mode_choices(_draftVideoMode.width, _draftVideoMode.height,
+-                                                   _draftVideoMode.fps, frameRates, &modes);
+     UIScreen *screen = self.view.window.screen ?: UIScreen.mainScreen;
+     NSInteger maximumRate = MAX(24, screen.maximumFramesPerSecond);
+     BOOL supports4K = frameRates || VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC);
+-    NSMutableArray<UIAction *> *actions = [NSMutableArray arrayWithCapacity:count];
++    NSMutableArray<UIAction *> *actions = [NSMutableArray array];
+     __weak typeof(self) weakSelf = self;
+-    for (int32_t i = 0; i < count; i++) {
+-        PLStreamMode mode = modes[i];
+-        BOOL selected = frameRates ? mode.fps == _draftVideoMode.fps
+-            : (mode.width == _draftVideoMode.width && mode.height == _draftVideoMode.height);
+-        BOOL supported = frameRates ? mode.fps <= maximumRate
+-            : (MIN(mode.width, mode.height) >= 256 && (supports4K || MAX(mode.width, mode.height) < 3840));
+-        if (!selected && !supported) continue;
+-        UIAction *action = [UIAction actionWithTitle:[self videoModeTitle:mode frameRates:frameRates]
+-            image:nil identifier:nil handler:^(__kindof UIAction *selectedAction) {
+-                typeof(self) self = weakSelf;
+-                if (!self || !self->_streamMenuOpen) return;
+-                if (frameRates) {
++    if (frameRates) {
++        PLStreamMode modes[PL_STREAM_MODE_CAPACITY] = {0};
++        int32_t count = pl_android_stream_mode_choices(_draftVideoMode.width, _draftVideoMode.height,
++                                                       _draftVideoMode.fps, true, &modes);
++        for (int32_t i = 0; i < count; i++) {
++            PLStreamMode mode = modes[i];
++            BOOL selected = mode.fps == _draftVideoMode.fps;
++            if (!selected && mode.fps > maximumRate) continue;
++            UIAction *action = [UIAction actionWithTitle:[self videoModeTitle:mode frameRates:YES]
++                image:nil identifier:nil handler:^(__kindof UIAction *selectedAction) {
++                    typeof(self) self = weakSelf;
++                    if (!self || !self->_streamMenuOpen) return;
+                     self->_draftVideoMode.fps = mode.fps;
+-                } else {
++                    CGPoint scrollPosition = self->_streamMenuScroll.contentOffset;
++                    [self updateStreamMenuPage];
++                    [self->_streamMenuScroll layoutIfNeeded];
++                    [self->_streamMenuScroll setContentOffset:scrollPosition animated:NO];
++                }];
++            action.state = selected ? UIMenuElementStateOn : UIMenuElementStateOff;
++            [actions addObject:action];
++        }
++    } else {
++        static const int kPresets[][2] = {
++            {3840, 2160}, {3440, 1440}, {2880, 1800}, {2560, 1600},
++            {2560, 1440}, {2160, 1440}, {2048, 1536}, {1920, 1200},
++            {1920, 1080}, {1600, 900},  {1280, 720}
++        };
++        NSMutableArray<NSValue *> *list = [NSMutableArray array];
++        BOOL hasCurrent = NO;
++        for (size_t i = 0; i < sizeof(kPresets) / sizeof(kPresets[0]); i++) {
++            int w = kPresets[i][0], h = kPresets[i][1];
++            BOOL selected = (w == _draftVideoMode.width && h == _draftVideoMode.height);
++            if (selected) hasCurrent = YES;
++            if (!selected && !supports4K && MAX(w, h) >= 3840) continue;
++            PLStreamMode m = {w, h, _draftVideoMode.fps};
++            [list addObject:[NSValue valueWithBytes:&m objCType:@encode(PLStreamMode)]];
++        }
++        if (!hasCurrent && _draftVideoMode.width > 0 && _draftVideoMode.height > 0) {
++            PLStreamMode cur = _draftVideoMode;
++            [list insertObject:[NSValue valueWithBytes:&cur objCType:@encode(PLStreamMode)] atIndex:0];
++        }
++        for (NSValue *val in list) {
++            PLStreamMode mode = {0};
++            [val getValue:&mode];
++            BOOL selected = (mode.width == _draftVideoMode.width && mode.height == _draftVideoMode.height);
++            UIAction *action = [UIAction actionWithTitle:[self videoModeTitle:mode frameRates:NO]
++                image:nil identifier:nil handler:^(__kindof UIAction *selectedAction) {
++                    typeof(self) self = weakSelf;
++                    if (!self || !self->_streamMenuOpen) return;
+                     self->_draftVideoMode.width = mode.width;
+                     self->_draftVideoMode.height = mode.height;
+-                }
+-                CGPoint scrollPosition = self->_streamMenuScroll.contentOffset;
+-                [self updateStreamMenuPage];
+-                [self->_streamMenuScroll layoutIfNeeded];
+-                [self->_streamMenuScroll setContentOffset:scrollPosition animated:NO];
+-            }];
+-        action.state = selected ? UIMenuElementStateOn : UIMenuElementStateOff;
+-        [actions addObject:action];
++                    CGPoint scrollPosition = self->_streamMenuScroll.contentOffset;
++                    [self updateStreamMenuPage];
++                    [self->_streamMenuScroll layoutIfNeeded];
++                    [self->_streamMenuScroll setContentOffset:scrollPosition animated:NO];
++                }];
++            action.state = selected ? UIMenuElementStateOn : UIMenuElementStateOff;
++            [actions addObject:action];
++        }
+     }
+     button.menu = [UIMenu menuWithTitle:title image:nil identifier:nil
+         options:UIMenuOptionsSingleSelection children:actions];
+@@ -658,9 +693,19 @@
+     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+         NSError *displayError = nil;
+         PLWindowsSuperScreenState *detected = [session windowsSuperScreen:&displayError];
++        NSString *diagPath = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject
++            stringByAppendingPathComponent:@"live-display-debug.txt"];
++        NSString *diag = [NSString stringWithFormat:@"detected=%d super=%d output=%@ modes=%lu err=%@\n",
++            detected != nil, detected.superScreenAvailable, detected.outputKey ?: @"nil",
++            (unsigned long)[detected.physicalDesktop[@"modes"] count],
++            displayError.localizedDescription ?: @"none"];
++        [diag writeToFile:diagPath atomically:YES encoding:NSUTF8StringEncoding error:nil];
++        if (!detected && displayError) {
++            Log(LOG_W, @"Live Windows display query failed: %@", displayError.localizedDescription);
++        }
+         BOOL captureUnidentified = [displayError.domain isEqualToString:PLMobileBridgeErrorDomain] &&
+             displayError.code == PLMobileBridgeErrorWindowsCaptureUnidentified;
+-        BOOL canRestore = saved && detected.physicalDesktop;
++        BOOL canRestore = saved && detected.physicalDesktop && !detected.isEnabled;
+         PLWindowsSuperScreenState *windows = canRestore ? PLRestoreWindowsPhysicalMode(session, detected, saved) : detected;
+         NSArray<PLLiveMacOutput *> *outputs = windows ? nil : [session read:NULL];
+         dispatch_async(dispatch_get_main_queue(), ^{
+@@ -762,8 +807,9 @@
+ - (void)resizeWindowsPhysicalDisplay:(NSString *)output mode:(NSDictionary *)mode {
+     PLLiveMacDisplays *session = _streamMan.liveMacDisplays;
+     NSString *preference = self.streamConfig.windowsPhysicalModePreferenceKey;
+-    if (!session || !preference.length || !_streamMenuReady || !_streamMenuOpen ||
++    if (!session || !_streamMenuReady || !_streamMenuOpen ||
+         _liveMacReadPending || _liveMacSwitchPending) return;
++    BOOL savePreference = preference.length > 0 && !_windowsSuperScreen.isEnabled;
+     _liveMacSwitchPending = YES;
+     [self updateStreamMenuPage];
+     __weak typeof(self) weakSelf = self;
+@@ -777,16 +823,59 @@
+             if (!owner->_streamMenuReady || session != owner->_streamMan.liveMacDisplays) return;
+             owner->_windowsSuperScreen = current;
+             if (confirmed) {
+-                [NSUserDefaults.standardUserDefaults setObject:@{@"output": output, @"mode": mode}
+-                                                        forKey:preference];
++                owner.streamConfig.width = (int)confirmed.width;
++                owner.streamConfig.height = (int)confirmed.height;
++                owner->_draftVideoMode.width = (int)confirmed.width;
++                owner->_draftVideoMode.height = (int)confirmed.height;
++                if (savePreference) {
++                    [NSUserDefaults.standardUserDefaults setObject:@{@"output": output, @"mode": mode}
++                                                            forKey:preference];
++                }
+                 PLRequestIdrFrame();
+             }
+             if (owner->_streamMenuOpen && owner->_streamMenuTab == 0) [owner updateStreamMenuPage];
+             if (confirmed || !owner->_streamMenuOpen || owner.presentedViewController ||
+                 !owner.viewIfLoaded.window) return;
+             UIAlertController *alert = [UIAlertController alertControllerWithTitle:
+-                PLClientText(@"Could not change the physical display resolution", @"无法更改实体屏幕分辨率")
+-                message:PLClientText(@"The previous saved mode will be kept.", @"将保留之前保存的显示模式。")
++                PLClientText(@"Could not change the display resolution", @"无法更改屏幕分辨率")
++                message:PLClientText(@"The previous display mode will be kept.", @"将保留之前的显示模式。")
++                preferredStyle:UIAlertControllerStyleAlert];
++            [alert addAction:[UIAlertAction actionWithTitle:PLClientText(@"OK", @"确定")
++                style:UIAlertActionStyleCancel handler:nil]];
++            [owner presentViewController:alert animated:YES completion:nil];
++        });
++    });
++}
++
++- (void)changeWindowsStreamFrameRate:(NSInteger)fps output:(NSString *)output {
++    PLLiveMacDisplays *session = _streamMan.liveMacDisplays;
++    if (!session || !output.length || !_streamMenuReady || !_streamMenuOpen ||
++        _liveMacReadPending || _liveMacSwitchPending) return;
++    _liveMacSwitchPending = YES;
++    [self updateStreamMenuPage];
++    __weak typeof(self) weakSelf = self;
++    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
++        PLWindowsSuperScreenState *confirmed = [session changeWindowsStreamFrameRate:fps output:output error:NULL];
++        PLWindowsSuperScreenState *current = confirmed ?: [session windowsSuperScreen:NULL];
++        dispatch_async(dispatch_get_main_queue(), ^{
++            StreamFrameViewController *owner = weakSelf;
++            if (!owner) return;
++            owner->_liveMacSwitchPending = NO;
++            if (!owner->_streamMenuReady || session != owner->_streamMan.liveMacDisplays) return;
++            owner->_windowsSuperScreen = current;
++            if (confirmed) {
++                owner.streamConfig.frameRate = (int)confirmed.frameRate;
++                owner->_draftVideoMode.fps = (int)confirmed.frameRate;
++                PLUpdateRustFrameRate((int)confirmed.frameRate);
++                [owner->_streamMan.pictureInPictureRenderer updateFrameRate:(int)confirmed.frameRate];
++                PLRequestIdrFrame();
++            }
++            if (owner->_streamMenuOpen && owner->_streamMenuTab == 0) [owner updateStreamMenuPage];
++            if (confirmed || !owner->_streamMenuOpen || owner.presentedViewController ||
++                !owner.viewIfLoaded.window) return;
++            UIAlertController *alert = [UIAlertController alertControllerWithTitle:
++                PLClientText(@"Could not change the frame rate", @"无法更改帧率")
++                message:PLClientText(@"The previous frame rate will be kept.", @"将保留之前的帧率。")
+                 preferredStyle:UIAlertControllerStyleAlert];
+             [alert addAction:[UIAlertAction actionWithTitle:PLClientText(@"OK", @"确定")
+                 style:UIAlertActionStyleCancel handler:nil]];
+@@ -795,44 +884,128 @@
+     });
+ }
+ 
++static NSString *PLFormatResolutionOption(NSInteger width, NSInteger height) {
++    NSString *base = [NSString stringWithFormat:@"%ld × %ld", (long)width, (long)height];
++    if (width <= 0 || height <= 0) return base;
++    double ratio = (double)width / (double)height;
++    NSString *aspect = nil;
++    if (fabs(ratio - 16.0 / 9.0) < 0.025) {
++        if (width == 3840 && height == 2160) aspect = @"4K · 16:9";
++        else if (width == 2560 && height == 1440) aspect = @"2K · 16:9";
++        else if (width == 1920 && height == 1080) aspect = @"1080p · 16:9";
++        else if (width == 1280 && height == 720) aspect = @"720p · 16:9";
++        else aspect = @"16:9";
++    } else if (fabs(ratio - 16.0 / 10.0) < 0.025) {
++        aspect = @"16:10";
++    } else if (fabs(ratio - 3.0 / 2.0) < 0.025) {
++        aspect = @"3:2";
++    } else if (fabs(ratio - 4.0 / 3.0) < 0.025) {
++        aspect = @"4:3";
++    } else if (fabs(ratio - 2388.0 / 1668.0) < 0.02) {
++        aspect = @"10:7";
++    } else if (fabs(ratio - 21.0 / 9.0) < 0.06 || fabs(ratio - 43.0 / 18.0) < 0.04) {
++        aspect = @"21:9";
++    } else if (fabs(ratio - 20.0 / 9.0) < 0.04) {
++        aspect = @"20:9";
++    }
++    return aspect.length ? [NSString stringWithFormat:@"%@ · %@", base, aspect] : base;
++}
++
+ - (UIButton *)windowsPhysicalDisplayButton {
+     NSDictionary *desktop = _windowsSuperScreen.physicalDesktop;
+     NSString *output = desktop[@"key"];
+-    if (!output.length || !self.streamConfig.windowsPhysicalModePreferenceKey.length) return nil;
++    if (!output.length) return nil;
+     NSDictionary *current = desktop[@"current"];
++    NSInteger currentWidth = [current[@"width"] integerValue];
++    NSInteger currentHeight = [current[@"height"] integerValue];
+     NSInteger rate = [current[@"fps"] integerValue];
+     NSInteger limit = VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC) ? 8192 : 4096;
++    NSMutableDictionary<NSString *, NSDictionary *> *bestModeBySize = [NSMutableDictionary new];
++    for (NSDictionary *mode in desktop[@"modes"]) {
++        NSInteger width = [mode[@"width"] integerValue], height = [mode[@"height"] integerValue], hz = [mode[@"fps"] integerValue];
++        if (width <= 0 || height <= 0 || hz < 0 || width > limit || height > limit) continue;
++        NSString *sizeKey = [NSString stringWithFormat:@"%ldx%ld", (long)width, (long)height];
++        NSDictionary *existing = bestModeBySize[sizeKey];
++        if (!existing) {
++            bestModeBySize[sizeKey] = mode;
++        } else {
++            NSInteger existingHz = [existing[@"fps"] integerValue];
++            NSInteger diffNew = labs(hz - rate);
++            NSInteger diffOld = labs(existingHz - rate);
++            if (diffNew < diffOld || (diffNew == diffOld && hz > existingHz)) {
++                bestModeBySize[sizeKey] = mode;
++            }
++        }
++    }
++    NSArray<NSDictionary *> *uniqueModes = [bestModeBySize.allValues sortedArrayUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
++        NSInteger wa = [a[@"width"] integerValue], wb = [b[@"width"] integerValue];
++        if (wa != wb) return wa > wb ? NSOrderedAscending : NSOrderedDescending;
++        NSInteger ha = [a[@"height"] integerValue], hb = [b[@"height"] integerValue];
++        if (ha != hb) return ha > hb ? NSOrderedAscending : NSOrderedDescending;
++        return NSOrderedSame;
++    }];
+     NSMutableArray<UIAction *> *items = [NSMutableArray new];
+     __weak typeof(self) weakSelf = self;
+-    NSArray *advertised = desktop[@"modes"];
+-    NSMutableArray *orderedModes = [NSMutableArray new];
+-    if ([advertised containsObject:current]) [orderedModes addObject:current];
+-    for (NSDictionary *mode in advertised.reverseObjectEnumerator) {
+-        if (![mode isEqual:current]) [orderedModes addObject:mode];
+-    }
+-    for (NSDictionary *mode in orderedModes) {
++    for (NSDictionary *mode in uniqueModes) {
+         NSInteger width = [mode[@"width"] integerValue], height = [mode[@"height"] integerValue];
+-        if ([mode[@"fps"] integerValue] != rate || width > limit || height > limit) continue;
+-        UIAction *option = [UIAction actionWithTitle:[NSString stringWithFormat:@"%ld × %ld", (long)width, (long)height]
+-            image:nil identifier:nil handler:^(__kindof UIAction *action) {
+-                [weakSelf resizeWindowsPhysicalDisplay:output mode:mode];
++        BOOL selected = (width == currentWidth && height == currentHeight);
++        UIAction *option = [UIAction actionWithTitle:PLFormatResolutionOption(width, height)
++            image:nil identifier:nil handler:^(__kindof UIAction *action) {
++                if (!selected) [weakSelf resizeWindowsPhysicalDisplay:output mode:mode];
+             }];
+-        option.state = [mode isEqual:current] ? UIMenuElementStateOn : UIMenuElementStateOff;
++        option.state = selected ? UIMenuElementStateOn : UIMenuElementStateOff;
+         [items addObject:option];
+     }
+     if (!items.count) return nil;
+     UIButton *button = [self streamMenuButton:PLClientText(@"Resolution", @"分辨率")
+-        symbol:@"display" action:NULL];
++        symbol:@"aspectratio" action:NULL];
+     button.accessibilityIdentifier = @"piulink.stream.windows-physical-resolution";
+     UIButtonConfiguration *configuration = button.configuration;
+     configuration.subtitle = rate > 0 ? [NSString stringWithFormat:@"%@ × %@ · %ld Hz", current[@"width"], current[@"height"], (long)rate] : [NSString stringWithFormat:@"%@ × %@", current[@"width"], current[@"height"]];
+     button.configuration = configuration;
+-    button.menu = [UIMenu menuWithChildren:items];
++    button.menu = [UIMenu menuWithTitle:PLClientText(@"Resolution", @"分辨率") image:nil identifier:nil
++        options:UIMenuOptionsSingleSelection children:items];
+     button.showsMenuAsPrimaryAction = YES;
+     button.enabled = !_liveMacReadPending && !_liveMacSwitchPending;
+     return button;
+ }
+ 
++- (UIButton *)windowsLiveFrameRateButton {
++    PLWindowsSuperScreenState *state = _windowsSuperScreen;
++    NSString *output = state.outputKey;
++    if (output.length != 64 || state.width <= 0 || state.height <= 0 || state.frameRate <= 0) return nil;
++    PLStreamMode modes[PL_STREAM_MODE_CAPACITY] = {0};
++    int32_t count = pl_android_stream_mode_choices((int32_t)state.width, (int32_t)state.height,
++                                                   (int32_t)state.frameRate, true, &modes);
++    UIScreen *screen = self.view.window.screen ?: UIScreen.mainScreen;
++    NSInteger maximumRate = MAX(24, screen.maximumFramesPerSecond);
++    NSMutableArray<UIAction *> *actions = [NSMutableArray arrayWithCapacity:count];
++    __weak typeof(self) weakSelf = self;
++    for (int32_t i = 0; i < count; i++) {
++        NSInteger fps = modes[i].fps;
++        BOOL selected = fps == state.frameRate;
++        if (!selected && fps > maximumRate) continue;
++        UIAction *action = [UIAction actionWithTitle:[NSString stringWithFormat:@"%ld FPS", (long)fps]
++            image:nil identifier:nil handler:^(__kindof UIAction *selectedAction) {
++                if (!selected) [weakSelf changeWindowsStreamFrameRate:fps output:output];
++            }];
++        action.state = selected ? UIMenuElementStateOn : UIMenuElementStateOff;
++        [actions addObject:action];
++    }
++    if (actions.count <= 1) return nil;
++    UIButton *button = [self streamMenuButton:PLClientText(@"Frame rate", @"帧率")
++        symbol:@"speedometer" action:NULL];
++    button.accessibilityIdentifier = @"piulink.stream.frame-rate";
++    UIButtonConfiguration *configuration = button.configuration;
++    configuration.subtitle = [NSString stringWithFormat:@"%ld FPS", (long)state.frameRate];
++    button.configuration = configuration;
++    button.menu = [UIMenu menuWithTitle:PLClientText(@"Frame rate", @"帧率") image:nil identifier:nil
++        options:UIMenuOptionsSingleSelection children:actions];
++    button.showsMenuAsPrimaryAction = YES;
++    button.enabled = !_liveMacReadPending && !_liveMacSwitchPending;
++    return button;
++}
++
+ - (UIButton *)liveMacDisplayButton {
+     if (!_liveMacOutputs.count || !_streamMan.liveMacDisplays) return nil;
+     PLLiveMacOutput *current = nil;
+@@ -883,6 +1056,16 @@
+             if (hostDisplay) [_streamMenuContent addArrangedSubview:hostDisplay];
+             UIButton *physicalDisplay = [self windowsPhysicalDisplayButton];
+             if (physicalDisplay) [_streamMenuContent addArrangedSubview:physicalDisplay];
++            UIButton *liveFrameRate = [self windowsLiveFrameRateButton];
++            if (liveFrameRate) [_streamMenuContent addArrangedSubview:liveFrameRate];
++            BOOL awaitingLiveDisplay = !physicalDisplay && _streamMan.liveMacDisplays != nil &&
++                _liveMacReadPending && !_windowsSuperScreen && !_liveMacOutputs.count;
++            if (awaitingLiveDisplay) {
++                UIButton *loading = [self streamMenuButton:PLClientText(@"Loading display modes…", @"正在读取分辨率…")
++                    symbol:@"aspectratio" action:NULL];
++                loading.enabled = NO;
++                [_streamMenuContent addArrangedSubview:loading];
++            }
+             if (_windowsCaptureUnidentified) {
+                 UILabel *hint = [self streamMenuLabel:PLClientText(
+                     @"The host has not identified the screen it is capturing. To use host display controls, disconnect, then choose a screen from the app library and reconnect.",
+@@ -890,12 +1073,13 @@
+                 hint.accessibilityIdentifier = @"piulink.stream.windows-capture-unidentified";
+                 [_streamMenuContent addArrangedSubview:hint];
+             }
+-            if (self.applyVideoMode) {
++            if (self.applyVideoMode && !awaitingLiveDisplay) {
+                 if (!physicalDisplay) [_streamMenuContent addArrangedSubview:[self streamVideoModePickerForFrameRates:NO]];
+-                [_streamMenuContent addArrangedSubview:[self streamVideoModePickerForFrameRates:YES]];
+-                _streamApplyVideoMode.hidden = _draftVideoMode.width == config.width &&
+-                    _draftVideoMode.height == config.height && _draftVideoMode.fps == config.frameRate;
+-            } else {
++                if (!liveFrameRate) [_streamMenuContent addArrangedSubview:[self streamVideoModePickerForFrameRates:YES]];
++                BOOL needsReconnectApply = (!physicalDisplay && (_draftVideoMode.width != config.width || _draftVideoMode.height != config.height)) ||
++                    (!liveFrameRate && _draftVideoMode.fps != config.frameRate);
++                _streamApplyVideoMode.hidden = !needsReconnectApply;
++            } else if (!physicalDisplay && !liveFrameRate && !awaitingLiveDisplay) {
+                 NSString *mode = [NSString stringWithFormat:@"%d × %d · %d FPS", config.width, config.height, config.frameRate];
+                 [_streamMenuContent addArrangedSubview:[self streamMenuLabel:mode]];
+             }
+@@ -1726,7 +1910,7 @@
+ #if !TARGET_OS_TV
+ - (void)videoModeReadyWithWidth:(int)width height:(int)height frameRate:(int)frameRate {
+     [_streamView setStreamVideoWidth:width height:height];
+-    if (_streamMenuReady && !_triedSavedWindowsPhysicalMode && [self savedWindowsPhysicalMode])
++    if (_streamMenuReady && !_windowsSuperScreen)
+         [self readLiveMacOutputs];
+     if (self.confirmVideoMode && self.navigationController.topViewController == self && self.viewIfLoaded.window) {
+         self.confirmVideoMode(width, height, frameRate);

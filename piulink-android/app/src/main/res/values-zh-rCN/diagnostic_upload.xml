@@ -1,0 +1,10 @@
+<resources>
+    <string name="diag_upload">上传连接与崩溃日志</string>
+    <string name="diag_upload_title">上传到 PiuLink 诊断服务？</string>
+    <string name="diag_upload_body">发送连接失败阶段、最近事件、异常类型和调用位置。单次最多 16 KiB，成功后显示报告编号。</string>
+    <string name="diag_upload_confirm">上传</string>
+    <string name="diag_receipt">报告编号</string>
+    <string name="diag_upload_failed">上传未成功，本机日志已保留，可稍后重试。</string>
+    <string name="diag_description_hint">问题描述（可选，最多 500 字）</string>
+    <string name="diag_description_body">用了什么设备和功能？当时做了什么？遇到了什么？\n例如：平板切到移动网络后打开 P2P 邀请，最后提示打洞失败。\n描述随日志摘要发送，请勿填写密码、配对码或私人邀请链接。</string>
+</resources>

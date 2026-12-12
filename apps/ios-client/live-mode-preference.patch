@@ -1,0 +1,161 @@
+--- a/Limelight/Stream/StreamConfiguration.h
++++ b/Limelight/Stream/StreamConfiguration.h
+@@ -13,4 +13,7 @@
+ @property (copy) NSString *preparedRequest;
+ @property (copy) NSString *hostDisplayID;
++#if !TARGET_OS_TV
++@property (nonatomic, copy) NSDictionary<NSString *, NSNumber *> *videoModeDefaultsAtReconnect;
++#endif
+ @property unsigned short httpsPort;
+ @property NSString* appVersion;
+--- a/Limelight/Stream/ConnectionCallbacks.h
++++ b/Limelight/Stream/ConnectionCallbacks.h
+@@ -22,4 +22,8 @@
+ - (void) setControllerLed:(uint16_t)controllerNumber r:(uint8_t)r g:(uint8_t)g b:(uint8_t)b;
+ - (void) videoContentShown;
++#if !TARGET_OS_TV
++@optional
++- (void)videoModeReadyWithWidth:(int)width height:(int)height frameRate:(int)frameRate;
++#endif
+ 
+ @end
+--- a/Limelight/Stream/VideoDecoderRenderer.m
++++ b/Limelight/Stream/VideoDecoderRenderer.m
+@@ -33,4 +33,7 @@
+     CMVideoFormatDescriptionRef formatDesc;
+     CMVideoDimensions receivedDimensions;
++#if !TARGET_OS_TV
++    CGSize reportedVideoSize;
++#endif
+     
+     CADisplayLink* _displayLink;
+@@ -109,4 +112,24 @@
+ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
+ 
++#if !TARGET_OS_TV
++- (void)reportVideoModeIfReady {
++    if (!formatDesc || displayLayer.hidden ||
++        ![_callbacks respondsToSelector:@selector(videoModeReadyWithWidth:height:frameRate:)]) return;
++
++    BOOL ready;
++    if (@available(iOS 17.4, *)) {
++        ready = displayLayer.isReadyForDisplay;
++    } else {
++        ready = displayLayer.status == AVQueuedSampleBufferRenderingStatusRendering;
++    }
++    if (!ready) return;
++
++    CGSize size = CMVideoFormatDescriptionGetPresentationDimensions(formatDesc, false, true);
++    if (size.width <= 0 || size.height <= 0 || CGSizeEqualToSize(size, reportedVideoSize)) return;
++    reportedVideoSize = size;
++    [_callbacks videoModeReadyWithWidth:(int)llround(size.width) height:(int)llround(size.height) frameRate:frameRate];
++}
++#endif
++
+ - (void)displayLinkCallback:(CADisplayLink *)sender
+ {
+@@ -114,4 +137,8 @@
+     PDECODE_UNIT du;
+     
++#if !TARGET_OS_TV
++    // On this display tick, the previously enqueued sample has had time to render.
++    [self reportVideoModeIfReady];
++#endif
+     while (LiPollNextVideoFrame(&handle, &du)) {
+         LiCompleteVideoFrame(handle, DrSubmitDecodeUnit(du));
+--- a/Limelight/ViewControllers/StreamFrameViewController.h
++++ b/Limelight/ViewControllers/StreamFrameViewController.h
+@@ -23,4 +23,5 @@
+ #if !TARGET_OS_TV
+ @property (nonatomic, copy) void (^applyVideoMode)(int width, int height, int fps);
++@property (nonatomic, copy) void (^confirmVideoMode)(int width, int height, int fps);
+ #endif
+ 
+--- a/Limelight/ViewControllers/StreamFrameViewController.m
++++ b/Limelight/ViewControllers/StreamFrameViewController.m
+@@ -1167,4 +1167,12 @@
+ }
+ 
++#if !TARGET_OS_TV
++- (void)videoModeReadyWithWidth:(int)width height:(int)height frameRate:(int)frameRate {
++    if (self.confirmVideoMode && self.navigationController.topViewController == self && self.viewIfLoaded.window) {
++        self.confirmVideoMode(width, height, frameRate);
++    }
++}
++#endif
++
+ - (void) videoContentShown {
+     [_spinner stopAnimating];
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -47,4 +47,24 @@
+ 
+ #if !TARGET_OS_TV
++static NSString *PLHostVideoModeKey(TemporaryHost *host) {
++    return host.uuid.length ? [@"PiuLink.HostVideoMode." stringByAppendingString:host.uuid.lowercaseString] : nil;
++}
++
++static NSDictionary<NSString *, NSNumber *> *PLVideoMode(int width, int height, int fps) {
++    return @{@"width": @(width), @"height": @(height), @"fps": @(fps)};
++}
++
++static BOOL PLValidVideoMode(NSDictionary *mode) {
++    if (![mode[@"width"] isKindOfClass:NSNumber.class] || ![mode[@"height"] isKindOfClass:NSNumber.class] ||
++        ![mode[@"fps"] isKindOfClass:NSNumber.class]) return NO;
++
++    NSInteger width = [mode[@"width"] integerValue];
++    NSInteger height = [mode[@"height"] integerValue];
++    NSInteger fps = [mode[@"fps"] integerValue];
++    NSInteger limit = VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC) ? 8192 : 4096;
++    return width >= 256 && width <= limit && height >= 256 && height <= limit &&
++        fps > 0 && fps <= 240;
++}
++
+ @interface StreamFrameViewController (PLVideoModeNavigation)
+ - (void)returnToMainFrame;
+@@ -770,4 +790,23 @@
+     TemporarySettings* streamSettings = [dataMan getSettings];
+     
++#if !TARGET_OS_TV
++    NSString *preference = PLHostVideoModeKey(app.host);
++    NSDictionary *defaults = PLVideoMode(streamSettings.width.intValue, streamSettings.height.intValue,
++        streamSettings.framerate.intValue);
++    NSDictionary *requested = PLVideoMode(width, height, frameRate);
++    if (preference && PLValidVideoMode(requested)) {
++        _streamConfig.videoModeDefaultsAtReconnect = defaults;
++    } else if (preference) {
++        NSDictionary *saved = [NSUserDefaults.standardUserDefaults dictionaryForKey:preference];
++        NSDictionary *mode = saved[@"mode"];
++        if ([mode isKindOfClass:NSDictionary.class] && PLValidVideoMode(mode) &&
++            [defaults isEqual:saved[@"defaults"]]) {
++            width = [mode[@"width"] intValue];
++            height = [mode[@"height"] intValue];
++            frameRate = [mode[@"fps"] intValue];
++        }
++    }
++#endif
++
+     _streamConfig.frameRate = frameRate > 0 ? frameRate : [streamSettings.framerate intValue];
+     if (@available(iOS 10.3, *)) {
+@@ -1069,4 +1108,21 @@
+         TemporaryHost *host = _selectedHost;
+         NSString *appID = [_streamConfig.appID copy];
++        StreamConfiguration *config = _streamConfig;
++        NSString *preference = PLHostVideoModeKey(host);
++        NSDictionary *defaults = config.videoModeDefaultsAtReconnect;
++        if (preference && defaults) {
++            streamFrame.confirmVideoMode = ^(int width, int height, int fps) {
++                MainFrameViewController *owner = weakSelf;
++                StreamFrameViewController *source = weakStream;
++                if (!owner || !source || owner->_selectedHost != host || owner->_streamConfig != config ||
++                    width != config.width || height != config.height || fps != config.frameRate) return;
++
++                source.confirmVideoMode = nil;
++                [NSUserDefaults.standardUserDefaults setObject:@{
++                    @"defaults": defaults, @"mode": PLVideoMode(width, height, fps)
++                } forKey:preference];
++                Log(LOG_I, @"Saved stream mode %d × %d at %d FPS for this host", width, height, fps);
++            };
++        }
+         streamFrame.applyVideoMode = ^(int width, int height, int fps) {
+             MainFrameViewController *owner = weakSelf;

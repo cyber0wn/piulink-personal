@@ -1,0 +1,65 @@
+--- a/Limelight/Input/StreamView.h
++++ b/Limelight/Input/StreamView.h
+@@ -37,2 +37,3 @@
+ #if !TARGET_OS_TV
++- (void)restoreStreamKeyboardFocus;
+ @property (nonatomic) NSInteger streamTouchpadSpeedPercent;
+--- a/Limelight/Input/StreamView.m
++++ b/Limelight/Input/StreamView.m
+@@ -142,4 +142,4 @@
+-    // This is critical to ensure keyboard events are delivered to this
+-    // StreamView and not our parent UIView, especially on tvOS.
++#if TARGET_OS_TV
+     [self becomeFirstResponder];
++#endif
+ }
+@@ -459,2 +459,10 @@
+
++#if !TARGET_OS_TV
++- (void)restoreStreamKeyboardFocus {
++    if (self.window.isKeyWindow && !self.isFirstResponder && !keyInputField.isFirstResponder) {
++        [self becomeFirstResponder];
++    }
++}
++#endif
++
+ - (void)dismissStreamKeyboard {
+@@ -466,2 +474,5 @@
+         [self dismissStreamKeyboard];
++#if !TARGET_OS_TV
++        [self restoreStreamKeyboardFocus];
++#endif
+         return;
+@@ -532,2 +543,5 @@
+         [self dismissStreamKeyboard];
++#if !TARGET_OS_TV
++        [self restoreStreamKeyboardFocus];
++#endif
+     }
+--- a/Limelight/ViewControllers/StreamFrameViewController.m
++++ b/Limelight/ViewControllers/StreamFrameViewController.m
+@@ -82,2 +82,3 @@
+     [[self revealViewController] setPrimaryViewController:self];
++    [self restoreStreamKeyboardFocus];
+ #endif
+@@ -680,3 +681,3 @@
+     _streamMenuHandle.hidden = !_streamMenuReady;
+-    [_streamView becomeFirstResponder];
++    [self restoreStreamKeyboardFocus];
+     [self setNeedsUpdateOfPrefersPointerLocked];
+@@ -884,3 +885,15 @@
+
++#if !TARGET_OS_TV
++- (void)restoreStreamKeyboardFocus {
++    if (!_streamMenuOpen && !self.presentedViewController &&
++        self.navigationController.topViewController == self) {
++        [_streamView restoreStreamKeyboardFocus];
++    }
++}
++#endif
++
+ - (void)applicationDidBecomeActive:(NSNotification *)notification {
++#if !TARGET_OS_TV
++    [self restoreStreamKeyboardFocus];
++#endif
+     // Stop the background timer, since we're foregrounded again

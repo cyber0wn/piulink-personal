@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/connectionShortcuts"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:baselineAligned="false"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+
+    <Button
+        android:id="@+id/historyButton"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:background="@drawable/connection_secondary"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
+        android:minHeight="48dp"
+        android:paddingHorizontal="12dp"
+        android:stateListAnimator="@null"
+        android:text="@string/connection_history"
+        android:textAllCaps="false"
+        android:textColor="@color/piulink_text_primary"
+        android:textSize="14sp" />
+
+    <Button
+        android:id="@+id/addPcPrivateNetworkButton"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:layout_weight="1"
+        android:background="@drawable/connection_secondary"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
+        android:minHeight="48dp"
+        android:paddingHorizontal="12dp"
+        android:stateListAnimator="@null"
+        android:text="@string/open_tailscale"
+        android:textAllCaps="false"
+        android:textColor="@color/piulink_text_primary"
+        android:textSize="14sp" />
+</LinearLayout>

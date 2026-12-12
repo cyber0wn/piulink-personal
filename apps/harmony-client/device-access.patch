@@ -1,0 +1,163 @@
+--- a/entry/src/main/ets/utils/CryptoUtil.ets
++++ b/entry/src/main/ets/utils/CryptoUtil.ets
+@@ -363,7 +363,7 @@
+    *   subjectPublicKeyInfo SubjectPublicKeyInfo  <-- 我们要的
+    * }
+    */
+-  private static extractSubjectPublicKeyInfo(certDer: Uint8Array): Uint8Array | null {
++  static extractSubjectPublicKeyInfo(certDer: Uint8Array): Uint8Array | null {
+     try {
+       let pos = 0;
+ 
+--- a/entry/src/main/ets/service/streaming/NvHttp.ets
++++ b/entry/src/main/ets/service/streaming/NvHttp.ets
+@@ -1,3 +1,4 @@
++import { DeviceAccess } from '../DeviceAccess';
+ /*
+  * Moonlight for HarmonyOS
+  * Copyright (C) 2024-2025 Moonlight/AlkaidLab
+@@ -38,6 +39,8 @@
+   uniqueId: string;
+   macAddress: string;
+   paired: boolean;
++  requiresDeviceAccess?: boolean;
++  companionPort?: number;
+   currentGame: number;
+   serverCodecModeSupport: number;
+   gpuType: string;
+@@ -1122,10 +1125,21 @@
+   /**
+    * 启动应用/游戏
+    */
++  private async accessLaunchParameter(): Promise<string> {
++    const info = await this.getServerInfo();
++    if (!info.requiresDeviceAccess && !await DeviceAccess.enabled(info.uniqueId)) return '';
++    if (!this.context || !this.serverCert) throw new Error('请先核对主机并完成配对。');
++    const grant = DeviceAccess.takeGrant(info.uniqueId, this.address) ||
++      await DeviceAccess.authorize(this.address, info.uniqueId, this.serverCert, this.context, info.companionPort);
++    if (grant.cert !== this.serverCert) throw new Error('目标电脑证书已改变。');
++    const request = await DeviceAccess.prepare(this.address, grant, this.context);
++    return '&piulinkPrepared=' + encodeURIComponent(request);
++  }
++
+   async launchApp(appId: number, config: LaunchConfig): Promise<string> {
+     // 确保 appId 一致
+     const effectiveAppId = config.appId || appId;
+-    const query = this.buildLaunchQuery(effectiveAppId, config, 'launch');
++    const query = this.buildLaunchQuery(effectiveAppId, config, 'launch') + await this.accessLaunchParameter();
+     const url = this.buildUrl(await this.getHttpsBaseUrl(), 'launch', query);
+ 
+     // 启动可能需要较长时间，使用客户端证书
+@@ -1147,7 +1161,7 @@
+    */
+   async resumeApp(config: LaunchConfig): Promise<string> {
+     // 使用与 launch 相同的完整参数列表
+-    const query = this.buildLaunchQuery(config.appId, config, 'resume');
++    const query = this.buildLaunchQuery(config.appId, config, 'resume') + await this.accessLaunchParameter();
+     const url = this.buildUrl(await this.getHttpsBaseUrl(), 'resume', query);
+ 
+     Logger.info('NvHttp', `NvHttp: resumeApp URL: ${url.split('?')[0]}`);
+@@ -1569,6 +1583,8 @@
+       uniqueId: XmlUtil.getValue(xml, 'uniqueid'),
+       macAddress: XmlUtil.getValue(xml, 'mac'),
+       paired: XmlUtil.getValue(xml, 'PairStatus') === '1',
++      requiresDeviceAccess: XmlUtil.getValue(xml, 'PiuLinkDeviceAccess') === '1',
++      companionPort: XmlUtil.getIntValue(xml, 'PiuLinkCompanionPort', 48011),
+       currentGame: XmlUtil.getIntValue(xml, 'currentgame', 0),
+       serverCodecModeSupport: XmlUtil.getIntValue(xml, 'ServerCodecModeSupport', 0),
+       gpuType: XmlUtil.getValue(xml, 'gputype'),
+--- a/entry/src/main/ets/viewmodel/PcListActions.ets
++++ b/entry/src/main/ets/viewmodel/PcListActions.ets
+@@ -1,3 +1,5 @@
++import { DeviceAccess } from '../service/DeviceAccess';
++import { parseAddressAndPort } from '../utils/NetHelper';
+ /*
+  * Moonlight for HarmonyOS
+  * Copyright (C) 2024-2025 Moonlight/AlkaidLab
+@@ -130,6 +132,29 @@
+       ToastQueue.show({ message: '电脑离线，无法配对' });
+       return;
+     }
++    try {
++      const context = UI.get().getHostContext() as common.UIAbilityContext;
++      const address = selectBestAddress(computer);
++      const info = await NvHttp.fromComputer(computer, context).getServerInfo();
++      if (info.uniqueId.toLowerCase() !== computer.uuid.toLowerCase()) throw new Error('目标电脑标识已改变。');
++      if (info.requiresDeviceAccess || await DeviceAccess.enabled(computer.uuid)) {
++        const manager = new PairingManager(address, computer.uuid, context, computer.httpPort);
++        await manager.initialize();
++        const host = parseAddressAndPort(address).host;
++        const grant = await DeviceAccess.authorize(host, computer.uuid, computer.serverCert || '', context, info.companionPort);
++        await this.computerManager.updateComputer(computer.uuid, {
++          pairState: PairState.PAIRED, serverCert: grant.cert
++        });
++        DeviceAccess.rememberGrant(computer.uuid, host, grant);
++        this.ui.syncViewModel();
++        this.handleQuickStream(computer);
++        return;
++      }
++      ToastQueue.show({ message: '目标主机未启用设备授权，请升级对方 PiuLink 后重试。' });
++      return;
++    } catch (error) {
++      ToastQueue.show({ message: (error as Error).message }); return;
++    }
+     const pin = PairingManager.generatePin();
+     this.ui.showPinDialog(pin, computer.name);
+     try {
+--- a/entry/src/main/ets/pages/AddPcPageV2.ets
++++ b/entry/src/main/ets/pages/AddPcPageV2.ets
+@@ -1,3 +1,6 @@
++import { DeviceAccess } from '../service/DeviceAccess';
++import { NvHttp } from '../service/streaming/NvHttp';
++import { common } from '@kit.AbilityKit';
+ /*
+  * Moonlight for HarmonyOS
+  * Copyright (C) 2024-2025 Moonlight/AlkaidLab
+@@ -349,7 +352,7 @@
+             .margin({ right: AppSpacing.Medium })
+             .animation({ duration: AppAnimation.Fast })
+ 
+-          TextInput({ placeholder: '192.168.1.100 或 hostname', text: this.ipAddress })
++          TextInput({ placeholder: '主机邀请链接、IP 或主机名', text: this.ipAddress })
+             .layoutWeight(1)
+             .height(44)
+             .fontSize(AppSizes.FontBody)
+@@ -537,9 +540,10 @@
+   private validateInput(): void {
+     const value = this.ipAddress.trim();
+     
++    if (DeviceAccess.parseInvite(value)) { this.isValidInput = true; this.errorMessage = ''; return; }
+     if (value.includes('://') || /[/?#@]/.test(value)) {
+       this.isValidInput = false;
+-      this.errorMessage = '请输入 PiuLink Host 的 IP 地址或主机名。此版本仅支持地址配对。';
++      this.errorMessage = '请输入 PiuLink Host 的 IP 地址或主机名。也可粘贴主机首页生成的完整邀请。';
+       return;
+     }
+     if (!value) {
+@@ -594,7 +598,25 @@
+     this.errorMessage = '';
+ 
+     try {
+-      const result = await this.computerManager.addComputer(this.ipAddress.trim());
++      let address = this.ipAddress.trim();
++      const invite = DeviceAccess.parseInvite(address);
++      if (invite) {
++        address = '';
++        const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
++        for (const hint of invite.hints) {
++          const candidate = hint.includes(':') ? '[' + hint + ']' : hint;
++          try {
++            const info = await new NvHttp(candidate, null, ctx).getServerInfo();
++            if (info.uniqueId.toLowerCase() === invite.uuid) { address = candidate; break; }
++          } catch { continue; }
++        }
++        if (!address) throw new Error('当前网络无法通过邀请中的局域网地址找到主机。可输入可达的 IP 地址直连。');
++      }
++      const result = await this.computerManager.addComputer(address);
++      if (invite && result) {
++        if (result.uuid.toLowerCase() !== invite.uuid) throw new Error('目标主机标识已改变。');
++        DeviceAccess.rememberInvite(invite);
++      }
+ 
+       if (result) {
+         this.getUIContext().animateTo({ duration: AppAnimation.Normal, curve: Curve.EaseOut }, () => {

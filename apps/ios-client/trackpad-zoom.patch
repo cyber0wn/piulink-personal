@@ -1,0 +1,175 @@
+--- a/Limelight/Input/StreamView.h
++++ b/Limelight/Input/StreamView.h
+@@ -40,4 +40,5 @@
+ - (void)setAbsoluteStreamTouch:(BOOL)absolute controller:(ControllerSupport *)controller;
+ - (void)setStreamVideoFillsViewport:(BOOL)fills;
++- (void)zoomStreamVideoBy:(CGFloat)ratio around:(CGPoint)previousMidpoint to:(CGPoint)midpoint;
+ - (void) updateCursorLocation:(CGPoint)location isMouse:(BOOL)isMouse;
+ #endif
+--- a/Limelight/Input/StreamView.m
++++ b/Limelight/Input/StreamView.m
+@@ -32,4 +32,6 @@
+     BOOL streamVideoFillsViewport;
+     OnScreenControlsLevel relativeControlsLevel;
++    CGFloat streamTouchpadZoom;
++    CGPoint streamTouchpadVideoOffset;
+ #endif
+     
+@@ -217,4 +219,8 @@
+     if (absolute) {
+         [(RelativeTouchHandler *)touchHandler cancelStreamTouch];
++        streamTouchpadZoom = 1;
++        streamTouchpadVideoOffset = CGPointZero;
++        self.clipsToBounds = streamVideoFillsViewport;
++        [self setNeedsLayout];
+         [controller initAutoOnScreenControlMode:nil];
+         [onScreenControls setLevel:OnScreenControlsLevelOff];
+@@ -234,4 +240,6 @@
+     if (fills == streamVideoFillsViewport) return;
+     streamVideoFillsViewport = fills;
++    streamTouchpadZoom = 1;
++    streamTouchpadVideoOffset = CGPointZero;
+     // Clip oversized video without changing the view's input coordinate system.
+     self.clipsToBounds = fills;
+@@ -239,12 +247,34 @@
+ }
+ 
++- (void)zoomStreamVideoBy:(CGFloat)ratio around:(CGPoint)previousMidpoint to:(CGPoint)midpoint {
++    if ([self isUsingAbsoluteStreamTouch] || !isfinite(ratio) || ratio <= 0) return;
++    CGFloat previousZoom = MAX(1, streamTouchpadZoom);
++    CGFloat zoom = MAX(1, MIN(10, previousZoom * ratio));
++    CGFloat appliedRatio = zoom / previousZoom;
++    CGPoint center = CGPointMake(CGRectGetMidX(self.bounds), CGRectGetMidY(self.bounds));
++    streamTouchpadVideoOffset = CGPointMake(
++        midpoint.x - center.x + (center.x + streamTouchpadVideoOffset.x - previousMidpoint.x) * appliedRatio,
++        midpoint.y - center.y + (center.y + streamTouchpadVideoOffset.y - previousMidpoint.y) * appliedRatio);
++    streamTouchpadZoom = zoom;
++    self.clipsToBounds = streamVideoFillsViewport || zoom > 1;
++    [self setNeedsLayout];
++}
++
+ - (void)layoutSubviews {
+     [super layoutSubviews];
+     CGSize size = [self getVideoAreaSize];
++    CGFloat zoom = MAX(1, streamTouchpadZoom);
++    size.width *= zoom;
++    size.height *= zoom;
++    CGFloat limitX = zoom > 1 ? MAX(0, (size.width - self.bounds.size.width) / 2) : 0;
++    CGFloat limitY = zoom > 1 ? MAX(0, (size.height - self.bounds.size.height) / 2) : 0;
++    streamTouchpadVideoOffset.x = MAX(-limitX, MIN(limitX, streamTouchpadVideoOffset.x));
++    streamTouchpadVideoOffset.y = MAX(-limitY, MIN(limitY, streamTouchpadVideoOffset.y));
+     [CATransaction begin];
+     [CATransaction setDisableActions:YES];
+     for (CALayer *layer in self.layer.sublayers) {
+         if ([layer isKindOfClass:AVSampleBufferDisplayLayer.class]) {
+-            layer.position = CGPointMake(CGRectGetMidX(self.bounds), CGRectGetMidY(self.bounds));
++            layer.position = CGPointMake(CGRectGetMidX(self.bounds) + streamTouchpadVideoOffset.x,
++                                         CGRectGetMidY(self.bounds) + streamTouchpadVideoOffset.y);
+             layer.bounds = CGRectMake(0, 0, size.width, size.height);
+         }
+--- a/Limelight/Input/RelativeTouchHandler.m
++++ b/Limelight/Input/RelativeTouchHandler.m
+@@ -16,4 +16,12 @@
+ 
+ #if !TARGET_OS_TV
++extern int32_t pl_android_pinch_classify(float change, double travel, int32_t slop);
++
++typedef NS_ENUM(NSInteger, PLTouchpadTwoFingerGesture) {
++    PLTouchpadGesturePending,
++    PLTouchpadGestureScroll,
++    PLTouchpadGesturePinch,
++};
++
+ static NSString *const PLTouchpadPointerSpeed = @"PiuLinkTouchpadPointerSpeed";
+ #endif
+@@ -24,4 +32,9 @@
+     CGPoint pointerRemainder;
+     NSInteger _pointerSpeedPercent;
++    PLTouchpadTwoFingerGesture twoFingerGesture;
++    CGFloat pinchSpan;
++    CGPoint pinchCenter;
++    BOOL suppressPinchedTouches;
++    BOOL pinchEnded;
+ #endif
+     BOOL touchMoved;
+@@ -93,4 +106,8 @@
+ #if !TARGET_OS_TV
+     pointerRemainder = CGPointZero;
++    if (suppressPinchedTouches) {
++        pinchEnded = YES;
++        return;
++    }
+ #endif
+     peakTouchCount = [[event allTouches] count];
+@@ -111,8 +128,18 @@
+         
+         originalLocation = touchLocation = CGPointMake((firstLocation.x + secondLocation.x) / 2, (firstLocation.y + secondLocation.y) / 2);
++#if !TARGET_OS_TV
++        [dragTimer invalidate];
++        dragTimer = nil;
++        pinchCenter = touchLocation;
++        pinchSpan = hypot(firstLocation.x - secondLocation.x, firstLocation.y - secondLocation.y);
++        twoFingerGesture = PLTouchpadGesturePending;
++#endif
+     }
+ }
+ 
+ - (void)touchesMoved:(NSSet *)touches withEvent:(UIEvent *)event {
++#if !TARGET_OS_TV
++    if (suppressPinchedTouches && (pinchEnded || [[event allTouches] count] != 2)) return;
++#endif
+     if ([[event allTouches] count] == 1) {
+         UITouch *touch = [[event allTouches] anyObject];
+@@ -151,4 +178,26 @@
+         
+         CGPoint avgLocation = CGPointMake((firstLocation.x + secondLocation.x) / 2, (firstLocation.y + secondLocation.y) / 2);
++#if !TARGET_OS_TV
++        UITouch *first = [[event allTouches] allObjects][0];
++        UITouch *second = [[event allTouches] allObjects][1];
++        if (!isDragging && first.type == UITouchTypeDirect && second.type == UITouchTypeDirect) {
++            CGFloat span = hypot(firstLocation.x - secondLocation.x, firstLocation.y - secondLocation.y);
++            if (twoFingerGesture == PLTouchpadGesturePending) {
++                double travel = hypot(avgLocation.x - pinchCenter.x, avgLocation.y - pinchCenter.y);
++                twoFingerGesture = pl_android_pinch_classify(fabs(span - pinchSpan), travel, 8);
++                if (twoFingerGesture == PLTouchpadGesturePending) return;
++            }
++            if (twoFingerGesture == PLTouchpadGesturePinch) {
++                suppressPinchedTouches = YES;
++                if (pinchSpan > 1 && span > 1) {
++                    [(StreamView *)view zoomStreamVideoBy:span / pinchSpan around:pinchCenter to:avgLocation];
++                }
++                pinchSpan = span;
++                pinchCenter = avgLocation;
++                return;
++            }
++            touchMoved = YES;
++        }
++#endif
+         if (touchLocation.y != avgLocation.y) {
+             LiSendHighResScrollEvent((avgLocation.y - touchLocation.y) * 10);
+@@ -166,4 +215,15 @@
+ 
+ - (void)touchesEnded:(NSSet *)touches withEvent:(UIEvent *)event {
++#if !TARGET_OS_TV
++    if (suppressPinchedTouches) {
++        pinchEnded = YES;
++        NSUInteger remaining = 0;
++        for (UITouch *touch in event.allTouches) {
++            if (touch.phase != UITouchPhaseEnded && touch.phase != UITouchPhaseCancelled) remaining++;
++        }
++        if (!remaining) [self cancelStreamTouch];
++        return;
++    }
++#endif
+     [dragTimer invalidate];
+     dragTimer = nil;
+@@ -219,4 +279,9 @@
+ 
+ - (void)cancelStreamTouch {
++#if !TARGET_OS_TV
++    suppressPinchedTouches = NO;
++    pinchEnded = NO;
++    twoFingerGesture = PLTouchpadGesturePending;
++#endif
+     [dragTimer invalidate];
+     dragTimer = nil;

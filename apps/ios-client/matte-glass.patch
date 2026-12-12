@@ -1,0 +1,100 @@
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -1416,6 +1416,10 @@
+     }
+
+     _plHome = [UIView new];
++    PLHomeMatteBackdrop *backdrop = [PLHomeMatteBackdrop new];
++    backdrop.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
++    backdrop.frame = _plHome.bounds;
++    [_plHome addSubview:backdrop];
+     _plHome.translatesAutoresizingMaskIntoConstraints = NO;
+     _plHome.backgroundColor = PLClientCanvas();
+     [self.collectionView addSubview:_plHome];
+@@ -1522,7 +1526,7 @@
+     [_plSettingsTab addTarget:self action:@selector(plToggleSettings) forControlEvents:UIControlEventTouchUpInside];
+     _plHomeTabs = [[UIStackView alloc] initWithArrangedSubviews:@[_plComputersTab, _plSettingsTab]];
+     _plHomeTabs.distribution = UIStackViewDistributionFillEqually;
+-    UIColor *railFill = PLAndroidColor(0xEDEEF2, 0x15171D);
++    UIColor *railFill = PLClientRail();
+     _plHomeTabs.backgroundColor = railFill;
+
+     _plRailMark = [UIView new];
+@@ -1941,10 +1945,15 @@
+             cover.layer.cornerRadius = 17;
+             cover.layer.cornerCurve = kCACornerCurveContinuous;
+             cover.layer.borderWidth = 1;
+-            cover.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.18].CGColor;
+-            cover.backgroundColor = PLAndroidColor(0x141518, 0x141518);
+-            UIImageView *image = [[PLHomeCoverImageView alloc] initWithImage:[UIImage imageNamed:@"PLHostCover"]];
+-            image.contentMode = UIViewContentModeScaleAspectFill;
++            cover.layer.borderColor = [PLHomeRim() resolvedColorWithTraitCollection:cover.traitCollection].CGColor;
++            PLHomeMatteBackdrop *coverBackdrop = [PLHomeMatteBackdrop new];
++            coverBackdrop.frame = cover.bounds;
++            coverBackdrop.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
++            [cover addSubview:coverBackdrop];
++            UIImageSymbolConfiguration *symbol = [UIImageSymbolConfiguration configurationWithPointSize:50 weight:UIImageSymbolWeightLight];
++            UIImageView *image = [[PLHomeCoverImageView alloc] initWithImage:[UIImage systemImageNamed:@"desktopcomputer" withConfiguration:symbol]];
++            image.tintColor = PLClientAccent();
++            image.contentMode = UIViewContentModeCenter;
+             image.userInteractionEnabled = NO;
+             image.translatesAutoresizingMaskIntoConstraints = NO;
+             [cover addSubview:image];
+@@ -1961,8 +1970,8 @@
+                 UIImageView *launchMark = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"arrow.up.right"
+                     withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightSemibold]]];
+                 launchMark.contentMode = UIViewContentModeCenter;
+-                launchMark.tintColor = UIColor.whiteColor;
+-                launchMark.backgroundColor = [UIColor colorWithWhite:0.10 alpha:0.78];
++                launchMark.tintColor = PLClientInk();
++                launchMark.backgroundColor = PLClientSurface();
+                 launchMark.layer.cornerRadius = 15;
+                 launchMark.layer.borderWidth = 1;
+                 launchMark.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.20].CGColor;
+--- a/Limelight/ViewControllers/StreamFrameViewController.m
++++ b/Limelight/ViewControllers/StreamFrameViewController.m
+@@ -298,8 +298,8 @@
+
+ - (void)styleStreamMenuButton:(UIButton *)button selected:(BOOL)selected {
+     button.selected = selected;
+-    button.backgroundColor = PLStreamColor(selected ? 0x3b404e : 0x22252e, 1);
+-    button.layer.borderColor = PLStreamColor(selected ? 0x6c707b : 0x313542, 1).CGColor;
++    button.backgroundColor = PLStreamColor(selected ? 0x405D66 : 0x2C3F47, 1);
++    button.layer.borderColor = PLStreamColor(selected ? 0x72939A : 0x4C6972, 1).CGColor;
+     button.layer.borderWidth = 1;
+     button.layer.cornerRadius = 12;
+     button.layer.cornerCurve = kCACornerCurveContinuous;
+@@ -386,7 +386,7 @@
+     _streamMenuPanel.translatesAutoresizingMaskIntoConstraints = NO;
+     _streamMenuPanel.layer.cornerRadius = 24;
+     _streamMenuPanel.layer.cornerCurve = kCACornerCurveContinuous;
+-    _streamMenuPanel.layer.borderColor = PLStreamColor(0x313542, 1).CGColor;
++    _streamMenuPanel.layer.borderColor = PLStreamColor(0x536F76, 1).CGColor;
+     _streamMenuPanel.layer.borderWidth = 1;
+     _streamMenuPanel.clipsToBounds = YES;
+     _streamMenuPanel.accessibilityViewIsModal = YES;
+@@ -395,8 +395,8 @@
+     [self.view addSubview:_streamMenuPanel];
+
+     _streamMenuBackground = [CAGradientLayer layer];
+-    _streamMenuBackground.colors = @[(__bridge id)PLStreamColor(0x1c1e25, 0.95).CGColor,
+-                                     (__bridge id)PLStreamColor(0x121318, 0.96).CGColor];
++    _streamMenuBackground.colors = @[(__bridge id)PLStreamColor(0x2B4048, 0.98).CGColor,
++                                     (__bridge id)PLStreamColor(0x192930, 0.98).CGColor];
+     _streamMenuBackground.startPoint = CGPointMake(0, 0);
+     _streamMenuBackground.endPoint = CGPointMake(1, 1);
+     [_streamMenuPanel.layer insertSublayer:_streamMenuBackground atIndex:0];
+@@ -432,11 +432,11 @@
+     tabs.distribution = UIStackViewDistributionFillEqually;
+     tabs.layoutMarginsRelativeArrangement = YES;
+     tabs.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(3, 3, 3, 3);
+-    tabs.backgroundColor = PLStreamColor(0x141519, 1);
++    tabs.backgroundColor = PLStreamColor(0x1B2E35, 1);
+     tabs.layer.cornerRadius = 25;
+     tabs.layer.cornerCurve = kCACornerCurveContinuous;
+     tabs.layer.borderWidth = 1;
+-    tabs.layer.borderColor = PLStreamColor(0x282a31, 1).CGColor;
++    tabs.layer.borderColor = PLStreamColor(0x455D64, 1).CGColor;
+
+     _streamMenuScroll = [UIScrollView new];
+     _streamMenuScroll.alwaysBounceVertical = NO;

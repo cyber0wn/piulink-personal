@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="no_presentation_browser">找不到可開啟遠端簡報的瀏覽器。</string>
+    <string name="device_access_password">連線密碼</string>
+    <string name="device_access_password_wrong">密碼不正確</string>
+    <string name="device_access_rate_limited">嘗試次數過多，請一分鐘後再試。</string>
+    <string name="device_access_invite_first">請開啟這台電腦發出的邀請連結。</string>
+    <string name="device_request_owner">請求主機授權</string>
+    <string name="device_host_identity">核對主機身分</string>
+    <string name="device_verify_host">請與電腦首頁的主機識別碼核對：%1$s。兩端一致後再繼續。</string>
+    <string name="device_match">識別碼一致</string>
+    <string name="device_owner_declined">主機已拒絕本次連線，或要求已過期。</string>
+    <string name="device_connection_warning">遠端控制已連線 · 提防冒充客服，不轉帳、不展示驗證碼。</string>
+    <string name="device_trusted_session">信任裝置免密</string>
+    <string name="device_once_session">僅允許本次</string>
+    <string name="device_password_session">密碼已驗證</string>
+    <string name="access_password_hint">區域網路可留空，由電腦主人確認</string>
+    <string name="access_show">查看</string>
+    <string name="access_hide">隱藏</string>
+    <string name="access_fraud_tip">只連線到認識的人。遠端控制期間，請勿轉帳或顯示驗證碼。</string>
+    <string name="direct_host_unavailable">主機未回應。請核對電腦位址並重試。</string>
+    <string name="connection_this_device">目前裝置</string>
+    <string name="connection_safety_title">反詐騙提醒</string>
+    <string name="privacy_screen_prompt">連線到 %1$s 時僅啟用虛擬螢幕。對方的實體顯示器會暫停輸出，中斷連線後恢復。</string>
+    <string name="device_approval_timeout">等待主機確認已逾時。可輸入連線密碼繼續，也可以再次要求主機授權。</string>
+    <string name="device_approval_no_reply">未收到主機的授權回覆。可輸入連線密碼繼續，也可以再次要求主機授權。</string>
+    <string name="drawer_shortcuts">顯示底部快速鍵列</string>
+    <string name="shortcut_position">快速鍵位置</string>
+    <string name="stream_cursor_size">觸控板游標大小</string>
+    <string name="scan_invite_qr">掃描邀請 QR 碼</string>
+    <string name="invalid_invite_qr">此 QR 碼不是 PiuLink 連線邀請。</string>
+    <string name="pair_busy_retry">主機暫時無法接受配對（429）。請先關閉其他配對要求，稍後再試。</string>
+    <string name="save_desktop_cover">將目前桌面設為封面</string>
+    <string name="cover_saved">已儲存裝置封面</string>
+    <string name="cover_failed">無法儲存目前畫面</string>
+    <string name="device_actions">裝置操作</string>
+    <string name="display_theme">外觀主題</string>
+    <string-array name="display_theme_names"><item>淺色</item><item>深色</item></string-array>
+    <string name="device_access_unavailable">電腦暫時無法授權此次連線。請確認電腦上的 PiuLink 已開啟，稍後重試。</string>
+    <string name="device_access_required_upgrade">目標主機未啟用裝置授權，請升級對方 PiuLink 後重試。</string>
+    <string name="scan_invite_hint">將電腦上的邀請 QR 碼置於取景框，辨識後會自動連線。</string>
+    <string name="two_shortcut_rows">快速鍵雙排顯示</string>
+    <string name="use_pc_keyboard">使用內建電腦鍵盤</string>
+    <string name="hide_pc_keyboard">收起鍵盤</string>
+    <string name="pc_space_key">空白鍵</string>
+</resources>

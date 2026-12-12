@@ -1,0 +1,2085 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'none';">
+<title>PiuLink</title>
+<style>
+:root {
+  --safe-top: 24px;
+  --safe-bottom: 16px;
+}
+html, body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: #b8c8ca;
+  color: #24323a;
+  font-family: Inter, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#piulink-app {
+  color-scheme: light;
+  --piu-bg: #eef2f0;
+  --piu-bg-cool: #bcd1d7;
+  --piu-bg-warm: #f4f1ea;
+  --ink: #24343a;
+  --muted: #596b72;
+  --line: rgba(84, 113, 123, 0.16);
+  --accent: #28535c;
+  --piu-primary: #28535c;
+  --piu-primary-hover: #1f424a;
+  --piu-on-primary: #ffffff;
+  --piu-glass: rgba(255, 255, 255, 0.56);
+  --piu-glass-soft: rgba(255, 255, 255, 0.44);
+  --piu-glass-edge: rgba(255, 255, 255, 0.84);
+  --piu-surface: rgba(255, 255, 255, 0.90);
+  --piu-input-bg: rgba(255, 255, 255, 0.72);
+  --piu-focus: #427e8e;
+  --piu-shadow: 0 10px 28px rgba(30, 58, 65, 0.09);
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  color: var(--ink);
+  font: 14px/1.5 Inter, "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+  outline: none;
+}
+#piulink-app[data-piu-theme="dark"] {
+  color-scheme: dark;
+  --piu-bg: #101b20;
+  --piu-bg-cool: #193138;
+  --piu-bg-warm: #252724;
+  --ink: #eff5f5;
+  --muted: #b2c0c4;
+  --line: rgba(255, 255, 255, 0.12);
+  --accent: #90c3cd;
+  --piu-primary: #90c3cd;
+  --piu-primary-hover: #a5d5df;
+  --piu-on-primary: #102b32;
+  --piu-glass: rgba(34, 52, 60, 0.76);
+  --piu-glass-soft: rgba(28, 44, 52, 0.66);
+  --piu-glass-edge: rgba(255, 255, 255, 0.16);
+  --piu-surface: rgba(24, 39, 46, 0.94);
+  --piu-input-bg: rgba(16, 27, 32, 0.72);
+  --piu-focus: #a5d5df;
+  --piu-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+}
+@media (prefers-color-scheme: dark) {
+  #piulink-app[data-piu-theme="system"] {
+    color-scheme: dark;
+    --piu-bg: #101b20;
+    --piu-bg-cool: #193138;
+    --piu-bg-warm: #252724;
+    --ink: #eff5f5;
+    --muted: #b2c0c4;
+    --line: rgba(255, 255, 255, 0.12);
+    --accent: #90c3cd;
+    --piu-primary: #90c3cd;
+    --piu-primary-hover: #a5d5df;
+    --piu-on-primary: #102b32;
+    --piu-glass: rgba(34, 52, 60, 0.76);
+    --piu-glass-soft: rgba(28, 44, 52, 0.66);
+    --piu-glass-edge: rgba(255, 255, 255, 0.16);
+    --piu-surface: rgba(24, 39, 46, 0.94);
+    --piu-input-bg: rgba(16, 27, 32, 0.72);
+    --piu-focus: #a5d5df;
+    --piu-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  }
+}
+#piulink-app *, #piulink-app *::before, #piulink-app *::after { box-sizing: border-box; }
+#piulink-app button, #piulink-app input, #piulink-app select { font: inherit; }
+#piulink-app button {
+  min-height: 36px;
+  border-radius: 10px;
+  border: 0;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+  color: inherit;
+  transition: background .16s, transform .14s, box-shadow .18s;
+}
+#piulink-app button:active:not(:disabled) { transform: scale(.975); }
+#piulink-app button:disabled { opacity: .65; cursor: not-allowed; }
+#piulink-app svg { stroke-width: 1.7; flex: none; vertical-align: middle; }
+#piulink-app h1, #piulink-app h2, #piulink-app h3, #piulink-app p { margin: 0; }
+#piulink-app small { font-size: 12px; }
+
+#p-stage {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #b8c8ca;
+  isolation: isolate;
+}
+.p-wallpaper {
+  position: absolute;
+  inset: -7%;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(130deg, var(--piu-bg-cool) 0%, var(--piu-bg) 48%, var(--piu-bg-warm) 100%);
+  transform: translate(0, 0) scale(1.04);
+  transition: transform 1.2s cubic-bezier(.22, .65, .25, 1);
+}
+.p-wallpaper-fold { position: absolute; }
+.p-fold-cool {
+  width: 99%; height: 132%; left: -57%; top: 9%;
+  border-radius: 43% 49% 45% 48%;
+  transform: rotate(-24deg);
+  background: linear-gradient(113deg, #385b66 8%, #547680 47%, #afc6cc 90%);
+  box-shadow: inset -18px -2px 30px #e9f4f338, 35px 18px 70px #314c4e15;
+}
+.p-fold-light {
+  width: 115%; height: 135%; left: 20%; top: -90%;
+  border-radius: 45% 48% 44% 47%;
+  transform: rotate(17deg);
+  background: linear-gradient(145deg, #ede9e2 20%, #f6f3ed 67%, #c4c3ba 100%);
+  box-shadow: 0 13px 30px #3b5c5914, inset 0 -2px 0 #ffffff75;
+}
+.p-fold-warm {
+  width: 110%; height: 98%; right: -52%; bottom: -72%;
+  border-radius: 48% 51% 45% 41%;
+  transform: rotate(-16deg);
+  background: linear-gradient(120deg, #d7ddde 0%, #ebeef0 48%, #f6f7f7 95%);
+  box-shadow: 0 -15px 40px #69766f10, inset 0 2px 0 #ffffff5c;
+}
+#piulink-app[data-piu-theme="dark"] .p-fold-cool { background: linear-gradient(118deg, #132c34 10%, #1d3c46 52%, #244650 92%); }
+#piulink-app[data-piu-theme="dark"] .p-fold-light { background: linear-gradient(145deg, #1a2d34 20%, #23383f 65%, #16242a 100%); }
+#piulink-app[data-piu-theme="dark"] .p-fold-warm { background: linear-gradient(120deg, #17272d 0%, #242d2c 52%, #1d2528 95%); }
+#piulink-app[data-piu-theme="dark"] #p-window::before {
+  background: linear-gradient(145deg, rgba(16, 27, 32, 0.56) 0%, rgba(19, 34, 41, 0.52) 52%, rgba(21, 32, 36, 0.60) 100%);
+}
+#piulink-app[data-piu-theme="dark"] #p-modal,
+#piulink-app[data-piu-theme="dark"] .p-modal-group,
+#piulink-app[data-piu-theme="dark"] .p-hero-card-mobile { background: var(--piu-surface); border-color: var(--piu-glass-edge); }
+#piulink-app[data-piu-theme="dark"] .p-field,
+#piulink-app[data-piu-theme="dark"] .p-setting-row select { background: var(--piu-input-bg); border-color: var(--piu-glass-edge); color: var(--ink); }
+#piulink-app[data-piu-theme="dark"] .p-brand-btn,
+#piulink-app[data-piu-theme="dark"] .p-top-icon,
+#piulink-app[data-piu-theme="dark"] .p-top-new,
+#piulink-app[data-piu-theme="dark"] .p-secondary { background: var(--piu-glass-soft); border-color: var(--piu-glass-edge); color: var(--ink); }
+#piulink-app[data-piu-theme="dark"] .p-glass-screen {
+  border-color: #7c929a;
+  background: linear-gradient(155deg, #324c57 0%, #1c3039 58%, #253d47 100%);
+  box-shadow: 0 0 0 1px rgba(255,255,255,.14), 0 12px 24px rgba(0,0,0,.35);
+}
+#p-window {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  padding-top: var(--safe-top);
+  padding-bottom: var(--safe-bottom);
+  background: transparent;
+  isolation: isolate;
+  transition: filter .22s ease, opacity .22s ease, transform .24s cubic-bezier(.22, 1, .36, 1);
+}
+#p-window::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(135deg, #ffffff8c 0%, #f7faf877 43%, #eef5f46b 100%);
+  -webkit-backdrop-filter: blur(23px) saturate(112%);
+  backdrop-filter: blur(23px) saturate(112%);
+}
+#piulink-app.p-solid #p-window::before { background: #eef4f3; -webkit-backdrop-filter: none; backdrop-filter: none; }
+#piulink-app.p-modal-open:not(.p-solid) #p-window {
+  filter: blur(22px) saturate(1.06);
+  opacity: 0.34;
+  transform: scale(0.986);
+  pointer-events: none;
+}
+#piulink-app.p-heavy-modal:not(.p-solid) #p-window {
+  filter: blur(30px) saturate(1.08);
+  opacity: 0.25;
+  transform: scale(0.982);
+}
+#piulink-app.p-solid.p-modal-open #p-window {
+  opacity: 0.35;
+  filter: none;
+  pointer-events: none;
+}
+
+#p-topbar {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 54px;
+  padding: 0 20px;
+}
+.p-topbar-inner {
+  max-width: 860px;
+  width: 100%;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#piulink-app .p-brand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 38px;
+  padding: 4px 11px 4px 5px;
+  border-radius: 13px;
+  font-weight: 640;
+  font-size: 15px;
+  background: rgba(255, 255, 255, 0.38);
+  border: 1px solid rgba(255, 255, 255, 0.68);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+#piulink-app .p-brand-btn:hover { background: rgba(255, 255, 255, 0.64); }
+.p-brand-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  color: #24323a;
+}
+.p-topbar-actions { display: flex; align-items: center; gap: 8px; }
+#piulink-app .p-top-new {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 38px; height: 38px; padding: 0; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.42); border: 1px solid rgba(255, 255, 255, 0.68);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78);
+}
+#piulink-app .p-top-new:hover { background: rgba(255, 255, 255, 0.68); }
+#piulink-app .p-top-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 38px; height: 38px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.36); border: 1px solid rgba(255, 255, 255, 0.64);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78);
+}
+#piulink-app .p-top-icon:hover { background: rgba(255, 255, 255, 0.64); }
+.p-home-single { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.p-port-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.p-port-row .p-field { width: 118px; padding: 8px 10px; }
+
+#p-home-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 20px 24px;
+}
+.p-home-inner {
+  max-width: 820px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-height: 100%;
+}
+.p-hero {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  padding: 6px 0 20px;
+}
+.p-hero-text { min-width: 0; width: 100%; }
+.p-eyebrow {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+.p-hero-text h1 {
+  font-size: 28px;
+  font-weight: 640;
+  letter-spacing: -0.025em;
+  line-height: 1.18;
+  margin: 8px 0 8px;
+  overflow-wrap: anywhere;
+}
+.p-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 520;
+  color: #2e6b52;
+}
+.p-status.offline,
+.p-status.pending { color: var(--muted); }
+.p-status.pending { color: #8c6222; }
+.p-hero-sub {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 16px 0 0;
+}
+.p-dot { display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; background: #9ba5a8; }
+.p-dot.online { background: #3f8a68; }
+.p-dot.pending { background: #b58f50; }
+.p-dot.offline { background: #95a2a6; }
+
+.p-device-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 158px;
+  height: 118px;
+  perspective: 800px;
+  align-self: center;
+  cursor: pointer;
+  border-radius: 46%;
+  background: radial-gradient(ellipse, rgba(255, 255, 255, 0.44) 0%, rgba(235, 242, 240, 0.18) 54%, transparent 74%);
+}
+.p-display-object {
+  position: relative;
+  width: 146px;
+  height: 108px;
+  transform: rotateY(-10deg) rotateX(5deg);
+}
+.p-glass-screen {
+  position: absolute;
+  inset: 0 3px 21px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid #ffffffe0;
+  background: linear-gradient(140deg, #ffffff72, #eef7f338 65%, #ffffff58);
+  -webkit-backdrop-filter: blur(8px) saturate(108%);
+  backdrop-filter: blur(8px) saturate(108%);
+  box-shadow: inset 2px 2px 0 #ffffffb3, inset -2px -2px 0 #ffffff38, 0 12px 24px #2f525d1f;
+  color: #3a596a9c;
+}
+.p-glass-mark { width: 46px; height: 46px; }
+.p-glass-screen::after {
+  content: "";
+  position: absolute;
+  width: 145%; height: 110%;
+  left: -18%; bottom: -66%;
+  border-radius: 50%;
+  transform: rotate(-17deg);
+  background: linear-gradient(155deg, #ffffff5c, #ffffff0a);
+  border-top: 1px solid #ffffff91;
+  pointer-events: none;
+}
+.p-glass-neck {
+  position: absolute; left: calc(50% - 11px); bottom: 5px; width: 22px; height: 18px;
+  background: linear-gradient(90deg, #ffffff21, #f9ffff85 47%, #ffffff28);
+  border-inline: 1px solid #ffffff8c;
+  border-radius: 0 0 7px 7px;
+}
+.p-glass-foot {
+  position: absolute; left: calc(50% - 31px); bottom: 0; width: 62px; height: 8px;
+  background: linear-gradient(#ffffffb3, #ffffff4d);
+  border: 1px solid #ffffffb3;
+  border-radius: 50% 50% 35% 35%;
+  box-shadow: 0 7px 12px #334f5524;
+}
+
+.p-connect-row {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  flex-wrap: nowrap; margin-top: 18px;
+}
+#piulink-app .p-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 38px; border-radius: 12px; padding: 9px 16px; font-weight: 500;
+}
+#piulink-app .p-primary { background: var(--piu-primary); color: var(--piu-on-primary); }
+#piulink-app .p-primary:hover { background: var(--piu-primary-hover); }
+.p-mobile-bottom-bar {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 12px;
+  padding-top: 6px;
+}
+.p-mobile-feedback-row {
+  display: flex;
+  justify-content: center;
+  padding-top: 10px;
+}
+.p-feedback-pill {
+  min-height: 34px !important;
+  padding: 6px 14px !important;
+  border-radius: 999px !important;
+  font-size: 12.5px !important;
+  color: var(--muted) !important;
+}
+.p-hero-card-mobile {
+  padding: 20px 18px 22px;
+  border-radius: 22px;
+  background: var(--piu-glass);
+  border: 1px solid var(--piu-glass-edge);
+  box-shadow: var(--piu-shadow);
+}
+#piulink-app .p-secondary {
+  background: rgba(255, 255, 255, 0.64);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  color: var(--ink);
+}
+#piulink-app .p-secondary:hover { background: rgba(255, 255, 255, 0.86); }
+#piulink-app .p-ghost { background: transparent; color: var(--ink); }
+#piulink-app .p-danger { background: #f0e2dd; color: #974a45; }
+#piulink-app .p-connect-button {
+  min-width: 146px; min-height: 46px; padding: 11px 18px; border-radius: 999px;
+  font-weight: 600; font-size: 15px; white-space: nowrap;
+  box-shadow: 0 8px 20px #2b454d26;
+}
+#piulink-app .p-apps-pill {
+  min-height: 46px; padding: 10px 16px; border-radius: 999px;
+  font-weight: 560; font-size: 14px;
+}
+#piulink-app .p-more-pill {
+  width: 46px; height: 46px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.86);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+#piulink-app .p-more-pill:hover { background: rgba(255, 255, 255, 0.84); }
+#piulink-app .p-target-pill {
+  min-height: 46px; padding: 0 11px 0 13px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 5px; flex: none;
+  background: rgba(255, 255, 255, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.86);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  color: var(--ink); font-size: 13.5px; font-weight: 560;
+  white-space: nowrap;
+}
+#piulink-app .p-target-pill:hover { background: rgba(255, 255, 255, 0.84); }
+#piulink-app .p-target-pill.is-running {
+  background: rgba(15, 118, 110, 0.11);
+  border-color: rgba(15, 118, 110, 0.34);
+  color: var(--piu-primary);
+}
+#piulink-app .p-target-count {
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(21, 31, 30, 0.08); color: var(--muted);
+  font-size: 11px; font-weight: 600;
+}
+#piulink-app[data-piu-theme="dark"] .p-target-pill {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: none;
+}
+#piulink-app[data-piu-theme="dark"] .p-target-pill.is-running {
+  background: rgba(20, 184, 166, 0.16);
+  border-color: rgba(45, 212, 191, 0.36);
+  color: #5eead4;
+}
+#piulink-app[data-piu-theme="dark"] .p-target-count {
+  background: rgba(255, 255, 255, 0.12); color: var(--muted);
+}
+.p-launcher-running {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 12px 14px; border-radius: 16px; margin-bottom: 12px;
+  background: rgba(15, 118, 110, 0.1);
+  border: 1px solid rgba(15, 118, 110, 0.24);
+}
+#piulink-app[data-piu-theme="dark"] .p-launcher-running {
+  background: rgba(20, 184, 166, 0.14);
+  border-color: rgba(45, 212, 191, 0.28);
+}
+.p-launcher-running-meta { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; }
+.p-launcher-running-meta strong { display: block; font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-launcher-running-meta small { display: block; font-size: 11.5px; color: var(--muted); }
+.p-launcher-running-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+#piulink-app .p-mini-pill {
+  min-height: 30px; padding: 0 11px; border-radius: 999px;
+  font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;
+}
+.p-launcher-tag {
+  flex: none; padding: 3px 8px; border-radius: 999px;
+  background: rgba(15, 118, 110, 0.11); color: var(--piu-primary);
+  font-size: 11px; font-weight: 600;
+}
+#piulink-app[data-piu-theme="dark"] .p-launcher-tag {
+  background: rgba(20, 184, 166, 0.18); color: #5eead4;
+}
+.p-app-section-label {
+  margin: 14px 2px 8px; font-size: 12px; font-weight: 600; color: var(--muted);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.p-app-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px;
+}
+@media (max-width: 340px) { .p-app-grid { grid-template-columns: 1fr; } }
+#piulink-app .p-app-chip {
+  display: flex; align-items: center; gap: 10px; text-align: left;
+  padding: 11px 12px; border-radius: 16px; min-width: 0;
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.86);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  color: var(--ink);
+}
+#piulink-app .p-app-chip:hover { background: rgba(255, 255, 255, 0.88); }
+#piulink-app .p-app-chip.is-running {
+  background: rgba(15, 118, 110, 0.1);
+  border-color: rgba(15, 118, 110, 0.34);
+}
+#piulink-app[data-piu-theme="dark"] .p-app-chip {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: none;
+}
+#piulink-app[data-piu-theme="dark"] .p-app-chip.is-running {
+  background: rgba(20, 184, 166, 0.16);
+  border-color: rgba(45, 212, 191, 0.35);
+}
+#piulink-app.p-solid .p-app-chip { background: var(--piu-surface); border-color: var(--line); box-shadow: none; }
+.p-app-chip-ico {
+  width: 34px; height: 34px; border-radius: 11px; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(21, 31, 30, 0.06); color: var(--ink);
+}
+#piulink-app .p-app-chip.is-running .p-app-chip-ico {
+  background: var(--piu-primary); color: var(--piu-on-primary);
+}
+#piulink-app[data-piu-theme="dark"] .p-app-chip-ico {
+  background: rgba(255, 255, 255, 0.1);
+}
+.p-app-chip-text { min-width: 0; flex: 1; }
+.p-app-chip-text strong {
+  display: block; font-size: 13.5px; font-weight: 600;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.p-app-chip-text small {
+  display: block; font-size: 11.5px; color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px;
+}
+
+.p-progress {
+  height: 3px; max-width: 240px; margin: 14px auto 0;
+  background: #dae2dd; border-radius: 3px; overflow: hidden;
+}
+.p-progress > span {
+  display: block; height: 100%; width: 52%;
+  background: #3d5964; border-radius: inherit;
+  animation: p-indeterminate 1.25s ease-in-out infinite;
+}
+
+.p-other-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 2px;
+}
+.p-section-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 4px 6px; color: var(--muted); font-size: 12.5px; font-weight: 550;
+}
+.p-device-group {
+  display: flex;
+  flex-direction: column;
+}
+.p-device-row {
+  display: flex; align-items: center; gap: 10px;
+  border-bottom: 1px solid var(--line); padding: 6px 0;
+}
+.p-device-row:last-child { border-bottom: 0; }
+#piulink-app .p-device-main {
+  display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0;
+  text-align: left; background: transparent; border-radius: 12px; padding: 10px 6px;
+}
+#piulink-app .p-device-main:hover { background: rgba(255, 255, 255, 0.42); }
+.p-device-name {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-weight: 550; font-size: 14.5px;
+}
+.p-device-meta { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+#piulink-app .p-icon-button {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 38px; height: 38px; border-radius: 50%; background: transparent;
+}
+#piulink-app .p-icon-button:hover { background: rgba(255, 255, 255, 0.48); }
+
+.p-empty {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 360px; text-align: center; gap: 14px; padding: 24px 12px;
+}
+.p-empty h1 { font-size: 26px; font-weight: 650; }
+.p-empty p { color: var(--muted); max-width: 320px; }
+.p-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 6px; }
+
+/* Standard & tall portrait phones */
+@media (min-width: 380px) and (min-height: 681px) and (max-width: 639px) {
+  #p-topbar { padding: 0 24px; }
+  #p-home-scroll { padding: 14px 24px 28px; }
+  .p-hero { gap: 18px; padding: 14px 0 28px; }
+  .p-device-art { width: 194px; height: 144px; }
+  .p-display-object { width: 180px; height: 134px; }
+  .p-glass-screen { inset: 0 4px 25px; border-radius: 15px; }
+  .p-glass-mark { width: 54px; height: 54px; }
+  .p-glass-neck { left: calc(50% - 12px); bottom: 6px; width: 24px; height: 21px; }
+  .p-glass-foot { left: calc(50% - 36px); bottom: 0; width: 72px; height: 9px; }
+  .p-hero-text h1 { font-size: 31px; }
+  .p-connect-row { margin-top: 22px; }
+  #piulink-app .p-connect-button { min-width: 196px; }
+}
+
+/* Landscape phones & short-height wide viewports */
+@media (min-width: 540px) and (max-height: 540px) {
+  #p-topbar { height: 48px; padding: 0 28px; }
+  #p-home-scroll { padding: 4px 28px 18px; }
+  .p-home-inner { gap: 12px; }
+  .p-hero {
+    display: grid; grid-template-columns: 1.15fr 0.85fr;
+    align-items: center; text-align: left; gap: 20px; padding: 4px 0 14px;
+  }
+  .p-status { justify-content: flex-start; }
+  .p-connect-row { justify-content: flex-start; margin-top: 14px; }
+  .p-progress { margin: 12px 0 0; }
+  .p-hero-text h1 { font-size: 26px; margin: 6px 0; }
+  .p-hero-sub { margin-top: 10px; }
+  .p-device-art { width: 164px; height: 122px; justify-self: center; }
+  .p-display-object { width: 152px; height: 112px; }
+  .p-glass-screen { inset: 0 3px 21px; border-radius: 13px; }
+  .p-glass-mark { width: 46px; height: 46px; }
+  .p-empty { min-height: 0; padding: 8px 12px 16px; gap: 10px; }
+  .p-empty h1 { font-size: 22px; }
+}
+
+/* Foldables, square & medium tablets */
+@media (min-width: 640px) and (min-height: 541px) {
+  #p-topbar { padding: 0 40px; }
+  #p-home-scroll { padding: 18px 40px 36px; }
+  .p-home-inner { gap: 26px; }
+  .p-hero {
+    display: grid; grid-template-columns: 1.12fr 0.88fr;
+    align-items: center; text-align: left; gap: 28px;
+    min-height: 292px; padding: 26px 0 28px;
+  }
+  .p-status { justify-content: flex-start; }
+  .p-connect-row { justify-content: flex-start; margin-top: 24px; }
+  .p-progress { margin: 14px 0 0; }
+  .p-hero-text h1 { font-size: clamp(30px, 3.6vw, 38px); margin: 8px 0 8px; }
+  #piulink-app .p-connect-button { min-width: 176px; }
+  .p-device-art { width: 222px; height: 166px; justify-self: center; }
+  .p-display-object { width: 206px; height: 154px; }
+  .p-glass-screen { inset: 0 4px 28px; border-radius: 16px; }
+  .p-glass-mark { width: 60px; height: 60px; }
+  .p-glass-neck { left: calc(50% - 14px); bottom: 7px; width: 28px; height: 23px; }
+  .p-glass-foot { left: calc(50% - 41px); bottom: 0; width: 82px; height: 9px; }
+}
+
+/* Foldables & tablets */
+@media (min-width: 900px) and (min-height: 580px) {
+  #p-topbar { padding: 0 54px; }
+  #p-home-scroll { padding: 24px 54px 40px; }
+  .p-hero { min-height: 332px; gap: 40px; padding: 34px 0 34px; }
+  .p-hero-text h1 { font-size: clamp(34px, 3.4vw, 42px); }
+  .p-device-art { width: 256px; height: 192px; }
+  .p-display-object { width: 238px; height: 178px; }
+  .p-glass-mark { width: 68px; height: 68px; }
+  .p-device-row { padding: 9px 0; }
+}
+
+/* Frosted bottom-sheet / modal */
+#p-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px 10px calc(14px + var(--safe-bottom));
+  background: rgba(24, 42, 52, 0.24);
+  animation: p-fade .18s both;
+}
+#piulink-app.p-heavy-modal #p-overlay {
+  background: rgba(22, 38, 48, 0.34);
+}
+#piulink-app.p-solid #p-overlay {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+@media (min-width: 640px) {
+  #p-overlay { align-items: center; padding: 24px; }
+}
+#p-modal {
+  width: 100%;
+  max-width: 470px;
+  max-height: calc(100vh - 56px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.86);
+  border-radius: 26px;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.84) 0%, rgba(243, 249, 247, 0.72) 55%, rgba(235, 244, 242, 0.78) 100%);
+  -webkit-backdrop-filter: blur(52px) saturate(145%);
+  backdrop-filter: blur(52px) saturate(145%);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.42),
+    0 24px 64px rgba(18, 36, 46, 0.24),
+    0 6px 18px rgba(24, 42, 52, 0.12);
+  animation: p-sheet .2s both;
+}
+#piulink-app.p-solid #p-modal { background: #f4f8f6; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.p-modal-group {
+  background: rgba(255, 255, 255, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  border-radius: 16px;
+  padding: 2px 12px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.92), 0 2px 8px rgba(28,48,56,0.04);
+  margin-bottom: 12px;
+}
+.p-about-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border-radius: 18px;
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.78), rgba(240, 247, 246, 0.62));
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 4px 12px rgba(24, 42, 52, 0.05);
+  margin-bottom: 14px;
+}
+.p-about-badge {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: rgba(61, 89, 100, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.86);
+  color: var(--accent);
+  padding: 8px;
+}
+.p-about-title { font-size: 16px; font-weight: 680; }
+.p-about-meta { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.p-social-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+#piulink-app .p-social-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 2px 8px rgba(28, 48, 56, 0.04);
+  text-align: left;
+}
+#piulink-app .p-social-pill:hover { background: rgba(255, 255, 255, 0.88); }
+.p-social-pill span { min-width: 0; }
+.p-social-pill strong { display: block; font-size: 13px; font-weight: 600; }
+.p-social-pill small { display: block; color: var(--muted); font-size: 11.5px; }
+.p-modal-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 18px 22px 10px; flex: none;
+}
+.p-modal-head h2 { font-size: 18px; font-weight: 650; }
+.p-modal-body {
+  padding: 6px 22px 20px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+.p-modal-foot {
+  display: flex; align-items: center; justify-content: flex-end; gap: 9px;
+  padding: 12px 22px; border-top: 1px solid #ffffff70; background: #ffffff24; flex: none;
+}
+
+.p-field {
+  display: block; width: 100%; padding: 11px 13px;
+  border: 1px solid #607f8133; border-radius: 12px;
+  background: #ffffffad; color: var(--ink); outline: none;
+}
+.p-field:focus { border-color: var(--accent); background: #ffffffde; }
+.p-form-label { display: block; margin: 12px 0 6px; font-size: 13px; font-weight: 600; }
+.p-form-error { color: #a34c49; margin-top: 8px; font-size: 12.5px; }
+.p-note { color: var(--muted); font-size: 12px; line-height: 1.6; margin-top: 10px; }
+.p-divider-label {
+  display: flex; align-items: center; gap: 12px; margin: 18px 0 8px;
+  color: var(--muted); font-size: 12px;
+}
+.p-divider-label::before, .p-divider-label::after { content: ""; height: 1px; flex: 1; background: var(--line); }
+
+#piulink-app .p-list-item {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  padding: 13px 6px; border-bottom: 1px solid var(--line);
+  background: transparent; text-align: left; border-radius: 10px;
+}
+#piulink-app .p-list-item:hover { background: rgba(255, 255, 255, 0.46); }
+#piulink-app .p-list-item:last-child { border-bottom: 0; }
+#piulink-app .p-list-item > span { flex: 1; min-width: 0; }
+#piulink-app .p-list-item strong { display: block; font-weight: 600; }
+#piulink-app .p-list-item small { display: block; color: var(--muted); margin-top: 2px; }
+#piulink-app .p-list-item.is-danger { color: #974a45; background: #f0e2ddb5; padding: 13px 12px; margin-top: 8px; border-bottom: 0; border-radius: 14px; }
+#piulink-app .p-list-item.is-danger:hover { background: #ebd7d0; }
+
+.p-setting-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  padding: 13px 0; border-bottom: 1px solid var(--line);
+}
+.p-setting-row:last-child { border-bottom: 0; }
+.p-setting-row small { display: block; color: var(--muted); margin-top: 2px; }
+.p-setting-row select {
+  max-width: 56%; background: #ffffffb3; border: 1px solid #607f8130;
+  border-radius: 10px; padding: 7px 10px; color: var(--ink);
+}
+.p-switch {
+  appearance: none; -webkit-appearance: none;
+  display: inline-block; flex: none; width: 38px; height: 22px;
+  border-radius: 20px; background: #c2cbc7; position: relative; border: 0;
+}
+.p-switch::after {
+  content: ""; position: absolute; top: 3px; left: 3px;
+  width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .18s;
+}
+.p-switch:checked { background: #3d5964; }
+.p-switch:checked::after { transform: translateX(16px); }
+.p-range { width: 100%; accent-color: var(--accent); margin-top: 6px; }
+
+.p-banner {
+  display: flex; align-items: center; gap: 10px; padding: 12px;
+  background: #ffffff69; border-radius: 13px; margin: 10px 0 14px;
+}
+.p-banner.p-error { background: #f4e7e1cc; color: #934d45; }
+.p-wide { width: 100%; margin-top: 12px; }
+.p-inline-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+#p-toast {
+  position: fixed;
+  z-index: 60;
+  bottom: calc(20px + var(--safe-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 32px);
+  padding: 10px 16px;
+  border-radius: 13px;
+  background: #2c434de8;
+  border: 1px solid #ffffff38;
+  color: #f5f8f9;
+  font-size: 13px;
+  box-shadow: 0 10px 26px #1d2f2b33;
+  animation: p-sheet .18s both;
+}
+.p-spinner { animation: p-spin .85s linear infinite; }
+#piulink-app.p-reduced *, #piulink-app.p-reduced *::before, #piulink-app.p-reduced *::after {
+  animation: none !important; transition: none !important;
+}
+@keyframes p-spin { to { transform: rotate(360deg); } }
+@keyframes p-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes p-sheet { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes p-indeterminate {
+  0% { transform: translateX(-100%); }
+  50% { transform: translateX(65%); }
+  100% { transform: translateX(210%); }
+}
+</style>
+</head>
+<body>
+<div id="piulink-app">
+  <div id="p-stage">
+    <div class="p-wallpaper" aria-hidden="true">
+      <div class="p-wallpaper-fold p-fold-cool"></div>
+      <div class="p-wallpaper-fold p-fold-light"></div>
+      <div class="p-wallpaper-fold p-fold-warm"></div>
+    </div>
+    <div id="p-window">
+      <header id="p-topbar">
+        <div class="p-topbar-inner">
+          <button class="p-brand-btn" type="button" onclick="openModal('about')" aria-label="关于 PiuLink 与开源社区">
+            <div class="p-brand-icon" id="brand-logo"></div>
+            <span>PiuLink</span>
+          </button>
+          <div class="p-topbar-actions">
+            <button class="p-top-new" type="button" aria-label="添加连接" onclick="openModal('new_conn')">
+              <span id="ico-top-plus"></span>
+            </button>
+            <button class="p-top-icon" type="button" aria-label="设置" onclick="openSettings()">
+              <span id="ico-top-settings"></span>
+            </button>
+          </div>
+        </div>
+      </header>
+      <main id="p-home-scroll">
+        <div class="p-home-inner" id="home-root"></div>
+      </main>
+    </div>
+    <div id="p-overlay" style="display:none" onclick="closeModalBackdrop(event)">
+      <div id="p-modal"></div>
+    </div>
+    <div id="p-toast" style="display:none"></div>
+  </div>
+</div>
+
+<script>
+const PIULINK_MARK = `<svg viewBox="0 0 1024 1024" fill="none" style="width:100%;height:100%">
+  <g fill="none" stroke="currentColor" stroke-width="88" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 448 350 L 304 266 C 244 231 186 274 186 342 V 682 C 186 750 244 793 304 758 L 448 674 Z"/>
+    <path d="M 576 350 L 720 266 C 780 231 838 274 838 342 V 682 C 838 750 780 793 720 758 L 576 674 Z"/>
+  </g>
+  <path fill="currentColor" d="M 448 486 H 576 V 538 H 448 Z"/>
+</svg>`;
+
+function ico(name, size = 18, cls = '') {
+  const paths = {
+    plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    sliders: '<path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/>',
+    monitor: '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
+    arrowUpRight: '<path d="M7 7h10v10"/><path d="M7 17 17 7"/>',
+    ellipsis: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+    x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    chevronRight: '<path d="m9 18 6-6-6-6"/>',
+    qr: '<rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/>',
+    radar: '<path d="M19.07 4.93A10 10 0 0 0 6.99 3.34"/><path d="M4 6h.01"/><path d="M2.29 9.62A10 10 0 1 0 21.31 8.35"/><path d="M16.24 7.76A6 6 0 1 0 8.23 16.67"/><circle cx="12" cy="12" r="2"/><path d="m13.41 10.59 5.66-5.66"/>',
+    grid: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+    terminal: '<path d="M12 19h8"/><path d="m4 17 6-6-6-6"/>',
+    send: '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/>',
+    power: '<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>',
+    trash: '<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+    settings2: '<path d="M14 17H5"/><path d="M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
+    key: '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
+    globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+    shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+    volume: '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/>',
+    mouse: '<path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/>',
+    loader: '<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
+    play: '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>',
+    clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+    alert: '<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',
+    check: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+    info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+    star: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+    chevronDown: '<path d="m6 9 6 6 6-6"/>',
+    gamepad: '<line x1="6" x2="10" y1="12" y2="12"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="15" x2="15.01" y1="13" y2="13"/><line x1="18" x2="18.01" y1="11" y2="11"/><rect width="20" height="12" x="2" y="6" rx="2"/>',
+    upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>',
+  };
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="${cls}">${paths[name] || ''}</svg>`;
+}
+
+const state = {
+  devices: [],
+  selectedUuid: '',
+  connectingUuid: '',
+  connectingText: '',
+  modal: '',
+  actionUuid: '',
+  addressInput: '',
+  addressError: '',
+  accessPasswordInput: '',
+  pairing: { active: false, mode: '', title: '', message: '', error: '', targetRaw: '', expectedUuid: '', busy: false },
+  apps: { loading: false, error: '', items: [], search: '', uuid: '' },
+  appsCache: {},
+  remarkInput: '',
+  settings: {
+    resolution: '1920x1080',
+    fps: '60',
+    bitrateKbps: 20000,
+    autoBitrate: true,
+    smartDisplay: true,
+    trackpad: true,
+    absMouse: false,
+    localCursor: true,
+    hostAudio: false,
+    videoFormat: 'auto',
+    hdr: false,
+    perfOverlay: false,
+    transparent: true,
+    reducedMotion: false,
+    customPort: 0,
+    defaultPort: 48989,
+    version: '0.3.371'
+  },
+  toastTimer: null,
+  customPortDraftEnabled: null,
+  customPortDraftValue: '',
+};
+
+function esc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+function native() { return window.PiuLinkNative || null; }
+
+function openUrl(url) {
+  if (native() && native().openExternalUrl) native().openExternalUrl(url);
+}
+
+function cleanRoute(raw) {
+  return String(raw || '').replace(/:(48989|48984)$/, '');
+}
+
+const COMMUNITY_LINKS = {
+  github: 'https://github.com/ATIpiu/PiuLink-Community',
+  community: 'https://blog.atipiu.org/community/',
+  issue: 'https://github.com/ATIpiu/PiuLink-Community/issues/new/choose',
+  blog: 'https://blog.atipiu.org/',
+  bilibili: 'https://space.bilibili.com/113593166',
+  xiaohongshu: 'https://www.xiaohongshu.com/user/profile/63610722000000001f01b8ac',
+  douyin: 'https://www.douyin.com/user/MS4wLjABAAAAd4xTU3Y2zf-oWyxOcxvolhVusGsPYqmAVfRIlDwt38hJ6WEefz0eEJCE34MAHEtr'
+};
+
+function communityStripHtml() {
+  return `
+    <div class="p-community-strip">
+      <button class="p-community-pill" type="button" onclick="openUrl('${COMMUNITY_LINKS.github}')">⭐ GitHub 开源</button>
+      <button class="p-community-pill" type="button" onclick="openUrl('${COMMUNITY_LINKS.community}')">💬 BUG 反馈群</button>
+      <button class="p-community-pill" type="button" onclick="openUrl('${COMMUNITY_LINKS.bilibili}')">📺 B站 @ATIPIU</button>
+      <button class="p-community-pill" type="button" onclick="openModal('about')">✦ 博客与社媒</button>
+    </div>`;
+}
+
+window.onInsetsChanged = function(topPx, bottomPx) {
+  document.documentElement.style.setProperty('--safe-top', Math.max(0, topPx) + 'px');
+  document.documentElement.style.setProperty('--safe-bottom', Math.max(0, bottomPx) + 'px');
+};
+
+window.onComputersUpdated = function(jsonStr) {
+  try {
+    const list = JSON.parse(jsonStr);
+    if (Array.isArray(list)) {
+      state.devices = list;
+      if (!state.devices.some(d => d.uuid === state.selectedUuid)) {
+        state.selectedUuid = state.devices.length ? state.devices[0].uuid : '';
+      }
+      renderHome();
+      prefetchAppsForPrimary();
+      if (state.modal === 'discovering') renderModal();
+      if (state.modal === 'apps') updateMatteAppResults();
+    }
+  } catch (e) {}
+};
+
+window.onConnectingState = function(active, text, uuid) {
+  state.connectingUuid = active ? (uuid || state.selectedUuid) : '';
+  state.connectingText = text || '';
+  renderHome();
+};
+
+window.onPairingEvent = function(jsonStr) {
+  try {
+    const evt = JSON.parse(jsonStr);
+    if (evt.type === 'dismiss') {
+      state.pairing.active = false;
+      state.pairing.busy = false;
+      if (state.modal === 'pairing') closeModal();
+      return;
+    }
+    state.pairing = {
+      active: true,
+      mode: evt.mode || 'access',
+      title: evt.title || '配对与授权',
+      message: evt.message || '',
+      error: evt.error || '',
+      targetRaw: evt.targetRaw || '',
+      expectedUuid: evt.expectedUuid || '',
+      busy: !!evt.busy
+    };
+    state.modal = 'pairing';
+    renderModal();
+  } catch (e) {}
+};
+
+function isDesktopApp(app) {
+  return !!(app && app.desktop);
+}
+
+function appIconName(app, running) {
+  if (running) return 'play';
+  const n = String((app && app.name) || '').toLowerCase();
+  if (n.includes('ssh') || n.includes('terminal') || n.includes('shell')) return 'terminal';
+  if (n.includes('steam') || n.includes('game') || n.includes('playnite') || n.includes('epic')) return 'gamepad';
+  return 'grid';
+}
+
+function otherAppsFor(uuid) {
+  const cached = state.appsCache[uuid];
+  if (!cached || !Array.isArray(cached.items)) return [];
+  return cached.items.filter(a => !isDesktopApp(a));
+}
+
+function runningAppFor(d) {
+  if (!d || !d.runningGameId) return null;
+  const cached = state.appsCache[d.uuid];
+  const items = cached && Array.isArray(cached.items) ? cached.items : [];
+  return items.find(a => a.id === d.runningGameId) || { id: d.runningGameId, name: '正在运行的会话' };
+}
+
+let matteAppsPrefetchSeq = 0;
+function prefetchAppsForPrimary() {
+  const primary = activeDevice();
+  if (!primary || !primary.online || !primary.paired || !native() || !native().loadApps) return;
+  const entry = state.appsCache[primary.uuid];
+  const now = Date.now();
+  if (entry && (entry.inFlight || (now - entry.fetchedAt < 45000))) return;
+  state.appsCache[primary.uuid] = {
+    items: entry ? entry.items : [],
+    fetchedAt: entry ? entry.fetchedAt : 0,
+    inFlight: true
+  };
+  try {
+    if (window.plBridgeInstance) {
+      native().loadApps(primary.uuid, window.plBridgeInstance + '-pf-' + ++matteAppsPrefetchSeq);
+    } else {
+      native().loadApps(primary.uuid);
+    }
+  } catch (e) {
+    state.appsCache[primary.uuid].inFlight = false;
+  }
+}
+
+window.onAppsLoaded = function(jsonStr) {
+  try {
+    const res = JSON.parse(jsonStr);
+    const items = Array.isArray(res.items) ? res.items : [];
+    if (res.uuid) {
+      const prev = state.appsCache[res.uuid];
+      state.appsCache[res.uuid] = {
+        items: res.error && prev && prev.items.length ? prev.items : items,
+        fetchedAt: Date.now(),
+        inFlight: false
+      };
+      renderHome();
+    }
+    if (res.uuid && res.uuid !== state.apps.uuid) return;
+    state.apps.loading = false;
+    state.apps.error = res.error || '';
+    state.apps.items = items;
+    if (state.modal === 'apps') updateMatteAppResults();
+  } catch (e) {}
+};
+
+window.onToast = function(msg) { showToast(msg); };
+
+window.onAndroidBack = function() {
+  if (state.modal) {
+    closeModal();
+    return true;
+  }
+  if (state.connectingUuid) {
+    cancelConnecting();
+    return true;
+  }
+  return false;
+};
+
+function showToast(msg) {
+  if (!msg) return;
+  const el = document.getElementById('p-toast');
+  el.textContent = msg;
+  el.style.display = 'block';
+  clearTimeout(state.toastTimer);
+  state.toastTimer = setTimeout(() => { el.style.display = 'none'; }, 2800);
+}
+
+function activeDevice() {
+  return state.devices.find(d => d.uuid === state.selectedUuid) || state.devices[0] || null;
+}
+
+function statusMeta(d) {
+  if (d.online) {
+    if (d.runningGameId && d.runningGameId !== 0) return { cls: 'online', dot: 'online', text: '在线 · 正在运行' };
+    if (d.paired) return { cls: 'online', dot: 'online', text: '在线 · 已配对' };
+    return { cls: 'pending', dot: 'pending', text: '在线 · 等待配对' };
+  }
+  if (d.state === 'UNKNOWN') return { cls: 'pending', dot: 'pending', text: '正在探测路线…' };
+  return { cls: 'offline', dot: 'offline', text: '离线' };
+}
+
+function renderHome() {
+  const root = document.getElementById('home-root');
+  const primary = activeDevice();
+  if (!primary) {
+    root.innerHTML = `
+      <div class="p-empty">
+        <div class="p-device-art">
+          <div class="p-display-object">
+            <div class="p-glass-screen"><div class="p-glass-mark">${PIULINK_MARK}</div></div>
+            <div class="p-glass-neck"></div>
+            <div class="p-glass-foot"></div>
+          </div>
+        </div>
+        <h1>连接第一台电脑</h1>
+        <p>点击右上角 + 或下方按钮，即可扫码、发现或直连电脑。</p>
+        <div class="p-empty-actions">
+          <button class="p-btn p-primary" type="button" onclick="openModal('new_conn')">${ico('plus', 17)}<span>新建连接</span></button>
+          <button class="p-btn p-secondary" type="button" onclick="triggerScanQr()">${ico('qr', 17)}<span>扫描二维码</span></button>
+        </div>
+        <div class="p-mobile-feedback-row">
+          <button class="p-btn p-secondary p-feedback-pill" type="button" onclick="if(native()) native().openLogs();">${ico('upload', 15)}<span>上传日志反馈</span></button>
+        </div>
+      </div>`;
+    return;
+  }
+
+  const st = statusMeta(primary);
+  const isConn = !!state.connectingUuid && state.connectingUuid === primary.uuid;
+  const displayName = primary.remark || primary.name || '未命名电脑';
+  let primaryBtnLabel = '连接电脑';
+  if (isConn) primaryBtnLabel = '正在连接…';
+  else if (!primary.online) primaryBtnLabel = primary.hasInvite ? '重连 / 唤醒' : '检查与唤醒';
+  else if (!primary.paired) primaryBtnLabel = '配对并连接';
+  else if (primary.runningGameId && primary.runningGameId !== 0) primaryBtnLabel = '恢复串流';
+  else primaryBtnLabel = '进入桌面';
+
+  const others = state.devices.filter(d => d.uuid !== primary.uuid);
+  const othersHtml = others.length ? `
+    <div class="p-other-section">
+      <div class="p-section-head"><span>其他设备</span></div>
+      <div class="p-device-group">
+        ${others.map(d => {
+          const os = statusMeta(d);
+          const oname = d.remark || d.name || '未命名电脑';
+          return `
+            <div class="p-device-row">
+              <button class="p-device-main" type="button" data-act="select-connect" data-uuid="${esc(d.uuid)}">
+                ${ico('monitor', 19)}
+                <span class="p-device-name">${esc(oname)}</span>
+                <span class="p-device-meta"><span class="p-dot ${os.dot}"></span><span>${esc(os.text)}</span></span>
+              </button>
+              <button class="p-icon-button" type="button" aria-label="更多操作" data-act="device-actions" data-uuid="${esc(d.uuid)}">${ico('ellipsis', 18)}</button>
+            </div>`;
+        }).join('')}
+      </div>
+    </div>` : '';
+
+  let heroSub = '';
+  if (isConn) heroSub = state.connectingText || '正在检测最优路线…';
+  else if (!primary.paired) heroSub = '首次连接需在电脑端完成连接密码或访问授权。';
+
+  const otherApps = (primary.online && primary.paired) ? otherAppsFor(primary.uuid) : [];
+  const runningApp = (primary.online && primary.paired) ? runningAppFor(primary) : null;
+  const showTargetPill = !isConn && primary.online && primary.paired && (otherApps.length > 0 || !!runningApp);
+  const targetPillHtml = showTargetPill
+    ? `<button class="p-target-pill ${runningApp ? 'is-running' : ''}" type="button" aria-label="切换启动目标" data-act="open-apps" data-uuid="${esc(primary.uuid)}">
+         ${runningApp ? '<span class="p-dot online"></span><span>应用</span>' : '<span>桌面</span>'}
+         ${otherApps.length > 1 ? `<span class="p-target-count">${otherApps.length}</span>` : ''}
+         ${ico('chevronDown', 15)}
+       </button>`
+    : '';
+
+  const eyebrowText = (primary.paired || (primary.lastUsed && primary.lastUsed > 0)) ? '最近使用' : '发现的设备';
+
+  root.innerHTML = `
+    <div class="p-home-single">
+      <div class="p-hero-card-mobile">
+        <div class="p-hero">
+          <div class="p-hero-text">
+            <div class="p-eyebrow">${eyebrowText}</div>
+            <h1>${esc(displayName)}</h1>
+            <div class="p-status ${st.cls}"><span class="p-dot ${st.dot}"></span><span>${esc(st.text)}</span></div>
+            <div class="p-connect-row">
+              <button class="p-btn p-primary p-connect-button" type="button" data-act="primary-action" data-uuid="${esc(primary.uuid)}" ${isConn ? 'disabled' : ''}>
+                ${isConn ? ico('loader', 18, 'p-spinner') : ico('arrowUpRight', 18)}
+                <span>${esc(primaryBtnLabel)}</span>
+              </button>
+              ${isConn
+                ? `<button class="p-btn p-secondary p-apps-pill" type="button" onclick="cancelConnecting()">取消</button>`
+                : `${targetPillHtml}<button class="p-more-pill" type="button" aria-label="设备操作" data-act="device-actions" data-uuid="${esc(primary.uuid)}">${ico('ellipsis', 19)}</button>`}
+            </div>
+            ${isConn ? `<div class="p-progress"><span></span></div>` : ''}
+            ${heroSub ? `<p class="p-hero-sub">${esc(heroSub)}</p>` : ''}
+          </div>
+          <div class="p-device-art" data-act="primary-action" data-uuid="${esc(primary.uuid)}">
+            <div class="p-display-object">
+              <div class="p-glass-screen"><div class="p-glass-mark">${PIULINK_MARK}</div></div>
+              <div class="p-glass-neck"></div>
+              <div class="p-glass-foot"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      ${othersHtml}
+      <div class="p-mobile-bottom-bar">
+        <button class="p-btn p-primary" type="button" onclick="openModal('new_conn')">${ico('plus', 17)}<span>新连接</span></button>
+        <button class="p-btn p-secondary" type="button" onclick="triggerScanQr()">${ico('qr', 17)}<span>扫一扫</span></button>
+      </div>
+      <div class="p-mobile-feedback-row">
+        <button class="p-btn p-secondary p-feedback-pill" type="button" onclick="if(native()) native().openLogs();">${ico('upload', 15)}<span>上传日志反馈</span></button>
+      </div>
+    </div>`;
+}
+
+function selectAndConnect(uuid) {
+  state.selectedUuid = uuid;
+  renderHome();
+  primaryAction(uuid);
+}
+
+function primaryAction(uuid) {
+  const d = state.devices.find(x => x.uuid === uuid);
+  if (!d || !native()) return;
+  if (state.connectingUuid) return;
+  if (!d.paired && !d.hasCert) {
+    native().connectDesktop(uuid, false);
+    return;
+  }
+  native().connectDesktop(uuid, false);
+}
+
+function cancelConnecting() {
+  if (native()) native().cancelConnect();
+  state.connectingUuid = '';
+  renderHome();
+}
+
+function triggerScanQr() {
+  closeModal();
+  if (native()) native().scanQr();
+}
+
+function openDeviceActions(uuid) {
+  state.actionUuid = uuid;
+  openModal('device_actions');
+}
+
+function openSettings() {
+  loadSettingsFromNative();
+  state.customPortDraftEnabled = state.settings.customPort > 0;
+  state.customPortDraftValue = String(state.settings.customPort > 0 ? state.settings.customPort : (state.settings.defaultPort || 48989));
+  openModal('settings');
+}
+
+function toggleCustomPort(checked) {
+  if (!checked) {
+    state.customPortDraftEnabled = false;
+    setPref('piulink_custom_http_port', 0);
+    renderHome();
+    showToast('已恢复默认端口 ' + (state.settings.defaultPort || 48989));
+  } else {
+    state.customPortDraftEnabled = true;
+    if (!state.customPortDraftValue) {
+      state.customPortDraftValue = String(state.settings.customPort > 0 ? state.settings.customPort : (state.settings.defaultPort || 48989));
+    }
+    renderModal();
+  }
+}
+
+function saveCustomPort() {
+  const input = document.getElementById('custom-port-input');
+  const raw = (input ? input.value : state.customPortDraftValue).trim();
+  const val = parseInt(raw, 10);
+  if (!Number.isInteger(val) || val < 1024 || val > 65514) {
+    showToast('请输入 1024 到 65514 之间的端口');
+    return;
+  }
+  state.customPortDraftEnabled = true;
+  state.customPortDraftValue = String(val);
+  setPref('piulink_custom_http_port', val);
+  renderHome();
+  showToast('已保存自定义连接端口 ' + val);
+}
+
+function loadSettingsFromNative() {
+  if (!native()) return;
+  try {
+    const s = JSON.parse(native().getSettingsJson());
+    Object.assign(state.settings, s);
+    applyThemeFlags();
+  } catch (e) {}
+}
+
+function getMobileTheme() {
+  try { return localStorage.getItem('piulink_theme') || 'light'; } catch (e) { return 'light'; }
+}
+
+function setMobileTheme(val) {
+  const next = ['light', 'dark', 'system'].includes(val) ? val : 'light';
+  try { localStorage.setItem('piulink_theme', next); } catch (e) {}
+  applyThemeFlags();
+}
+
+function applyThemeFlags() {
+  const app = document.getElementById('piulink-app');
+  if (!app) return;
+  app.dataset.piuTheme = getMobileTheme();
+  app.classList.toggle('p-solid', !state.settings.transparent);
+  app.classList.toggle('p-reduced', !!state.settings.reducedMotion);
+}
+
+function syncModalClasses() {
+  const app = document.getElementById('piulink-app');
+  if (!app) return;
+  const open = !!state.modal;
+  app.classList.toggle('p-modal-open', open);
+  app.classList.toggle('p-heavy-modal', open && ['settings', 'quality', 'input', 'audio', 'about'].includes(state.modal));
+}
+
+function openModal(kind) {
+  state.modal = kind;
+  if (kind === 'new_conn') state.addressError = '';
+  renderModal();
+}
+
+function closeModal() {
+  if (state.modal === 'pairing' && state.pairing.active && native()) {
+    native().cancelPairing();
+  }
+  state.modal = '';
+  syncModalClasses();
+  document.getElementById('p-overlay').style.display = 'none';
+}
+
+function closeModalBackdrop(e) {
+  if (e.target.id === 'p-overlay') closeModal();
+}
+
+function submitNewConn() {
+  const input = document.getElementById('new-conn-input');
+  const val = input ? input.value.trim() : state.addressInput.trim();
+  state.addressInput = val;
+  if (!val) {
+    state.addressError = '请输入 P2P 邀请链接、IP 地址或主机名';
+    renderModal();
+    return;
+  }
+  state.addressError = '';
+  closeModal();
+  if (native()) native().addManual(val);
+}
+
+function openAppsModal(uuid) {
+  const cached = state.appsCache[uuid];
+  const cachedItems = cached && Array.isArray(cached.items) ? cached.items : [];
+  state.apps = { loading: cachedItems.length === 0, error: '', items: cachedItems, search: '', uuid };
+  openModal('apps');
+  if (native() && native().loadApps) native().loadApps(uuid);
+}
+
+function matteAppResults() {
+  const d = state.devices.find(x => x.uuid === state.apps.uuid) || activeDevice();
+  const q = state.apps.search.trim().toLowerCase();
+  const others = state.apps.items.filter(a => !isDesktopApp(a));
+  const list = others.filter(a => !q || (a.name || '').toLowerCase().includes(q));
+  const running = runningAppFor(d);
+  const runningIdx = running ? state.apps.items.findIndex(a => a.id === running.id) : -1;
+  const runningHtml = running ? `
+    <div class="p-launcher-running">
+      <div class="p-launcher-running-meta">
+        <span class="p-dot online"></span>
+        <div style="min-width:0;">
+          <strong>${esc(running.name || '正在运行的会话')}</strong>
+          <small>远端会话运行中</small>
+        </div>
+      </div>
+      <div class="p-launcher-running-actions">
+        ${runningIdx >= 0
+          ? `<button class="p-btn p-primary p-mini-pill" type="button" data-act="launch-app" data-app-idx="${runningIdx}">恢复</button>`
+          : `<button class="p-btn p-primary p-mini-pill" type="button" data-act="modal-primary" data-uuid="${esc(state.apps.uuid)}">恢复</button>`}
+        <button class="p-btn p-danger p-mini-pill" type="button" data-act="quit-app" data-uuid="${esc(state.apps.uuid)}">结束</button>
+      </div>
+    </div>` : '';
+  const hasDesktop = state.apps.items.some(isDesktopApp);
+  const desktopHtml = hasDesktop ? `
+    <div class="p-modal-group">
+      <button class="p-list-item" type="button" data-act="modal-primary" data-uuid="${esc(state.apps.uuid)}">
+        ${ico('monitor', 19)}
+        <span><strong>完整桌面</strong><small>${esc(d && cleanRoute(d.activeAddress) ? cleanRoute(d.activeAddress) + ' · 直接进入电脑桌面' : '直接进入电脑完整桌面')}</small></span>
+        <span class="p-launcher-tag">推荐</span>
+      </button>
+    </div>` : '';
+  return `
+    ${runningHtml}
+    ${desktopHtml}
+    ${state.apps.loading ? `<div class="p-banner" style="margin-top:12px;">${ico('loader', 17, 'p-spinner')}<span>正在同步主机应用…</span></div>` : ''}
+    ${state.apps.error ? `<div class="p-banner p-error" style="margin-top:12px;">${ico('alert', 17)}<span>${esc(state.apps.error)}</span></div>` : ''}
+    ${others.length ? `
+      <div class="p-app-section-label"><span>其他已发布应用</span><span>${list.length}</span></div>
+      ${list.length ? `
+        <div class="p-app-grid">
+          ${list.map(a => {
+            const idx = state.apps.items.indexOf(a);
+            const isRunning = !!running && running.id === a.id;
+            return `
+              <button class="p-app-chip ${isRunning ? 'is-running' : ''}" type="button" data-act="launch-app" data-app-idx="${idx}">
+                <span class="p-app-chip-ico">${ico(appIconName(a, isRunning), 17)}</span>
+                <span class="p-app-chip-text">
+                  <strong>${esc(a.name)}</strong>
+                  <small>${isRunning ? '正在运行 · 恢复' : '直接启动'}</small>
+                </span>
+              </button>`;
+          }).join('')}
+        </div>` : '<p class="p-note">没有匹配的应用。</p>'}` : (!state.apps.loading && !state.apps.error ? (hasDesktop ? '<p class="p-note">当前仅显示完整桌面。</p>' : '<p class="p-note">当前没有可显示的已发布应用。</p>') : '')}
+  `;
+}
+
+function updateMatteAppResults() {
+  const results = document.getElementById('matte-app-results');
+  if (results) results.innerHTML = matteAppResults();
+  else if (state.modal === 'apps') renderModal();
+}
+
+function setPref(key, val) {
+  if (native()) native().setPref(key, String(val));
+  loadSettingsFromNative();
+  renderModal();
+}
+
+function saveRemark() {
+  const el = document.getElementById('remark-input');
+  const val = el ? el.value : '';
+  if (native()) native().setRemark(state.actionUuid, val);
+  openModal('device_actions');
+  showToast('备注已更新');
+}
+
+function submitAccessPassword() {
+  const el = document.getElementById('access-pwd-input');
+  const pwd = el ? el.value : '';
+  state.pairing.busy = true;
+  state.pairing.error = '';
+  renderModal();
+  if (native()) native().submitAccessPassword(pwd);
+}
+
+function requestOwnerApproval() {
+  state.pairing.busy = true;
+  state.pairing.error = '';
+  renderModal();
+  if (native()) native().requestOwnerApproval();
+}
+
+function renderModal() {
+  const overlay = document.getElementById('p-overlay');
+  const modal = document.getElementById('p-modal');
+  syncModalClasses();
+  if (!state.modal) {
+    overlay.style.display = 'none';
+    return;
+  }
+  overlay.style.display = 'flex';
+  const d = state.devices.find(x => x.uuid === state.actionUuid) || activeDevice();
+
+  if (state.modal === 'new_conn') {
+    modal.innerHTML = `
+      <div class="p-modal-head">
+        <h2>新建连接</h2>
+        <button class="p-icon-button" type="button" onclick="closeModal()">${ico('x', 19)}</button>
+      </div>
+      <div class="p-modal-body">
+        <label class="p-form-label" for="new-conn-input">邀请链接、IP 或主机名</label>
+        <input id="new-conn-input" class="p-field" placeholder="例如 192.168.1.26 或 https://..." value="${esc(state.addressInput)}" onkeydown="if(event.key==='Enter')submitNewConn()">
+        ${state.addressError ? `<div class="p-form-error">${esc(state.addressError)}</div>` : ''}
+        <button class="p-btn p-primary p-wide" type="button" onclick="submitNewConn()">继续</button>
+        <div class="p-divider-label">或</div>
+        <div class="p-modal-group">
+          <button class="p-list-item" type="button" onclick="triggerScanQr()">
+            ${ico('qr', 19)}
+            <span><strong>扫描二维码</strong><small>支持摄像头扫码或从相册选择二维码图片</small></span>
+            ${ico('chevronRight', 17)}
+          </button>
+          <button class="p-list-item" type="button" onclick="openModal('discovering'); if(native()) native().refreshDiscovery();">
+            ${ico('radar', 19)}
+            <span><strong>发现附近的电脑</strong><small>搜索同一局域网下的 PiuLink Host</small></span>
+            ${ico('chevronRight', 17)}
+          </button>
+          <button class="p-list-item" type="button" onclick="closeModal(); if(native()) native().openHistory();">
+            ${ico('clock', 19)}
+            <span><strong>连接历史与路线</strong><small>查看并选择已保存的直连或 P2P 路线</small></span>
+            ${ico('chevronRight', 17)}
+          </button>
+          <button class="p-list-item" type="button" onclick="closeModal(); if(native()) native().openTailscale();">
+            ${ico('globe', 19)}
+            <span><strong>打开 Tailscale</strong><small>通过私有虚拟网络访问远端主机</small></span>
+            ${ico('chevronRight', 17)}
+          </button>
+          <button class="p-list-item" type="button" onclick="closeModal(); if(native()) native().openSetupWizard();">
+            ${ico('shield', 19)}
+            <span><strong>三步连接向导</strong><small>手把手完成电脑端准备与首次配对</small></span>
+            ${ico('chevronRight', 17)}
+          </button>
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (state.modal === 'discovering') {
+    const online = state.devices.filter(x => x.online);
+    modal.innerHTML = `
+      <div class="p-modal-head">
+        <h2>发现附近的电脑</h2>
+        <button class="p-icon-button" type="button" onclick="closeModal()">${ico('x', 19)}</button>
+      </div>
+      <div class="p-modal-body">
+        <div class="p-banner">${ico('loader', 17, 'p-spinner')}<span>正在通过 mDNS 探测局域网主机…</span></div>
+        ${online.length ? `<div class="p-modal-group">${online.map(x => `
+          <button class="p-list-item" type="button" data-act="discover-connect" data-uuid="${esc(x.uuid)}">
+            ${ico('monitor', 19)}
+            <span><strong>${esc(x.remark || x.name)}</strong><small>${esc(cleanRoute(x.activeAddress) || '局域网')}</small></span>
+            ${ico('chevronRight', 17)}
+          </button>`).join('')}</div>` : '<p class="p-note">若未自动发现，请确认手机与电脑在同一局域网，或返回选择「扫描二维码」。</p>'}
+      </div>
+      <div class="p-modal-foot">
+        <button class="p-btn p-secondary" type="button" onclick="openModal('new_conn')">返回</button>
+      </div>`;
+    return;
+  }
+
+  if (state.modal === 'pairing') {
+    const p = state.pairing;
+    modal.innerHTML = `
+      <div class="p-modal-head">
+        <h2>${esc(p.title || '设备访问授权')}</h2>
+        <button class="p-icon-button" type="button" onclick="closeModal()">${ico('x', 19)}</button>
+      </div>
+      <div class="p-modal-body">
+        <p>${esc(p.message || '输入被控端设置的安全密码，或在电脑端点击确认授权：')}</p>
+        <label class="p-form-label" for="access-pwd-input">安全密码</label>
+        <input id="access-pwd-input" type="password" class="p-field" placeholder="输入安全密码" onkeydown="if(event.key==='Enter')submitAccessPassword()">
+        ${p.error ? `<div class="p-form-error">${esc(p.error)}</div>` : ''}
+        <button class="p-btn p-primary p-wide" type="button" onclick="submitAccessPassword()" ${p.busy ? 'disabled' : ''}>
+          ${p.busy ? ico('loader', 17, 'p-spinner') : ico('key', 17)}<span>验证密码并连接</span>
+        </button>
+        <div class="p-divider-label">或者</div>
+        <button class="p-btn p-secondary p-wide" type="button" onclick="requestOwnerApproval()" ${p.busy ? 'disabled' : ''}>
+          ${ico('check', 17)}<span>请求电脑端点击确认</span>
+        </button>
+      </div>`;
+    return;
+  }
+
+  if (state.modal === 'device_actions' && d) {
+    modal.innerHTML = `
+      <div class="p-modal-head">
+        <h2>${esc(d.remark || d.name)}</h2>
+        <button class="p-icon-button" type="button" onclick="closeModal()">${ico('x', 19)}</button>
+      </div>
+      <div class="p-modal-body">
+        <div class="p-modal-group">
+          <button class="p-list-item" type="button" data-act="modal-primary" data-uuid="${esc(d.uuid)}">
+            ${ico('monitor', 19)}<span><strong>进入桌面</strong><small>${esc(cleanRoute(d.activeAddress) || '自动探测最优路线')}</small></span>${ico('chevronRight', 17)}
+          </button>
+          <button class="p-list-item" type="button" data-act="open-apps" data-uuid="${esc(d.uuid)}">
+            ${ico('grid', 19)}<span><strong>选择启动目标</strong><small>切换桌面或其他已发布应用</small></span>${ico('chevronRight', 17)}
+          </button>
+          ${d.hasInvite ? `
+          <button class="p-list-item" type="button" data-act="connect-p2p" data-uuid="${esc(d.uuid)}">
+            ${ico('radar', 19)}<span><strong>仅用 P2P 邀请重连</strong><small>跳过局域网探测，直接建立 P2P 隧道</small></span>${ico('chevronRight', 17)}
+          </button>` : ''}
+          <button class="p-list-item" type="button" data-act="open-routes" data-uuid="${esc(d.uuid)}">
+            ${ico('clock', 19)}<span><strong>连接路线选择</strong><small>手动切换直连地址、Tailscale 或历史路线</small></span>${ico('chevronRight', 17)}
+          </button>
+          <button class="p-list-item" type="button" data-act="open-remark" data-uuid="${esc(d.uuid)}">
+            ${ico('settings2', 19)}<span><strong>修改设备备注</strong><small>${esc(d.remark ? '当前备注：' + d.remark : '为设备设置便于识别的名称')}</small></span>${ico('chevronRight', 17)}
+          </button>
+        </div>
+        <div class="p-modal-group">
+          <button class="p-list-item" type="button" data-act="wake" data-uuid="${esc(d.uuid)}">
+            ${ico('power', 19)}<span><strong>网络唤醒 (WOL)</strong><small>发送局域网魔术包唤醒睡眠主机</small></span>${ico('chevronRight', 17)}
+          </button>
+          <button class="p-list-item" type="button" data-act="ssh" data-uuid="${esc(d.uuid)}">
+            ${ico('terminal', 19)}<span><strong>SSH 终端</strong><small>打开交互式远程命令终端</small></span>${ico('chevronRight', 17)}
+          </button>
+          <button class="p-list-item" type="button" data-act="send-file" data-uuid="${esc(d.uuid)}">
+            ${ico('send', 19)}<span><strong>发送文件到电脑</strong><small>通过加密通道高速发送本地文件</small></span>${ico('chevronRight', 17)}
+          </button>
+          <button class="p-list-item" type="button" data-act="assistant" data-uuid="${esc(d.uuid)}">
+            ${ico('alert', 19)}<span><strong>连接诊断助手</strong><small>排查端口、配对状态或网络连通性</small></span>${ico('chevronRight', 17)}
+          </button>
+          ${d.runningGameId && d.runningGameId !== 0 ? `
+          <button class="p-list-item" type="button" data-act="quit-app" data-uuid="${esc(d.uuid)}">
+            ${ico('power', 19)}<span><strong>退出正在运行的应用</strong><small>结束当前远端挂起会话</small></span>${ico('chevronRight', 17)}
+          </button>` : ''}
+        </div>
+        <button class="p-list-item is-danger" type="button" data-act="open-confirm-remove" data-uuid="${esc(d.uuid)}">
+          ${ico('trash', 19)}<span><strong>移除设备</strong><small>从本地列表删除该主机及配对记录</small></span>
+        </button>
+      </div>`;
+    return;
+  }
+
+  if (state.modal === 'edit_remark' && d) {
+    modal.innerHTML = `
+      <div class="p-modal-head">
+        <h2>设备备注</h2>
+        <button class="p-icon-button" type="button" onclick="openModal('device_actions')">${ico('x', 19)}</button>
+      </div>
+      <div class="p-modal-body">
+        <label class="p-form-label" for="remark-input">显示名称</label>
+        <input id="remark-input" class="p-field" placeholder="${esc(d.name)}" value="${esc(state.remarkInput)}" maxlength="40" onkeydown="if(event.key==='Enter')saveRemark()">
+        <p class="p-note">留空将恢复显示主机原始名称（${esc(d.name)}）。</p>
+      </div>
+      <div class="p-modal-foot">
+        <button class="p-btn p-secondary" type="button" onclick="openModal('device_actions')">取消</button>
+        <button class="p-btn p-primary" type="button" onclick="saveRemark()">保存</button>
+      </div>`;
+    return;
+  }
+
+  if (state.modal === 'confirm_remove' && d) {
+    modal.innerHTML = `
+      <div class="p-modal-head">
+        <h2>移除设备</h2>
+        <button class="p-icon-button" type="button" onclick="openModal('device_actions')">${ico('x', 19)}</button>
+      </div>
+      <div class="p-modal-body">
+        <p>确定要移除 <strong>${esc(d.remark || d.name)}</strong> 吗？后续需要重新配对才能串流。</p>
+      </div>
+      <div class="p-modal-foot">
+        <button class="p-btn p-secondary" type="button" onclick="openModal('device_actions')">取消</button>
+        <button class="p-btn p-danger" type="button" data-act="confirm-remove" data-uuid="${esc(d.uuid)}">确认移除</button>
+      </div>`;
+    return;
+  }
+
+  if (state.modal === 'apps') {
+    const targetDev = state.devices.find(x => x.uuid === state.apps.uuid) || activeDevice();
+    const otherCount = state.apps.items.filter(a => !isDesktopApp(a)).length;
+    modal.innerHTML = `
+      <div class="p-modal-head">
+        <h2>${esc(targetDev ? (targetDev.remark || targetDev.name || '启动目标') : '启动目标')}</h2>
+        <button class="p-icon-button" type="button" onclick="closeModal()">${ico('x', 19)}</button>
+      </div>
+      <div class="p-modal-body">
+        ${otherCount > 6 ? `<input class="p-field" style="margin-bottom:12px;" placeholder="搜索应用…" value="${esc(state.apps.search)}" oninput="state.apps.search=this.value; updateMatteAppResults();">` : ''}
+        <div id="matte-app-results" aria-live="polite">${matteAppResults()}</div>
+      </div>`;
+    return;
+  }
+
+  if (state.modal === 'settings') {
+    const s = state.settings;
+    modal.innerHTML = `
+      <div class="p-modal-head">
+        <h2>设置</h2>
+        <button class="p-icon-button" type="button" onclick="closeModal()">${ico('x', 19)}</button>
+      </div>
+      <div class="p-modal-body">
+        <div class="p-modal-group">
+          <button class="p-list-item" type="button" onclick="openModal('quality')">
+            ${ico('sliders', 19)}
+            <span><strong>画面与流畅度</strong><small>${esc(s.resolution)} · ${esc(s.fps)} FPS · ${Math.round(s.bitrateKbps/1000)} Mbps</small></span>
+            ${ico('chevronRight', 17)}
+          </button>
+          <button class="p-list-item" type="button" onclick="openModal('input')">
+            ${ico('mouse', 19)}
+            <span><strong>输入与光标</strong><small>${s.trackpad ? '触控板相对指针' : '直接触屏'} · ${s.localCursor ? '本地光标开' : '本地光标关'}</small></span>
+            ${ico('chevronRight', 17)}
+          </button>
+          <button class="p-list-item" type="button" onclick="openModal('audio')">
+            ${ico('volume', 19)}
+            <span><strong>声音与超级屏</strong><small>${s.smartDisplay ? '智能超级屏开' : '使用主机当前屏'} · ${s.hostAudio ? '电脑端同步发声' : '仅设备发声'}</small></span>
+            ${ico('chevronRight', 17)}
+          </button>
+        </div>
+        <div class="p-modal-group">
+          <div class="p-setting-row">
+            <div><div>外观主题</div><small>支持浅色、深色或跟随系统</small></div>
+            <select onchange="setMobileTheme(this.value)">
+              <option value="light" ${getMobileTheme()==='light'?'selected':''}>浅色</option>
+              <option value="dark" ${getMobileTheme()==='dark'?'selected':''}>深色</option>
+              <option value="system" ${getMobileTheme()==='system'?'selected':''}>跟随系统</option>
+            </select>
+          </div>
+          <div class="p-setting-row">
+            <div><div>透明效果</div><small>关闭后使用更实的雾面底色</small></div>
+            <input class="p-switch" type="checkbox" ${s.transparent ? 'checked' : ''} onchange="setPref('matte_transparent', this.checked)">
+          </div>
+          <div class="p-setting-row">
+            <div><div>减少动态效果</div><small>减弱位移与缩放过渡</small></div>
+            <input class="p-switch" type="checkbox" ${s.reducedMotion ? 'checked' : ''} onchange="setPref('matte_reduced_motion', this.checked)">
+          </div>
+        </div>
+        <div class="p-divider-label">高级网络端口（一般无需开启）</div>
+        <div class="p-modal-group">
+          ${(() => {
+            const draftEnabled = state.customPortDraftEnabled !== null ? state.customPortDraftEnabled : (s.customPort > 0);
+            const draftVal = state.customPortDraftValue || String(s.customPort > 0 ? s.customPort : (s.defaultPort || 48989));
+            return `
+          <div class="p-setting-row">
+            <div>
+              <div>使用自定义默认连接端口</div>
+              <small>未开启时默认使用 PiuLink 端口 ${s.defaultPort || 48989}</small>
+            </div>
+            <input class="p-switch" type="checkbox" ${draftEnabled ? 'checked' : ''} onchange="toggleCustomPort(this.checked)">
+          </div>
+          ${draftEnabled ? `
+          <div class="p-port-row" style="padding:4px 0 8px;">
+            <input id="custom-port-input" class="p-field" type="number" min="1024" max="65514" value="${esc(draftVal)}" oninput="state.customPortDraftValue=this.value">
+            <button class="p-btn p-secondary" type="button" onclick="saveCustomPort()">保存端口</button>
+          </div>` : ''}`;
+          })()}
+        </div>
+        <div class="p-divider-label">更多原生工具与设置</div>
+        <div class="p-modal-group">
+          <button class="p-list-item" type="button" onclick="closeModal(); if(native()) native().openFullSettings();">
+            ${ico('settings2', 19)}
+            <span><strong>全部高级串流与手柄设置</strong><small>完整 60+ 项编码、按键映射、虚拟手柄与无障碍设置</small></span>
+            ${ico('chevronRight', 17)}
+          </button>
+          <button class="p-list-item" type="button" onclick="closeModal(); if(native()) native().openUpdates();">
+            ${ico('arrowUpRight', 19)}
+            <span><strong>检查应用更新</strong><small>当前版本 v${esc(s.version)}</small></span>
+            ${ico('chevronRight', 17)}
+          </button>
+          <button class="p-list-item" type="button" onclick="closeModal(); if(native()) native().openLogs();">
+            ${ico('terminal', 19)}
+            <span><strong>查看与上传诊断日志</strong><small>排查连接问题并生成诊断报告</small></span>
+            ${ico('chevronRight', 17)}
+          </button>
+        </div>
+        <div class="p-divider-label">开源项目与交流反馈</div>
+        <div class="p-modal-group">
+          <button class="p-list-item" type="button" onclick="openUrl('${COMMUNITY_LINKS.github}')">
+            ${ico('star', 19)}
+            <span><strong>GitHub 开源主页</strong><small>github.com/ATIpiu/PiuLink-Community</small></span>
+            ${ico('arrowUpRight', 17)}
+          </button>
+          <button class="p-list-item" type="button" onclick="openUrl('${COMMUNITY_LINKS.community}')">
+            ${ico('send', 19)}
+            <span><strong>BUG 反馈与 QQ 交流群</strong><small>进入社区页获取交流群号与反馈指引</small></span>
+            ${ico('arrowUpRight', 17)}
+          </button>
+          <button class="p-list-item" type="button" onclick="openModal('about')">
+            ${ico('info', 19)}
+            <span><strong>关于 PiuLink · 开源与交流</strong><small>v${esc(s.version)} · ATIPiu Labs · 博客与创作者频道</small></span>
+            ${ico('chevronRight', 17)}
+          </button>
+        </div>
+      </div>
+      <div class="p-modal-foot">
+        <button class="p-btn p-primary" type="button" onclick="closeModal()">完成</button>
+      </div>`;
+    return;
+  }
+
+  if (state.modal === 'about') {
+    const s = state.settings;
+    modal.innerHTML = `
+      <div class="p-modal-head">
+        <h2>关于 PiuLink · 开源与交流</h2>
+        <button class="p-icon-button" type="button" onclick="closeModal()">${ico('x', 19)}</button>
+      </div>
+      <div class="p-modal-body">
+        <div class="p-about-card">
+          <div class="p-about-badge">${PIULINK_MARK}</div>
+          <div>
+            <div class="p-about-title">PiuLink</div>
+            <div class="p-about-meta">v${esc(s.version)} · ATIPiu Labs</div>
+            <div class="p-about-meta">跨平台低延迟远程桌面与游戏串流</div>
+          </div>
+        </div>
+        <div class="p-modal-group">
+          <button class="p-list-item" type="button" onclick="openUrl('${COMMUNITY_LINKS.github}')">
+            ${ico('star', 19)}
+            <span><strong>⭐ GitHub 开源主页</strong><small>查看源码、版本发布与技术文档</small></span>
+            ${ico('arrowUpRight', 17)}
+          </button>
+          <button class="p-list-item" type="button" onclick="openUrl('${COMMUNITY_LINKS.community}')">
+            ${ico('send', 19)}
+            <span><strong>💬 BUG 反馈与 QQ 交流群</strong><small>使用交流、版本通知与问题排查</small></span>
+            ${ico('arrowUpRight', 17)}
+          </button>
+          <button class="p-list-item" type="button" onclick="openUrl('${COMMUNITY_LINKS.issue}')">
+            ${ico('alert', 19)}
+            <span><strong>🐛 提交 GitHub Issue</strong><small>上报崩溃、兼容性问题或功能建议</small></span>
+            ${ico('arrowUpRight', 17)}
+          </button>
+        </div>
+        <div class="p-divider-label">作者主页与社交媒体</div>
+        <div class="p-social-grid">
+          <button class="p-social-pill" type="button" onclick="openUrl('${COMMUNITY_LINKS.blog}')">
+            <span><strong>个人博客</strong><small>blog.atipiu.org</small></span>
+            ${ico('arrowUpRight', 16)}
+          </button>
+          <button class="p-social-pill" type="button" onclick="openUrl('${COMMUNITY_LINKS.bilibili}')">
+            <span><strong>哔哩哔哩</strong><small>@ATIPIU</small></span>
+            ${ico('arrowUpRight', 16)}
+          </button>
+          <button class="p-social-pill" type="button" onclick="openUrl('${COMMUNITY_LINKS.xiaohongshu}')">
+            <span><strong>小红书</strong><small>创作者主页</small></span>
+            ${ico('arrowUpRight', 16)}
+          </button>
+          <button class="p-social-pill" type="button" onclick="openUrl('${COMMUNITY_LINKS.douyin}')">
+            <span><strong>抖音</strong><small>创作者主页</small></span>
+            ${ico('arrowUpRight', 16)}
+          </button>
+        </div>
+      </div>
+      <div class="p-modal-foot">
+        <button class="p-btn p-primary" type="button" onclick="closeModal()">完成</button>
+      </div>`;
+    return;
+  }
+
+  if (state.modal === 'quality') {
+    const s = state.settings;
+    const mbps = Math.max(1, Math.round(s.bitrateKbps / 1000));
+    modal.innerHTML = `
+      <div class="p-modal-head">
+        <h2>画面与流畅度</h2>
+        <button class="p-icon-button" type="button" onclick="openModal('settings')">${ico('x', 19)}</button>
+      </div>
+      <div class="p-modal-body">
+        <div class="p-modal-group">
+          <div class="p-setting-row">
+            <div><div>目标分辨率</div></div>
+            <select onchange="setPref('list_resolution', this.value)">
+              ${['1280x720','1920x1080','2560x1440','3840x2160'].map(v => `<option value="${v}" ${s.resolution===v?'selected':''}>${v}</option>`).join('')}
+            </select>
+          </div>
+          <div class="p-setting-row">
+            <div><div>帧率</div></div>
+            <select onchange="setPref('list_fps', this.value)">
+              ${['30','60','90','120'].map(v => `<option value="${v}" ${s.fps===v?'selected':''}>${v} FPS</option>`).join('')}
+            </select>
+          </div>
+          <div class="p-setting-row">
+            <div><div>编码格式</div></div>
+            <select onchange="setPref('video_format', this.value)">
+              <option value="auto" ${s.videoFormat==='auto'?'selected':''}>自动</option>
+              <option value="forceav1" ${s.videoFormat==='forceav1'?'selected':''}>AV1</option>
+              <option value="forceh265" ${s.videoFormat==='forceh265'?'selected':''}>HEVC (H.265)</option>
+              <option value="neverh265" ${s.videoFormat==='neverh265'?'selected':''}>H.264</option>
+            </select>
+          </div>
+          <div class="p-setting-row">
+            <div><div>动态自适应码率</div><small>随网络抖动自动调整传输码率</small></div>
+            <input class="p-switch" type="checkbox" ${s.autoBitrate ? 'checked' : ''} onchange="setPref('checkbox_auto_bitrate', this.checked)">
+          </div>
+          <div style="padding:12px 0;border-bottom:1px solid var(--line);">
+            <div style="display:flex;justify-content:space-between;"><span>码率上限</span><strong>${mbps} Mbps</strong></div>
+            <input class="p-range" type="range" min="2" max="150" value="${mbps}" onchange="setPref('seekbar_bitrate_kbps', Number(this.value)*1000)">
+          </div>
+          <div class="p-setting-row">
+            <div><div>启用 HDR</div><small>需要显示器与编码器支持</small></div>
+            <input class="p-switch" type="checkbox" ${s.hdr ? 'checked' : ''} onchange="setPref('checkbox_enable_hdr', this.checked)">
+          </div>
+        </div>
+      </div>
+      <div class="p-modal-foot">
+        <button class="p-btn p-primary" type="button" onclick="openModal('settings')">返回设置</button>
+      </div>`;
+    return;
+  }
+
+  if (state.modal === 'input') {
+    const s = state.settings;
+    modal.innerHTML = `
+      <div class="p-modal-head">
+        <h2>输入与光标</h2>
+        <button class="p-icon-button" type="button" onclick="openModal('settings')">${ico('x', 19)}</button>
+      </div>
+      <div class="p-modal-body">
+        <div class="p-modal-group">
+          <div class="p-setting-row">
+            <div><div>触控板相对指针</div><small>像笔记本触控板一样移动光标</small></div>
+            <input class="p-switch" type="checkbox" ${s.trackpad ? 'checked' : ''} onchange="setPref('checkbox_touchscreen_trackpad', this.checked)">
+          </div>
+          <div class="p-setting-row">
+            <div><div>绝对鼠标模式</div><small>适合远程桌面精确点击</small></div>
+            <input class="p-switch" type="checkbox" ${s.absMouse ? 'checked' : ''} onchange="setPref('checkbox_absolute_mouse_mode', this.checked)">
+          </div>
+          <div class="p-setting-row">
+            <div><div>本地硬件光标叠加</div><small>减少弱网环境下的指针拖影感</small></div>
+            <input class="p-switch" type="checkbox" ${s.localCursor ? 'checked' : ''} onchange="setPref('checkbox_local_cursor', this.checked)">
+          </div>
+        </div>
+      </div>
+      <div class="p-modal-foot">
+        <button class="p-btn p-primary" type="button" onclick="openModal('settings')">返回设置</button>
+      </div>`;
+    return;
+  }
+
+  if (state.modal === 'audio') {
+    const s = state.settings;
+    modal.innerHTML = `
+      <div class="p-modal-head">
+        <h2>声音与超级屏</h2>
+        <button class="p-icon-button" type="button" onclick="openModal('settings')">${ico('x', 19)}</button>
+      </div>
+      <div class="p-modal-body">
+        <div class="p-modal-group">
+          <div class="p-setting-row">
+            <div><div>智能显示 / 虚拟超级屏</div><small>自动匹配客户端比例并隔离隐私桌面</small></div>
+            <input class="p-switch" type="checkbox" ${s.smartDisplay ? 'checked' : ''} onchange="setPref('checkbox_smart_display', this.checked)">
+          </div>
+          <div class="p-setting-row">
+            <div><div>在被控端同时播放声音</div><small>串流期间电脑扬声器保持出声</small></div>
+            <input class="p-switch" type="checkbox" ${s.hostAudio ? 'checked' : ''} onchange="setPref('checkbox_host_audio', this.checked)">
+          </div>
+          <div class="p-setting-row">
+            <div><div>实时性能浮层</div><small>在串流画面展示帧率、解码耗时与丢包</small></div>
+            <input class="p-switch" type="checkbox" ${s.perfOverlay ? 'checked' : ''} onchange="setPref('checkbox_enable_perf_overlay', this.checked)">
+          </div>
+        </div>
+      </div>
+      <div class="p-modal-foot">
+        <button class="p-btn p-primary" type="button" onclick="openModal('settings')">返回设置</button>
+      </div>`;
+  }
+}
+
+document.addEventListener('click', function (e) {
+  const el = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
+  if (!el) return;
+  const act = el.getAttribute('data-act');
+  const uuid = el.getAttribute('data-uuid') || '';
+  if (act === 'select-connect') { selectAndConnect(uuid); }
+  else if (act === 'discover-connect') { closeModal(); selectAndConnect(uuid); }
+  else if (act === 'primary-action') { primaryAction(uuid); }
+  else if (act === 'modal-primary') { closeModal(); primaryAction(uuid); }
+  else if (act === 'device-actions') { openDeviceActions(uuid); }
+  else if (act === 'open-apps') { openAppsModal(uuid); }
+  else if (act === 'connect-p2p') { closeModal(); if (native()) native().connectDesktop(uuid, true); }
+  else if (act === 'open-routes') { closeModal(); if (native()) native().openDeviceRoutes(uuid); }
+  else if (act === 'open-remark') {
+    const dev = state.devices.find(x => x.uuid === uuid);
+    state.remarkInput = dev && dev.remark ? dev.remark : '';
+    openModal('edit_remark');
+  }
+  else if (act === 'wake') { closeModal(); if (native()) native().wakeComputer(uuid); }
+  else if (act === 'ssh') { closeModal(); if (native()) native().openSsh(uuid); }
+  else if (act === 'send-file') { closeModal(); if (native()) native().sendFile(uuid); }
+  else if (act === 'assistant') { closeModal(); if (native()) native().openAssistant(uuid); }
+  else if (act === 'quit-app') { closeModal(); if (native()) native().quitRunningApp(uuid); }
+  else if (act === 'open-confirm-remove') { state.actionUuid = uuid; openModal('confirm_remove'); }
+  else if (act === 'confirm-remove') {
+    const targetLower = (uuid || '').toLowerCase();
+    state.devices = state.devices.filter(x => !x.uuid || x.uuid.toLowerCase() !== targetLower);
+    if ((state.selectedUuid || '').toLowerCase() === targetLower) {
+      state.selectedUuid = state.devices.length ? state.devices[0].uuid : '';
+    }
+    if ((state.actionUuid || '').toLowerCase() === targetLower) {
+      state.actionUuid = '';
+    }
+    closeModal();
+    renderHome();
+    if (native()) native().removeComputer(uuid);
+  }
+  else if (act === 'launch-app') {
+    const idx = parseInt(el.getAttribute('data-app-idx') || '-1', 10);
+    const app = idx >= 0 ? state.apps.items[idx] : null;
+    if (app && native()) {
+      closeModal();
+      native().launchApp(state.apps.uuid, app.id, app.name || '', !!app.hdr);
+    }
+  }
+});
+
+document.getElementById('brand-logo').innerHTML = PIULINK_MARK;
+document.getElementById('ico-top-plus').innerHTML = ico('plus', 17);
+document.getElementById('ico-top-settings').innerHTML = ico('sliders', 17);
+loadSettingsFromNative();
+applyThemeFlags();
+renderHome();
+</script>
+</body>
+</html>

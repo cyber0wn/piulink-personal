@@ -1,0 +1,38 @@
+<resources>
+    <string name="edit_key_mapping">键盘按键映射</string>
+    <string name="edit_key_mapping_help">选择按下本地键时，远端电脑收到哪个键。</string>
+    <string name="edit_shortcuts">自定义快捷键</string>
+    <string name="edit_shortcuts_help">替换底部快捷栏和侧栏按钮发送的组合键。</string>
+    <string name="edit_button">快捷栏按钮</string>
+    <string name="edit_local_key">本地按键</string>
+    <string name="edit_remote_key">远端按键</string>
+    <string name="edit_restore_key">恢复此项</string>
+    <string-array name="edit_chord_names">
+        <item>复制</item>
+        <item>粘贴</item>
+        <item>下一个窗口</item>
+        <item>下一个标签页</item>
+        <item>关闭窗口</item>
+        <item>撤销</item>
+        <item>全选</item>
+        <item>剪切</item>
+        <item>查找</item>
+        <item>保存</item>
+        <item>退出</item>
+        <item>上一个窗口</item>
+        <item>任务视图</item>
+        <item>显示桌面</item>
+        <item>任务管理器</item>
+    </string-array>
+    <string name="mapping_add">新增映射</string>
+    <string name="mapping_edit">编辑映射</string>
+    <string name="mapping_save">保存</string>
+    <string name="mapping_remove">删除映射</string>
+    <string name="mapping_empty">还没有映射。点「新增映射」选择本地和远端按键。</string>
+    <string name="mapping_search">搜索按键，如 A 或 Numpad</string>
+    <string name="mapping_choose_key">选择按键</string>
+    <string name="mapping_choose_both">请选择本地按键和远端按键。</string>
+    <string name="mapping_same_key">本地按键和远端按键应不同。</string>
+    <string name="mapping_already_set">这个本地按键已配置映射，请编辑列表中的对应项。</string>
+    <string name="mapping_row_description">%1$s 发送 %2$s</string>
+</resources>

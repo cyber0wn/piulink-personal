@@ -1,0 +1,27 @@
+<resources>
+    <string name="lunar_desktop">桌面</string>
+    <string name="lunar_library_tools">搜索和筛选应用</string>
+    <string name="lunar_muted">已静音</string>
+    <string name="lunar_live_mic">麦克风已开</string>
+    <string name="settings_display_group">画面与超级屏幕</string>
+    <string name="settings_quality">帧率与码率</string>
+    <string name="settings_quality_auto">自动码率</string>
+    <string name="settings_quality_manual">%1$s Mbps</string>
+    <string name="settings_sound">音频与麦克风</string>
+    <string name="settings_touch">触控与双指手势</string>
+    <string name="settings_touch_trackpad">触控板模式</string>
+    <string name="settings_touch_direct">直接触控</string>
+    <string name="settings_devices_group">键鼠与手柄</string>
+    <string name="settings_client_group">主机、网络与更新</string>
+    <string name="settings_hardware_pad">外接手柄</string>
+    <string name="settings_overlay_pad">屏幕手柄</string>
+    <string name="settings_host_label">主机与远端播放</string>
+    <string name="settings_appearance">界面外观与画中画</string>
+    <string name="settings_advanced_label">编码、HDR 与超级屏幕</string>
+    <string name="settings_connection_guide">连接指南</string>
+    <string name="settings_on_state">已开启</string>
+    <string name="settings_off_state">已关闭</string>
+    <string name="settings_detail_display_hint">显示器、超级屏幕、分辨率和刷新率可在串流内的「屏幕设置」随时调整。</string>
+    <string name="settings_quality_fixed">固定码率</string>
+    <string name="settings_chip_smart_res">自适应分辨率</string>
+</resources>

@@ -1,0 +1,54 @@
+diff --git a/app/streaming/video/ffmpeg.cpp b/app/streaming/video/ffmpeg.cpp
+--- a/app/streaming/video/ffmpeg.cpp
++++ b/app/streaming/video/ffmpeg.cpp
+@@ -1404,6 +1404,7 @@
+     bool initialize(PDECODER_PARAMETERS params) override
+     {
+         m_Hdr = params->videoFormat == VIDEO_FORMAT_H265_MAIN10 || params->videoFormat == VIDEO_FORMAT_H265_REXT10_444;
++        m_Av1Main8 = params->videoFormat == VIDEO_FORMAT_AV1_MAIN8;
+         if (params->videoFormat == VIDEO_FORMAT_H265_REXT8_444) m_Yuv444BitDepth = 8;
+         if (params->videoFormat == VIDEO_FORMAT_H265_REXT10_444) m_Yuv444BitDepth = 10;
+         return true;
+@@ -1441,6 +1442,15 @@
+             std::fputs("PIULINK_TEST_HEADLESS_YUV444_FRAME_DECODED\n", stdout);
+             std::fflush(stdout);
+         }
++
++        static SDL_atomic_t av1Reported = {};
++        if (m_Av1Main8 && frame->format == AV_PIX_FMT_YUV420P &&
++                frame->data[1] && frame->data[2] && frame->linesize[0] >= frame->width &&
++                frame->linesize[1] >= frame->width / 2 && frame->linesize[2] >= frame->width / 2 &&
++                SDL_AtomicCAS(&av1Reported, 0, 1)) {
++            std::fputs("PIULINK_TEST_HEADLESS_AV1_FRAME_DECODED\n", stdout);
++            std::fflush(stdout);
++        }
+     }
+
+ private:
+@@ -1462,6 +1472,7 @@
+     }
+
+     bool m_Hdr = false;
++    bool m_Av1Main8 = false;
+     int m_Yuv444BitDepth = 0;
+ };
+ }
+@@ -1473,8 +1484,16 @@
+         const bool main10 = params->videoFormat == VIDEO_FORMAT_H265_MAIN10;
+         const bool rext8 = params->videoFormat == VIDEO_FORMAT_H265_REXT8_444;
+         const bool rext10 = params->videoFormat == VIDEO_FORMAT_H265_REXT10_444;
+-        const auto codecId = params->videoFormat == VIDEO_FORMAT_H264 ? AV_CODEC_ID_H264 :
+-            (params->videoFormat == VIDEO_FORMAT_H265 || main10 || rext8 || rext10) ? AV_CODEC_ID_HEVC : AV_CODEC_ID_NONE;
++        AVCodecID codecId;
++        switch (params->videoFormat) {
++        case VIDEO_FORMAT_H264: codecId = AV_CODEC_ID_H264; break;
++        case VIDEO_FORMAT_H265:
++        case VIDEO_FORMAT_H265_MAIN10:
++        case VIDEO_FORMAT_H265_REXT8_444:
++        case VIDEO_FORMAT_H265_REXT10_444: codecId = AV_CODEC_ID_HEVC; break;
++        case VIDEO_FORMAT_AV1_MAIN8: codecId = AV_CODEC_ID_AV1; break;
++        default: return false;
++        }
+         const auto pixelFormat = rext10 ? AV_PIX_FMT_YUV444P10 : rext8 ? AV_PIX_FMT_YUV444P :
+             main10 ? AV_PIX_FMT_YUV420P10 : AV_PIX_FMT_YUV420P;
+         const AVCodec* codec = avcodec_find_decoder(codecId);

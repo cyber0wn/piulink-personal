@@ -1,0 +1,9 @@
+piulink-web-host Third-Party Notices
+
+This Rust binary incorporates open-source crates licensed under MIT and/or Apache-2.0:
+- webrtc-rs (webrtc, webrtc-ice, webrtc-dtls, webrtc-sctp, webrtc-srtp, interceptor, rtp, sdp): MIT OR Apache-2.0
+- tokio: MIT
+- image: MIT OR Apache-2.0
+- ureq / rustls / ring: MIT / Apache-2.0 / ISC
+- serde / serde_json: MIT OR Apache-2.0
+- windows-sys: MIT OR Apache-2.0

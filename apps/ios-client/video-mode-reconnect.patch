@@ -1,0 +1,190 @@
+diff --git a/Limelight/ViewControllers/MainFrameViewController.m b/Limelight/ViewControllers/MainFrameViewController.m
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -43,6 +43,12 @@
+ 
+ #include <Limelight.h>
+ 
++#if !TARGET_OS_TV
++@interface StreamFrameViewController (PLVideoModeNavigation)
++- (void)returnToMainFrame;
++@end
++#endif
++
+ @implementation MainFrameViewController {
+     NSOperationQueue* _opQueue;
+     TemporaryHost* _selectedHost;
+@@ -59,6 +65,7 @@
+     NSTimeInterval _grantTime;
+     BOOL _awaitingAccess;
+     BOOL _plLoadingHostDisplays;
++    void (^_plRestartStream)(void);
+     UIView *_plHome;
+     UIStackView *_plHostCards, *_plHomeLayout, *_plHomeTabs;
+     UIView *_plTabSpacer;
+@@ -720,7 +727,11 @@
+     [self performSegueWithIdentifier:@"createStreamFrame" sender:nil];
+ }
+ 
+-- (void) prepareToStreamApp:(TemporaryApp *)app {
++- (void)prepareToStreamApp:(TemporaryApp *)app {
++    [self prepareToStreamApp:app width:0 height:0 frameRate:0];
++}
++
++- (void)prepareToStreamApp:(TemporaryApp *)app width:(int)width height:(int)height frameRate:(int)frameRate {
+     _streamConfig = [[StreamConfiguration alloc] init];
+     _streamConfig.host = app.host.activeAddress;
+     _streamConfig.httpsPort = app.host.httpsPort;
+@@ -736,7 +747,7 @@
+     DataManager* dataMan = [[DataManager alloc] init];
+     TemporarySettings* streamSettings = [dataMan getSettings];
+     
+-    _streamConfig.frameRate = [streamSettings.framerate intValue];
++    _streamConfig.frameRate = frameRate > 0 ? frameRate : [streamSettings.framerate intValue];
+     if (@available(iOS 10.3, *)) {
+         // Don't stream more FPS than the display can show
+         if (_streamConfig.frameRate > [UIScreen mainScreen].maximumFramesPerSecond) {
+@@ -745,8 +756,8 @@
+         }
+     }
+     
+-    _streamConfig.height = [streamSettings.height intValue];
+-    _streamConfig.width = [streamSettings.width intValue];
++    _streamConfig.height = height > 0 ? height : [streamSettings.height intValue];
++    _streamConfig.width = width > 0 ? width : [streamSettings.width intValue];
+ #if TARGET_OS_TV
+     // Don't allow streaming 4K on the Apple TV HD
+     struct utsname systemInfo;
+@@ -1024,6 +1035,39 @@
+     if ([segue.destinationViewController isKindOfClass:[StreamFrameViewController class]]) {
+         StreamFrameViewController* streamFrame = segue.destinationViewController;
+         streamFrame.streamConfig = _streamConfig;
++#if !TARGET_OS_TV
++        __weak typeof(self) weakSelf = self;
++        __weak StreamFrameViewController *weakStream = streamFrame;
++        TemporaryHost *host = _selectedHost;
++        NSString *appID = [_streamConfig.appID copy];
++        streamFrame.applyVideoMode = ^(int width, int height, int fps) {
++            MainFrameViewController *owner = weakSelf;
++            StreamFrameViewController *source = weakStream;
++            if (!owner || !source || owner.navigationController.topViewController != source ||
++                owner->_selectedHost != host || owner->_plRestartStream) return;
++
++            TemporaryApp *selectedApp = nil;
++            for (TemporaryApp *app in host.appList) {
++                if ([app.id isEqualToString:appID]) {
++                    selectedApp = app;
++                    break;
++                }
++            }
++            if (!selectedApp) return;
++
++            owner->_plRestartStream = ^{
++                MainFrameViewController *main = weakSelf;
++                if (!main || main->_background || main.navigationController.topViewController != main ||
++                    main->_selectedHost != host) return;
++
++                [main prepareToStreamApp:selectedApp width:width height:height frameRate:fps];
++                Log(LOG_I, @"Reconnecting with requested stream mode %d × %d at %d FPS",
++                    main->_streamConfig.width, main->_streamConfig.height, main->_streamConfig.frameRate);
++                [main openPreparedStream];
++            };
++            [source returnToMainFrame];
++        };
++#endif
+     }
+ }
+ 
+@@ -1704,6 +1748,11 @@
+                                            selector:@selector(handlePendingShortcutAction:)
+                                                name:@"PLHostShortcutRequested"
+                                              object:UIApplication.sharedApplication.delegate];
++    if (_plRestartStream) {
++        void (^restart)(void) = _plRestartStream;
++        _plRestartStream = nil;
++        dispatch_async(dispatch_get_main_queue(), restart);
++    }
+ #endif
+     
+     [[NSNotificationCenter defaultCenter] addObserver: self
+diff --git a/Limelight/Stream/VideoDecoderRenderer.m b/Limelight/Stream/VideoDecoderRenderer.m
+--- a/Limelight/Stream/VideoDecoderRenderer.m
++++ b/Limelight/Stream/VideoDecoderRenderer.m
+@@ -31,6 +31,7 @@
+     NSData *masteringDisplayColorVolume;
+     NSData *contentLightLevelInfo;
+     CMVideoFormatDescriptionRef formatDesc;
++    CMVideoDimensions receivedDimensions;
+     
+     CADisplayLink* _displayLink;
+     BOOL framePacing;
+@@ -499,6 +500,13 @@
+         else {
+             // Unsupported codec!
+             abort();
++        }
++        if (formatDesc != NULL) {
++            CMVideoDimensions dimensions = CMVideoFormatDescriptionGetDimensions(formatDesc);
++            if (dimensions.width != receivedDimensions.width || dimensions.height != receivedDimensions.height) {
++                receivedDimensions = dimensions;
++                Log(LOG_I, @"Decoded video size: %d × %d", dimensions.width, dimensions.height);
++            }
+         }
+     }
+     
+diff --git a/Limelight/ViewControllers/StreamFrameViewController.m b/Limelight/ViewControllers/StreamFrameViewController.m
+--- a/Limelight/ViewControllers/StreamFrameViewController.m
++++ b/Limelight/ViewControllers/StreamFrameViewController.m
+@@ -70,6 +70,7 @@
+     BOOL _streamMenuWarnings;
+     BOOL _streamMenuFillsViewport;
+     PLStreamMode _draftVideoMode;
++    UIButton *_streamApplyVideoMode;
+ #endif
+ }
+ 
+@@ -415,7 +416,18 @@
+     exit.configuration = exitConfiguration;
+     exit.accessibilityIdentifier = @"piulink.stream.exit";
+ 
+-    UIStackView *body = [[UIStackView alloc] initWithArrangedSubviews:@[header, tabs, _streamMenuScroll, exit]];
++    _streamApplyVideoMode = [self streamMenuButton:PLClientText(@"Apply", @"应用") symbol:@"checkmark"
++        action:@selector(confirmStreamVideoMode)];
++    _streamApplyVideoMode.accessibilityLabel = PLClientText(@"Apply video settings", @"应用画面设置");
++    _streamApplyVideoMode.accessibilityIdentifier = @"piulink.stream.apply-video-mode";
++    [self styleStreamMenuButton:_streamApplyVideoMode selected:YES];
++    _streamApplyVideoMode.accessibilityTraits &= ~UIAccessibilityTraitSelected;
++    _streamApplyVideoMode.hidden = YES;
++    UIStackView *footer = [[UIStackView alloc] initWithArrangedSubviews:@[exit, _streamApplyVideoMode]];
++    footer.spacing = 8;
++    footer.distribution = UIStackViewDistributionFillEqually;
++
++    UIStackView *body = [[UIStackView alloc] initWithArrangedSubviews:@[header, tabs, _streamMenuScroll, footer]];
+     body.translatesAutoresizingMaskIntoConstraints = NO;
+     body.axis = UILayoutConstraintAxisVertical;
+     body.spacing = 8;
+@@ -578,6 +590,7 @@
+         button.configuration = configuration;
+     }
+     for (UIView *row in _streamMenuContent.arrangedSubviews.copy) [row removeFromSuperview];
++    _streamApplyVideoMode.hidden = YES;
+     switch (_streamMenuTab) {
+         case 0: {
+             StreamConfiguration *config = self.streamConfig;
+@@ -586,14 +599,8 @@
+             if (self.applyVideoMode) {
+                 [_streamMenuContent addArrangedSubview:[self streamVideoModePickerForFrameRates:NO]];
+                 [_streamMenuContent addArrangedSubview:[self streamVideoModePickerForFrameRates:YES]];
+-                UIButton *apply = [self streamMenuButton:PLClientText(@"Apply video settings", @"应用画面设置")
+-                    symbol:@"checkmark" action:@selector(confirmStreamVideoMode)];
+-                apply.accessibilityIdentifier = @"piulink.stream.apply-video-mode";
+-                apply.enabled = _draftVideoMode.width != config.width || _draftVideoMode.height != config.height ||
+-                    _draftVideoMode.fps != config.frameRate;
+-                [self styleStreamMenuButton:apply selected:apply.enabled];
+-                apply.accessibilityTraits &= ~UIAccessibilityTraitSelected;
+-                [_streamMenuContent addArrangedSubview:apply];
++                _streamApplyVideoMode.hidden = _draftVideoMode.width == config.width &&
++                    _draftVideoMode.height == config.height && _draftVideoMode.fps == config.frameRate;
+             }
+             UISegmentedControl *fit = [self streamMenuChoices:@[@"适应屏幕", @"填满屏幕"]
+                 selection:_streamMenuFillsViewport ? 1 : 0 identifier:@"piulink.stream.fit"

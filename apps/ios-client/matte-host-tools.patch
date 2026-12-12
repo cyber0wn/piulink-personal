@@ -1,0 +1,143 @@
+--- a/Limelight/Network/PiuLinkInvite.h
++++ b/Limelight/Network/PiuLinkInvite.h
+@@ -8,6 +8,7 @@
+ + (void)closeForHost:(NSString*)uuid;
+ #if !TARGET_OS_TV
+ + (BOOL)isLANOnly:(NSString *)link;
+++ (uint16_t)fileTransferPortForHost:(NSString *)uuid;
+ + (NSArray<NSString *> *)localAddresses:(NSString *)link;
+ #endif
+ + (NSArray<NSString*>*)addresses:(NSString*)link errorText:(NSString**)message;
+--- a/Limelight/Network/DiscoveryManager.m
++++ b/Limelight/Network/DiscoveryManager.m
+@@ -119,6 +119,14 @@
+ - (void)URLSession:(NSURLSession*)session task:(NSURLSessionTask*)task willPerformHTTPRedirection:(NSHTTPURLResponse*)response
+           newRequest:(NSURLRequest*)request completionHandler:(void (^)(NSURLRequest*))completionHandler { completionHandler(nil); }
+ #if !TARGET_OS_TV
+++ (uint16_t)fileTransferPortForHost:(NSString *)uuid {
++    @synchronized (self) {
++        if (!uuid.length || ![directSession alive]) return 0;
++        NSString *connected = [self hostID:directHost];
++        return connected.length && [uuid caseInsensitiveCompare:connected] == NSOrderedSame ? [directSession fileTransferPort] : 0;
++    }
++}
++
+ + (BOOL)isLANOnly:(NSString *)link {
+     return link.length && MobileParseAccessInvite(link, NULL).lanOnly;
+ }
+--- a/Limelight/Limelight-Info.plist
++++ b/Limelight/Limelight-Info.plist
+@@ -2,6 +2,10 @@
+ <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+ <plist version="1.0">
+ <dict>
++	<key>LSApplicationQueriesSchemes</key>
++	<array>
++		<string>ssh</string>
++	</array>
+ 	<key>CADisableMinimumFrameDuration</key>
+ 	<true/>
+ 	<key>CADisableMinimumFrameDurationOnPhone</key>
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -13,6 +13,7 @@
+ #import "../PLUpdate.h"
+ #import "../PLDeviceAccess.h"
+ #import "../PLInviteScanner.h"
++#import "../PLSendFile.h"
+ #import "../Network/PiuLinkInvite.h"
+ #define PL_ANDROID_HOME_IMPLEMENTATION
+ #import "../PLAndroidHome.h"
+@@ -134,6 +135,7 @@
+     CGFloat _plHostCardWidth, _plHomeCoverHeight;
+     UIButton *_plHomeBrand;
+     BOOL _plResolvingRoute;
++    NSString *_plPreferredHomeHostID;
+     PLHomeMatteBackdrop *_plHomeBackdrop;
+     __weak UIStackView *_plDiscoveryRows;
+     UIBarButtonItem *_plBack, *_plMore;
+@@ -480,6 +482,9 @@
+     
+     Log(LOG_D, @"Clicked host: %@", host.name);
+     _selectedHost = host;
++#if !TARGET_OS_TV
++    if (view && host.uuid.length) _plPreferredHomeHostID = [host.uuid copy];
++#endif
+     [self updateTitle];
+     [self enableUpButton];
+     [self disableNavigation];
+@@ -811,6 +816,26 @@
+                     [self plConnectHost:host usingRoute:nil p2pOnly:YES];
+                 }]];
+         }
++        NSString *fileAddress = [Utils addressPortStringToAddress:host.activeAddress];
++        BOOL fileUsesLoopback = [fileAddress hasPrefix:@"127."] || [fileAddress isEqualToString:@"::1"] ||
++            [fileAddress.lowercaseString isEqualToString:@"localhost"];
++        if (host.state == StateOnline && host.pairState == PairStatePaired && host.serverCert.length && fileAddress.length &&
++            (!fileUsesLoopback || [PiuLinkInvite fileTransferPortForHost:host.uuid])) {
++            [longClickAlert addAction:[UIAlertAction actionWithTitle:PLClientText(@"Send file to computer", @"发送文件到电脑")
++                style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
++                    UIViewController *presenter = [self activeViewController];
++                    PLPresentSendFile(presenter, host, view.window ? view : presenter.view, ^uint16_t(NSString *uuid) {
++                        return [PiuLinkInvite fileTransferPortForHost:uuid];
++                    });
++                }]];
++        }
++        NSURL *sshURL = [self plSSHURLForHost:host];
++        if (sshURL && [UIApplication.sharedApplication canOpenURL:sshURL]) {
++            [longClickAlert addAction:[UIAlertAction actionWithTitle:PLClientText(@"Open in SSH app", @"用 SSH 客户端打开")
++                style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
++                    [UIApplication.sharedApplication openURL:sshURL options:@{} completionHandler:nil];
++                }]];
++        }
+         [longClickAlert addAction:[UIAlertAction actionWithTitle:PLClientText(@"Set Device Remark", @"设置设备备注")
+             style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) { [self plEditRemarkForHost:host]; }]];
+     }
+@@ -825,8 +850,11 @@
+ #if !TARGET_OS_TV
+             NSString *remarkKey = PLHostRemarkKey(host);
+             if (remarkKey) [NSUserDefaults.standardUserDefaults removeObjectForKey:remarkKey];
+-            [NSUserDefaults.standardUserDefaults removeObjectForKey:[self plRouteHistoryKey:host]];
+-            [NSUserDefaults.standardUserDefaults removeObjectForKey:[self plSavedRoutesKey:host]];
++            if (host.uuid.length) {
++                [NSUserDefaults.standardUserDefaults removeObjectForKey:[self plRouteHistoryKey:host]];
++                [NSUserDefaults.standardUserDefaults removeObjectForKey:[self plSavedRoutesKey:host]];
++                if ([self->_plPreferredHomeHostID isEqualToString:host.uuid]) self->_plPreferredHomeHostID = nil;
++            }
+ #endif
+             @synchronized(hostList) {
+                 [hostList removeObject:host];
+@@ -856,6 +884,7 @@
+                             }
+ #if !TARGET_OS_TV
+                             self->_plHostToReveal = [host.uuid copy];
++                            self->_plPreferredHomeHostID = self->_plHostToReveal;
+ #endif
+                             [self updateHosts];
+ #if !TARGET_OS_TV
+@@ -1857,7 +1886,7 @@
+     if (!_plHostCards) return;
+     for (UIView *view in _plHostCards.arrangedSubviews) [view removeFromSuperview];
+     NSArray<NSString *> *recent = [NSUserDefaults.standardUserDefaults stringArrayForKey:@"PiuLink.RecentHosts"];
+-    NSString *revealID = _plHostToReveal;
++    NSString *revealID = _plHostToReveal ?: _plPreferredHomeHostID;
+     NSArray<TemporaryHost *> *hosts;
+     @synchronized (hostList) {
+         hosts = [[hostList allObjects] sortedArrayUsingComparator:^NSComparisonResult(TemporaryHost *left, TemporaryHost *right) {
+@@ -2179,6 +2208,16 @@
+     [self plFilterAppsForHost:_selectedHost];
+ }
+
++- (NSURL *)plSSHURLForHost:(TemporaryHost *)host {
++    if (!host.serverCert.length || host.pairState != PairStatePaired) return nil;
++    NSString *address = [Utils addressPortStringToAddress:host.activeAddress];
++    if (!address.length || [address hasPrefix:@"127."] || [address isEqualToString:@"::1"]) return nil;
++    NSURLComponents *components = [NSURLComponents new];
++    components.scheme = @"ssh";
++    components.host = address;
++    return components.URL;
++}
++
+ - (NSString *)plRouteHistoryKey:(TemporaryHost *)host {
+     return [@"PiuLink.RouteHistory." stringByAppendingString:host.uuid.lowercaseString];
+ }

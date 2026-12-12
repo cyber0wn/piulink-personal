@@ -1,0 +1,850 @@
+diff --git a/Limelight/Input/StreamView.h b/Limelight/Input/StreamView.h
+--- a/Limelight/Input/StreamView.h
++++ b/Limelight/Input/StreamView.h
+@@ -30,7 +30,14 @@
+ - (void) showOnScreenControls;
+ - (OnScreenControlsLevel) getCurrentOscState;
+ 
++- (void)toggleStreamKeyboard;
++- (void)dismissStreamKeyboard;
++- (CGSize)getVideoAreaSize;
++
+ #if !TARGET_OS_TV
++- (BOOL)isUsingAbsoluteStreamTouch;
++- (void)setAbsoluteStreamTouch:(BOOL)absolute controller:(ControllerSupport *)controller;
++- (void)setStreamVideoFillsViewport:(BOOL)fills;
+ - (void) updateCursorLocation:(CGPoint)location isMouse:(BOOL)isMouse;
+ #endif
+ 
+diff --git a/Limelight/Input/AbsoluteTouchHandler.h b/Limelight/Input/AbsoluteTouchHandler.h
+--- a/Limelight/Input/AbsoluteTouchHandler.h
++++ b/Limelight/Input/AbsoluteTouchHandler.h
+@@ -13,6 +13,7 @@
+ @interface AbsoluteTouchHandler : UIResponder
+ 
+ -(id)initWithView:(StreamView*)view;
++- (void)cancelStreamTouch;
+ 
+ @end
+ 
+diff --git a/Limelight/Input/RelativeTouchHandler.h b/Limelight/Input/RelativeTouchHandler.h
+--- a/Limelight/Input/RelativeTouchHandler.h
++++ b/Limelight/Input/RelativeTouchHandler.h
+@@ -13,6 +13,7 @@
+ @interface RelativeTouchHandler : UIResponder
+ 
+ -(id)initWithView:(StreamView*)view;
++- (void)cancelStreamTouch;
+ 
+ @end
+ 
+diff --git a/Limelight/Input/AbsoluteTouchHandler.m b/Limelight/Input/AbsoluteTouchHandler.m
+--- a/Limelight/Input/AbsoluteTouchHandler.m
++++ b/Limelight/Input/AbsoluteTouchHandler.m
+@@ -109,6 +109,17 @@
+         // Remember this last touch for touch-down deadzoning
+         lastTouchUp = [touches anyObject];
+         lastTouchUpLocation = [lastTouchUp locationInView:view];
++        lastTouchDown = nil;
++    }
++}
++
++- (void)cancelStreamTouch {
++    [longPressTimer invalidate];
++    longPressTimer = nil;
++    if (lastTouchDown != nil) {
++        LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
++        LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_RIGHT);
++        lastTouchDown = nil;
+     }
+ }
+ 
+diff --git a/Limelight/Input/RelativeTouchHandler.m b/Limelight/Input/RelativeTouchHandler.m
+--- a/Limelight/Input/RelativeTouchHandler.m
++++ b/Limelight/Input/RelativeTouchHandler.m
+@@ -171,6 +171,10 @@
+ }
+ 
+ - (void)touchesCancelled:(NSSet *)touches withEvent:(UIEvent *)event {
++    [self cancelStreamTouch];
++}
++
++- (void)cancelStreamTouch {
+     [dragTimer invalidate];
+     dragTimer = nil;
+     if (isDragging) {
+diff --git a/Limelight/Input/StreamView.m b/Limelight/Input/StreamView.m
+--- a/Limelight/Input/StreamView.m
++++ b/Limelight/Input/StreamView.m
+@@ -13,6 +13,7 @@
+ #import "KeyboardSupport.h"
+ #if !TARGET_OS_TV
+ #import "../PLKeyMappings.h"
++@import AVFoundation;
+ #endif
+ #import "RelativeTouchHandler.h"
+ #import "AbsoluteTouchHandler.h"
+@@ -24,10 +25,13 @@
+     OnScreenControls* onScreenControls;
+     
+     KeyboardInputField* keyInputField;
+-    BOOL isInputingText;
+     NSMutableSet* keysDown;
+     
+     float streamAspectRatio;
++#if !TARGET_OS_TV
++    BOOL streamVideoFillsViewport;
++    OnScreenControlsLevel relativeControlsLevel;
++#endif
+     
+     // iOS 13.4 mouse support
+     NSInteger lastMouseButtonMask;
+@@ -67,6 +71,7 @@
+     [keyInputField setAutocapitalizationType:UITextAutocapitalizationTypeNone];
+     [keyInputField setSpellCheckingType:UITextSpellCheckingTypeNo];
+     [self addSubview:keyInputField];
++    [keyInputField addTarget:self action:@selector(onKeyboardPressed:) forControlEvents:UIControlEventEditingChanged];
+     
+ #if TARGET_OS_TV
+     // tvOS requires RelativeTouchHandler to manage Apple Remote input
+@@ -82,6 +87,7 @@
+     
+     onScreenControls = [[OnScreenControls alloc] initWithView:self controllerSup:controllerSupport streamConfig:streamConfig];
+     OnScreenControlsLevel level = (OnScreenControlsLevel)[settings.onscreenControls integerValue];
++    relativeControlsLevel = level;
+     if (settings.absoluteTouchMode) {
+         Log(LOG_I, @"On-screen controls disabled in absolute touch mode");
+         [onScreenControls setLevel:OnScreenControlsLevelOff];
+@@ -182,13 +188,62 @@
+     }
+ }
+ 
+-- (CGSize) getVideoAreaSize {
+-    if (self.bounds.size.width > self.bounds.size.height * streamAspectRatio) {
+-        return CGSizeMake(self.bounds.size.height * streamAspectRatio, self.bounds.size.height);
++- (CGSize)getVideoAreaSize {
++    CGSize viewport = self.bounds.size;
++    if (streamAspectRatio <= 0 || viewport.width <= 0 || viewport.height <= 0) return viewport;
++    BOOL fitHeight = viewport.width > viewport.height * streamAspectRatio;
++#if !TARGET_OS_TV
++    if (streamVideoFillsViewport) fitHeight = !fitHeight;
++#endif
++    return fitHeight ? CGSizeMake(viewport.height * streamAspectRatio, viewport.height)
++                     : CGSizeMake(viewport.width, viewport.width / streamAspectRatio);
++}
++
++#if !TARGET_OS_TV
++- (BOOL)isUsingAbsoluteStreamTouch {
++    return [touchHandler isKindOfClass:AbsoluteTouchHandler.class];
++}
++
++- (void)setAbsoluteStreamTouch:(BOOL)absolute controller:(ControllerSupport *)controller {
++    if (absolute == [self isUsingAbsoluteStreamTouch]) return;
++    if (absolute) {
++        [(RelativeTouchHandler *)touchHandler cancelStreamTouch];
++        [controller initAutoOnScreenControlMode:nil];
++        [onScreenControls setLevel:OnScreenControlsLevelOff];
++        touchHandler = [[AbsoluteTouchHandler alloc] initWithView:self];
+     } else {
+-        return CGSizeMake(self.bounds.size.width, self.bounds.size.width / streamAspectRatio);
+-    }
+-}
++        [(AbsoluteTouchHandler *)touchHandler cancelStreamTouch];
++        touchHandler = [[RelativeTouchHandler alloc] initWithView:self];
++        if (relativeControlsLevel == OnScreenControlsLevelAuto) {
++            [controller initAutoOnScreenControlMode:onScreenControls];
++        } else {
++            [onScreenControls setLevel:relativeControlsLevel];
++        }
++    }
++}
++
++- (void)setStreamVideoFillsViewport:(BOOL)fills {
++    if (fills == streamVideoFillsViewport) return;
++    streamVideoFillsViewport = fills;
++    // Clip oversized video without changing the view's input coordinate system.
++    self.clipsToBounds = fills;
++    [self setNeedsLayout];
++}
++
++- (void)layoutSubviews {
++    [super layoutSubviews];
++    CGSize size = [self getVideoAreaSize];
++    [CATransaction begin];
++    [CATransaction setDisableActions:YES];
++    for (CALayer *layer in self.layer.sublayers) {
++        if ([layer isKindOfClass:AVSampleBufferDisplayLayer.class]) {
++            layer.position = CGPointMake(CGRectGetMidX(self.bounds), CGRectGetMidY(self.bounds));
++            layer.bounds = CGRectMake(0, 0, size.width, size.height);
++        }
++    }
++    [CATransaction commit];
++}
++#endif
+ 
+ - (CGPoint) adjustCoordinatesForVideoArea:(CGPoint)point {
+     // These are now relative to the StreamView, however we need to scale them
+@@ -214,7 +269,7 @@
+         y++;
+     }
+     
+-    // This logic mimics what iOS does with AVLayerVideoGravityResizeAspect
++    // Use the same fitted or cropped video bounds as the renderer.
+     CGSize videoSize = [self getVideoAreaSize];
+     CGPoint videoOrigin = CGPointMake(self.bounds.size.width / 2 - videoSize.width / 2,
+                                       self.bounds.size.height / 2 - videoSize.height / 2);
+@@ -358,42 +413,46 @@
+         [touchHandler touchesBegan:touches withEvent:event];
+         
+         if ([[event allTouches] count] == 3) {
+-            if (isInputingText) {
+-                Log(LOG_D, @"Closing the keyboard");
+-                [keyInputField resignFirstResponder];
+-                isInputingText = false;
+-            } else {
+-                Log(LOG_D, @"Opening the keyboard");
+-                // Prepare the textbox used to capture keyboard events.
+-                keyInputField.delegate = self;
+-                keyInputField.text = @"0";
+-#if !TARGET_OS_TV
+-                // Prepare the toolbar above the keyboard for more options
+-                UIToolbar *customToolbarView = [[UIToolbar alloc] initWithFrame:CGRectMake(0, 0, self.bounds.size.width, 44)];
+-                
+-                UIBarButtonItem *doneBarButton = [self createButtonWithImageNamed:@"DoneIcon.png" backgroundColor:[UIColor clearColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x00 isToggleable:NO];
+-                UIBarButtonItem *windowsBarButton = [self createButtonWithImageNamed:@"WindowsIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x5B isToggleable:YES];
+-                UIBarButtonItem *tabBarButton = [self createButtonWithImageNamed:@"TabIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x09 isToggleable:NO];
+-                UIBarButtonItem *shiftBarButton = [self createButtonWithImageNamed:@"ShiftIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0xA0 isToggleable:YES];
+-                UIBarButtonItem *escapeBarButton = [self createButtonWithImageNamed:@"EscapeIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x1B isToggleable:NO];
+-                UIBarButtonItem *controlBarButton = [self createButtonWithImageNamed:@"ControlIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0xA2 isToggleable:YES];
+-                UIBarButtonItem *altBarButton = [self createButtonWithImageNamed:@"AltIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0xA4 isToggleable:YES];
+-                UIBarButtonItem *deleteBarButton = [self createButtonWithImageNamed:@"DeleteIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x2E isToggleable:NO];
+-                UIBarButtonItem *flexibleSpace = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil];
+-                
+-                [customToolbarView setItems:[NSArray arrayWithObjects:doneBarButton, windowsBarButton, escapeBarButton, tabBarButton, shiftBarButton, controlBarButton, altBarButton, deleteBarButton, flexibleSpace, nil]];
+-                keyInputField.inputAccessoryView = customToolbarView;
+-#endif
+-                [keyInputField becomeFirstResponder];
+-                [keyInputField addTarget:self action:@selector(onKeyboardPressed:) forControlEvents:UIControlEventEditingChanged];
+-                
+-                // Undo causes issues for our state management, so turn it off
+-                [keyInputField.undoManager disableUndoRegistration];
+-                
+-                isInputingText = true;
+-            }
+-        }
+-    }
++            [self toggleStreamKeyboard];
++        }
++    }
++}
++
++- (void)dismissStreamKeyboard {
++    [keyInputField resignFirstResponder];
++}
++
++- (void)toggleStreamKeyboard {
++    if (keyInputField.isFirstResponder) {
++        [self dismissStreamKeyboard];
++        return;
++    }
++
++    Log(LOG_D, @"Opening the keyboard");
++    // Prepare the textbox used to capture keyboard events.
++    keyInputField.delegate = self;
++    keyInputField.text = @"0";
++#if !TARGET_OS_TV
++    // Prepare the toolbar above the keyboard for more options
++    UIToolbar *customToolbarView = [[UIToolbar alloc] initWithFrame:CGRectMake(0, 0, self.bounds.size.width, 44)];
++
++    UIBarButtonItem *doneBarButton = [self createButtonWithImageNamed:@"DoneIcon.png" backgroundColor:[UIColor clearColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x00 isToggleable:NO];
++    UIBarButtonItem *windowsBarButton = [self createButtonWithImageNamed:@"WindowsIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x5B isToggleable:YES];
++    UIBarButtonItem *tabBarButton = [self createButtonWithImageNamed:@"TabIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x09 isToggleable:NO];
++    UIBarButtonItem *shiftBarButton = [self createButtonWithImageNamed:@"ShiftIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0xA0 isToggleable:YES];
++    UIBarButtonItem *escapeBarButton = [self createButtonWithImageNamed:@"EscapeIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x1B isToggleable:NO];
++    UIBarButtonItem *controlBarButton = [self createButtonWithImageNamed:@"ControlIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0xA2 isToggleable:YES];
++    UIBarButtonItem *altBarButton = [self createButtonWithImageNamed:@"AltIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0xA4 isToggleable:YES];
++    UIBarButtonItem *deleteBarButton = [self createButtonWithImageNamed:@"DeleteIcon.png" backgroundColor:[UIColor blackColor] target:self action:@selector(toolbarButtonClicked:) keyCode:0x2E isToggleable:NO];
++    UIBarButtonItem *flexibleSpace = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemFlexibleSpace target:nil action:nil];
++
++    [customToolbarView setItems:[NSArray arrayWithObjects:doneBarButton, windowsBarButton, escapeBarButton, tabBarButton, shiftBarButton, controlBarButton, altBarButton, deleteBarButton, flexibleSpace, nil]];
++    keyInputField.inputAccessoryView = customToolbarView;
++#endif
++    [keyInputField becomeFirstResponder];
++
++    // Undo causes issues for our state management, so turn it off
++    [keyInputField.undoManager disableUndoRegistration];
+ }
+ 
+ - (UIBarButtonItem *)createButtonWithImageNamed:(NSString *)imageName backgroundColor:(UIColor *)backgroundColor target:(id)target action:(SEL)action keyCode:(NSInteger)keyCode isToggleable:(BOOL)isToggleable {
+@@ -431,8 +490,7 @@
+     short keyCode = [objc_getAssociatedObject(sender, "keyCode") shortValue];
+     // Close keyboard if done button clicked
+     if (!keyCode) {
+-        [keyInputField resignFirstResponder];
+-        isInputingText = false;
++        [self dismissStreamKeyboard];
+     }
+     else {
+         // Send key press event using keyCode parameter, toggle if necessary
+@@ -674,16 +732,9 @@
+         }
+     }
+     
+-    // This logic mimics what iOS does with AVLayerVideoGravityResizeAspect
+-    CGSize videoSize;
+-    CGPoint videoOrigin;
+-    if (self.bounds.size.width > self.bounds.size.height * streamAspectRatio) {
+-        videoSize = CGSizeMake(self.bounds.size.height * streamAspectRatio, self.bounds.size.height);
+-    } else {
+-        videoSize = CGSizeMake(self.bounds.size.width, self.bounds.size.width / streamAspectRatio);
+-    }
+-    videoOrigin = CGPointMake(self.bounds.size.width / 2 - videoSize.width / 2,
+-                              self.bounds.size.height / 2 - videoSize.height / 2);
++    CGSize videoSize = [self getVideoAreaSize];
++    CGPoint videoOrigin = CGPointMake(CGRectGetMidX(self.bounds) - videoSize.width / 2,
++                                      CGRectGetMidY(self.bounds) - videoSize.height / 2);
+     
+     // Move the cursor on the host if no buttons are pressed.
+     // Motion with buttons pressed in handled in touchesMoved:
+@@ -692,7 +743,9 @@
+     }
+     
+     // The pointer interaction should cover the video region only
+-    return [UIPointerRegion regionWithRect:CGRectMake(videoOrigin.x, videoOrigin.y, videoSize.width, videoSize.height) identifier:nil];
++    CGRect videoRect = CGRectMake(videoOrigin.x, videoOrigin.y, videoSize.width, videoSize.height);
++    CGRect region = CGRectIntersection(self.bounds, videoRect);
++    return CGRectIsEmpty(region) ? nil : [UIPointerRegion regionWithRect:region identifier:nil];
+ }
+ 
+ - (UIPointerStyle *)pointerInteraction:(UIPointerInteraction *)interaction styleForRegion:(UIPointerRegion *)region  API_AVAILABLE(ios(13.4)) {
+diff --git a/Limelight/Stream/VideoDecoderRenderer.m b/Limelight/Stream/VideoDecoderRenderer.m
+--- a/Limelight/Stream/VideoDecoderRenderer.m
++++ b/Limelight/Stream/VideoDecoderRenderer.m
+@@ -22,7 +22,6 @@
+ @implementation VideoDecoderRenderer {
+     StreamView* _view;
+     id<ConnectionCallbacks> _callbacks;
+-    float _streamAspectRatio;
+     
+     AVSampleBufferDisplayLayer* displayLayer;
+     int videoFormat;
+@@ -49,12 +48,7 @@
+     // respects the PAR encoded in the SPS which causes our computed video-relative
+     // touch location to be wrong in StreamView if the aspect ratio of the host
+     // desktop doesn't match the aspect ratio of the stream.
+-    CGSize videoSize;
+-    if (_view.bounds.size.width > _view.bounds.size.height * _streamAspectRatio) {
+-        videoSize = CGSizeMake(_view.bounds.size.height * _streamAspectRatio, _view.bounds.size.height);
+-    } else {
+-        videoSize = CGSizeMake(_view.bounds.size.width, _view.bounds.size.width / _streamAspectRatio);
+-    }
++    CGSize videoSize = [_view getVideoAreaSize];
+     displayLayer.position = CGPointMake(CGRectGetMidX(_view.bounds), CGRectGetMidY(_view.bounds));
+     displayLayer.bounds = CGRectMake(0, 0, videoSize.width, videoSize.height);
+     displayLayer.videoGravity = AVLayerVideoGravityResize;
+@@ -83,7 +77,6 @@
+     
+     _view = view;
+     _callbacks = callbacks;
+-    _streamAspectRatio = aspectRatio;
+     framePacing = useFramePacing;
+     
+     parameterSetBuffers = [[NSMutableArray alloc] init];
+diff --git a/Limelight/ViewControllers/StreamFrameViewController.m b/Limelight/ViewControllers/StreamFrameViewController.m
+--- a/Limelight/ViewControllers/StreamFrameViewController.m
++++ b/Limelight/ViewControllers/StreamFrameViewController.m
+@@ -50,6 +50,18 @@
+     
+ #if !TARGET_OS_TV
+     UIScreenEdgePanGestureRecognizer *_exitSwipeRecognizer;
++    UIButton *_streamMenuHandle;
++    UIButton *_streamMenuScrim;
++    UIView *_streamMenuPanel;
++    CAGradientLayer *_streamMenuBackground;
++    NSArray<UIButton *> *_streamMenuTabs;
++    UIScrollView *_streamMenuScroll;
++    UIStackView *_streamMenuContent;
++    NSInteger _streamMenuTab;
++    BOOL _streamMenuOpen;
++    BOOL _streamMenuReady;
++    BOOL _streamMenuWarnings;
++    BOOL _streamMenuFillsViewport;
+ #endif
+ }
+ 
+@@ -143,7 +155,7 @@
+ #if TARGET_OS_TV
+     [_tipLabel setText:@"Tip: Tap the Play/Pause button on the Apple TV Remote to disconnect from your PC"];
+ #else
+-    [_tipLabel setText:@"Tip: Swipe from the left edge to disconnect from your PC"];
++    [_tipLabel setText:@"提示：从左侧边缘打开串流菜单"];
+ #endif
+     
+     [_tipLabel sizeToFit];
+@@ -186,6 +198,7 @@
+                                                object: nil];
+ #endif
+     
++#if TARGET_OS_TV
+     // Only enable scroll and zoom in absolute touch mode
+     if (_settings.absoluteTouchMode) {
+         _scrollView = [[UIScrollView alloc] initWithFrame:self.view.frame];
+@@ -206,10 +219,391 @@
+         [self.view addSubview:_streamView];
+     }
+     
++#else
++    if ([_streamView isUsingAbsoluteStreamTouch]) {
++        [self insertAbsoluteStreamScrollView];
++    } else {
++        [self.view addSubview:_streamView];
++    }
++#endif
++
+     [self.view addSubview:_stageLabel];
+     [self.view addSubview:_spinner];
+     [self.view addSubview:_tipLabel];
+-}
++#if !TARGET_OS_TV
++    _streamMenuWarnings = YES;
++    [self installStreamMenu];
++#endif
++}
++
++#if !TARGET_OS_TV
++- (void)insertAbsoluteStreamScrollView {
++    _scrollView = [[UIScrollView alloc] initWithFrame:self.view.bounds];
++    _scrollView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
++    _scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
++    _scrollView.showsHorizontalScrollIndicator = NO;
++    _scrollView.showsVerticalScrollIndicator = NO;
++    _scrollView.delegate = self;
++    _scrollView.maximumZoomScale = 10.0;
++    _streamView.frame = _scrollView.bounds;
++    [_scrollView addSubview:_streamView];
++    [self.view insertSubview:_scrollView atIndex:0];
++}
++#endif
++
++
++#if !TARGET_OS_TV
++static UIColor *PLStreamColor(unsigned rgb, CGFloat alpha) {
++    return [UIColor colorWithRed:((rgb >> 16) & 255) / 255.0
++                         green:((rgb >> 8) & 255) / 255.0
++                          blue:(rgb & 255) / 255.0 alpha:alpha];
++}
++
++- (void)styleStreamMenuButton:(UIButton *)button selected:(BOOL)selected {
++    button.selected = selected;
++    button.backgroundColor = PLStreamColor(selected ? 0x28453f : 0x262e32, 1);
++    button.layer.borderColor = PLStreamColor(selected ? 0x548c7f : 0x394448, 1).CGColor;
++    button.layer.borderWidth = 1;
++    button.layer.cornerRadius = 12;
++    if (selected) button.accessibilityTraits |= UIAccessibilityTraitSelected;
++    else button.accessibilityTraits &= ~UIAccessibilityTraitSelected;
++}
++
++- (UIButton *)streamMenuButton:(NSString *)title symbol:(NSString *)symbol action:(SEL)action {
++    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
++    UIButtonConfiguration *configuration = [UIButtonConfiguration plainButtonConfiguration];
++    configuration.title = title;
++    configuration.baseForegroundColor = UIColor.whiteColor;
++    configuration.contentInsets = NSDirectionalEdgeInsetsMake(6, 10, 6, 10);
++    configuration.imagePadding = 10;
++    if (symbol) {
++        configuration.image = [UIImage systemImageNamed:symbol];
++        configuration.titleAlignment = UIButtonConfigurationTitleAlignmentLeading;
++    }
++    button.configuration = configuration;
++    button.contentHorizontalAlignment = symbol ? UIControlContentHorizontalAlignmentLeading :
++        UIControlContentHorizontalAlignmentCenter;
++    [button.heightAnchor constraintGreaterThanOrEqualToConstant:48].active = YES;
++    [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
++    [self styleStreamMenuButton:button selected:NO];
++    return button;
++}
++
++- (UILabel *)streamMenuLabel:(NSString *)text {
++    UILabel *label = [UILabel new];
++    label.text = text;
++    label.textColor = PLStreamColor(0xe5eff5, 1);
++    label.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
++    label.adjustsFontForContentSizeCategory = YES;
++    label.numberOfLines = 0;
++    return label;
++}
++
++- (void)addStreamMenuToggle:(NSString *)title identifier:(NSString *)identifier
++                     value:(BOOL)value action:(SEL)action {
++    UILabel *label = [self streamMenuLabel:title];
++    label.isAccessibilityElement = NO;
++    UISwitch *toggle = [UISwitch new];
++    toggle.accessibilityLabel = title;
++    toggle.accessibilityIdentifier = identifier;
++    toggle.onTintColor = PLStreamColor(0x548c7f, 1);
++    toggle.on = value;
++    [toggle addTarget:self action:action forControlEvents:UIControlEventValueChanged];
++    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[label, toggle]];
++    row.alignment = UIStackViewAlignmentCenter;
++    row.spacing = 10;
++    [toggle setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
++    [toggle setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
++    [row.heightAnchor constraintGreaterThanOrEqualToConstant:48].active = YES;
++    [_streamMenuContent addArrangedSubview:row];
++}
++
++- (void)installStreamMenu {
++    UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
++    _streamMenuHandle = [UIButton buttonWithType:UIButtonTypeSystem];
++    _streamMenuHandle.translatesAutoresizingMaskIntoConstraints = NO;
++    _streamMenuHandle.accessibilityLabel = @"打开串流菜单";
++    _streamMenuHandle.accessibilityIdentifier = @"piulink.stream.menu";
++    _streamMenuHandle.tintColor = UIColor.whiteColor;
++    _streamMenuHandle.backgroundColor = PLStreamColor(0x1c1c1e, 0.85);
++    _streamMenuHandle.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.2].CGColor;
++    _streamMenuHandle.layer.borderWidth = 1;
++    _streamMenuHandle.layer.cornerRadius = 16;
++    // The physical left corners stay square against the device edge.
++    _streamMenuHandle.layer.maskedCorners = kCALayerMaxXMinYCorner | kCALayerMaxXMaxYCorner;
++    [_streamMenuHandle setImage:[UIImage systemImageNamed:@"chevron.right"] forState:UIControlStateNormal];
++    [_streamMenuHandle addTarget:self action:@selector(openStreamMenu) forControlEvents:UIControlEventTouchUpInside];
++    _streamMenuHandle.hidden = YES;
++    [self.view addSubview:_streamMenuHandle];
++
++    _streamMenuScrim = [UIButton buttonWithType:UIButtonTypeCustom];
++    _streamMenuScrim.translatesAutoresizingMaskIntoConstraints = NO;
++    _streamMenuScrim.backgroundColor = [UIColor colorWithWhite:0 alpha:61.0 / 255.0];
++    _streamMenuScrim.isAccessibilityElement = NO;
++    _streamMenuScrim.hidden = YES;
++    [_streamMenuScrim addTarget:self action:@selector(closeStreamMenu) forControlEvents:UIControlEventTouchUpInside];
++    [self.view addSubview:_streamMenuScrim];
++
++    _streamMenuPanel = [UIView new];
++    _streamMenuPanel.translatesAutoresizingMaskIntoConstraints = NO;
++    _streamMenuPanel.layer.cornerRadius = 21;
++    _streamMenuPanel.layer.borderColor = PLStreamColor(0x627b78, 0.32).CGColor;
++    _streamMenuPanel.layer.borderWidth = 1;
++    _streamMenuPanel.clipsToBounds = YES;
++    _streamMenuPanel.accessibilityViewIsModal = YES;
++    _streamMenuPanel.accessibilityIdentifier = @"piulink.stream.panel";
++    _streamMenuPanel.hidden = YES;
++    [self.view addSubview:_streamMenuPanel];
++
++    _streamMenuBackground = [CAGradientLayer layer];
++    _streamMenuBackground.colors = @[(__bridge id)PLStreamColor(0x253c3b, 0.98).CGColor,
++                                     (__bridge id)PLStreamColor(0x192428, 0.98).CGColor,
++                                     (__bridge id)PLStreamColor(0x15191c, 0.98).CGColor];
++    _streamMenuBackground.startPoint = CGPointMake(0, 0);
++    _streamMenuBackground.endPoint = CGPointMake(1, 1);
++    [_streamMenuPanel.layer insertSublayer:_streamMenuBackground atIndex:0];
++
++    UILabel *title = [self streamMenuLabel:@"串流菜单"];
++    title.textColor = UIColor.whiteColor;
++    title.font = [UIFont preferredFontForTextStyle:UIFontTextStyleTitle2];
++    title.accessibilityTraits |= UIAccessibilityTraitHeader;
++    UIButton *close = [self streamMenuButton:@"×" symbol:nil action:@selector(closeStreamMenu)];
++    close.accessibilityLabel = @"关闭串流菜单";
++    close.accessibilityIdentifier = @"piulink.stream.close";
++    [close.widthAnchor constraintEqualToConstant:48].active = YES;
++    UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[title, close]];
++    header.alignment = UIStackViewAlignmentCenter;
++    header.spacing = 8;
++
++    NSArray<NSString *> *labels = @[@"屏幕", @"输入", @"连接", @"会话"];
++    NSArray<NSString *> *ids = @[@"screen", @"input", @"connection", @"session"];
++    NSMutableArray<UIButton *> *buttons = [NSMutableArray arrayWithCapacity:labels.count];
++    for (NSUInteger index = 0; index < labels.count; index++) {
++        UIButton *button = [self streamMenuButton:labels[index] symbol:nil action:@selector(selectStreamMenuTab:)];
++        button.tag = index;
++        button.accessibilityIdentifier = [@"piulink.stream.tab." stringByAppendingString:ids[index]];
++        [buttons addObject:button];
++    }
++    _streamMenuTabs = [buttons copy];
++    UIStackView *tabs = [[UIStackView alloc] initWithArrangedSubviews:buttons];
++    tabs.spacing = 4;
++    tabs.distribution = UIStackViewDistributionFillEqually;
++
++    _streamMenuScroll = [UIScrollView new];
++    _streamMenuScroll.alwaysBounceVertical = NO;
++    _streamMenuContent = [UIStackView new];
++    _streamMenuContent.axis = UILayoutConstraintAxisVertical;
++    _streamMenuContent.spacing = 8;
++    _streamMenuContent.translatesAutoresizingMaskIntoConstraints = NO;
++    [_streamMenuScroll addSubview:_streamMenuContent];
++
++    UIButton *exit = [self streamMenuButton:@"退出串流" symbol:@"rectangle.portrait.and.arrow.right"
++                                    action:@selector(endStreamFromMenu)];
++    UIButtonConfiguration *exitConfiguration = exit.configuration;
++    exitConfiguration.baseForegroundColor = PLStreamColor(0xf3a19b, 1);
++    exit.configuration = exitConfiguration;
++    exit.accessibilityIdentifier = @"piulink.stream.exit";
++
++    UIStackView *body = [[UIStackView alloc] initWithArrangedSubviews:@[header, tabs, _streamMenuScroll, exit]];
++    body.translatesAutoresizingMaskIntoConstraints = NO;
++    body.axis = UILayoutConstraintAxisVertical;
++    body.spacing = 8;
++    [_streamMenuPanel addSubview:body];
++    NSLayoutConstraint *preferredWidth = [_streamMenuPanel.widthAnchor
++        constraintEqualToConstant:self.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad ? 340 : 300];
++    preferredWidth.priority = UILayoutPriorityDefaultHigh;
++    [NSLayoutConstraint activateConstraints:@[
++        [_streamMenuHandle.leftAnchor constraintEqualToAnchor:safe.leftAnchor],
++        [_streamMenuHandle.centerYAnchor constraintEqualToAnchor:safe.centerYAnchor],
++        [_streamMenuHandle.widthAnchor constraintEqualToConstant:36],
++        [_streamMenuHandle.heightAnchor constraintEqualToConstant:80],
++        [_streamMenuScrim.leftAnchor constraintEqualToAnchor:self.view.leftAnchor],
++        [_streamMenuScrim.rightAnchor constraintEqualToAnchor:self.view.rightAnchor],
++        [_streamMenuScrim.topAnchor constraintEqualToAnchor:self.view.topAnchor],
++        [_streamMenuScrim.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
++        [_streamMenuPanel.leftAnchor constraintEqualToAnchor:safe.leftAnchor],
++        [_streamMenuPanel.topAnchor constraintEqualToAnchor:safe.topAnchor constant:12],
++        [_streamMenuPanel.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-12],
++        [_streamMenuPanel.rightAnchor constraintLessThanOrEqualToAnchor:safe.rightAnchor constant:-12],
++        preferredWidth,
++        [body.leftAnchor constraintEqualToAnchor:_streamMenuPanel.leftAnchor constant:16],
++        [body.rightAnchor constraintEqualToAnchor:_streamMenuPanel.rightAnchor constant:-16],
++        [body.topAnchor constraintEqualToAnchor:_streamMenuPanel.topAnchor constant:12],
++        [body.bottomAnchor constraintEqualToAnchor:_streamMenuPanel.bottomAnchor constant:-12],
++        [_streamMenuContent.leadingAnchor constraintEqualToAnchor:_streamMenuScroll.contentLayoutGuide.leadingAnchor],
++        [_streamMenuContent.trailingAnchor constraintEqualToAnchor:_streamMenuScroll.contentLayoutGuide.trailingAnchor],
++        [_streamMenuContent.topAnchor constraintEqualToAnchor:_streamMenuScroll.contentLayoutGuide.topAnchor],
++        [_streamMenuContent.bottomAnchor constraintEqualToAnchor:_streamMenuScroll.contentLayoutGuide.bottomAnchor],
++        [_streamMenuContent.widthAnchor constraintEqualToAnchor:_streamMenuScroll.frameLayoutGuide.widthAnchor]
++    ]];
++}
++
++- (void)selectStreamMenuTab:(UIButton *)button {
++    _streamMenuTab = button.tag;
++    [self updateStreamMenuPage];
++}
++
++- (UISegmentedControl *)streamMenuChoices:(NSArray<NSString *> *)choices selection:(NSInteger)selection
++                               identifier:(NSString *)identifier action:(SEL)action {
++    UISegmentedControl *control = [[UISegmentedControl alloc] initWithItems:choices];
++    control.selectedSegmentIndex = selection;
++    control.backgroundColor = PLStreamColor(0x262e32, 1);
++    control.selectedSegmentTintColor = PLStreamColor(0x28453f, 1);
++    [control setTitleTextAttributes:@{NSForegroundColorAttributeName: UIColor.whiteColor}
++                           forState:UIControlStateNormal];
++    control.accessibilityIdentifier = identifier;
++    [control.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
++    [control addTarget:self action:action forControlEvents:UIControlEventValueChanged];
++    return control;
++}
++
++- (void)updateStreamMenuPage {
++    for (UIButton *button in _streamMenuTabs) {
++        BOOL selected = button.tag == _streamMenuTab;
++        [self styleStreamMenuButton:button selected:selected];
++        UIButtonConfiguration *configuration = button.configuration;
++        configuration.baseForegroundColor = selected ? UIColor.whiteColor : PLStreamColor(0xb7cbd1, 1);
++        button.configuration = configuration;
++    }
++    for (UIView *row in _streamMenuContent.arrangedSubviews.copy) [row removeFromSuperview];
++    switch (_streamMenuTab) {
++        case 0: {
++            StreamConfiguration *config = self.streamConfig;
++            NSString *mode = [NSString stringWithFormat:@"%d × %d · %d FPS", config.width, config.height, config.frameRate];
++            [_streamMenuContent addArrangedSubview:[self streamMenuLabel:mode]];
++            UISegmentedControl *fit = [self streamMenuChoices:@[@"适应屏幕", @"填满屏幕"]
++                selection:_streamMenuFillsViewport ? 1 : 0 identifier:@"piulink.stream.fit"
++                action:@selector(changeStreamMenuFit:)];
++            [_streamMenuContent addArrangedSubview:fit];
++            break;
++        }
++        case 1: {
++            UIButton *keyboard = [self streamMenuButton:@"键盘" symbol:@"keyboard"
++                                                action:@selector(showKeyboardFromStreamMenu)];
++            keyboard.accessibilityIdentifier = @"piulink.stream.keyboard";
++            [_streamMenuContent addArrangedSubview:keyboard];
++            [_streamMenuContent addArrangedSubview:[self streamMenuLabel:@"触控模式"]];
++            UISegmentedControl *touch = [self streamMenuChoices:@[@"触控板", @"直接触控"]
++                selection:[_streamView isUsingAbsoluteStreamTouch] ? 1 : 0 identifier:@"piulink.stream.touch"
++                action:@selector(changeStreamMenuTouch:)];
++            [_streamMenuContent addArrangedSubview:touch];
++            break;
++        }
++        case 2:
++            [self addStreamMenuToggle:@"性能统计" identifier:@"piulink.stream.stats"
++                value:_statsUpdateTimer != nil action:@selector(changeStreamMenuStats:)];
++            [self addStreamMenuToggle:@"网络警告" identifier:@"piulink.stream.warnings"
++                value:_streamMenuWarnings action:@selector(changeStreamMenuWarnings:)];
++            break;
++        case 3: {
++            NSString *name = self.streamConfig.appName;
++            [_streamMenuContent addArrangedSubview:[self streamMenuLabel:name.length ? name : @"当前串流"]];
++            [_streamMenuContent addArrangedSubview:[self streamMenuLabel:@"已连接"]];
++            break;
++        }
++    }
++    [_streamMenuScroll setContentOffset:CGPointZero animated:NO];
++}
++
++- (void)openStreamMenu {
++    if (!_streamMenuReady || _streamMenuOpen || self.presentedViewController) return;
++    _streamMenuOpen = YES;
++    [_streamView dismissStreamKeyboard];
++    [_streamView resignFirstResponder];
++    [self setNeedsUpdateOfPrefersPointerLocked];
++
++    [self updateStreamMenuPage];
++    [self.view bringSubviewToFront:_streamMenuScrim];
++    [self.view bringSubviewToFront:_streamMenuPanel];
++    _streamMenuHandle.hidden = YES;
++    _streamMenuScrim.hidden = NO;
++    _streamMenuPanel.hidden = NO;
++    [self.view layoutIfNeeded];
++    _streamMenuScrim.alpha = 0;
++    _streamMenuPanel.transform = CGAffineTransformMakeTranslation(-CGRectGetMaxX(_streamMenuPanel.frame), 0);
++    [UIView animateWithDuration:UIAccessibilityIsReduceMotionEnabled() ? 0 : 0.18 animations:^{
++        self->_streamMenuScrim.alpha = 1;
++        self->_streamMenuPanel.transform = CGAffineTransformIdentity;
++    } completion:^(BOOL finished) {
++        if (finished && self->_streamMenuOpen)
++            UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification, self->_streamMenuTabs[self->_streamMenuTab]);
++    }];
++}
++
++- (void)closeStreamMenu {
++    if (!_streamMenuOpen) return;
++    _streamMenuOpen = NO;
++    _streamMenuScrim.hidden = YES;
++    _streamMenuPanel.hidden = YES;
++    _streamMenuHandle.hidden = !_streamMenuReady;
++    [_streamView becomeFirstResponder];
++    [self setNeedsUpdateOfPrefersPointerLocked];
++    UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification, _streamMenuHandle);
++}
++
++- (BOOL)accessibilityPerformEscape {
++    if (!_streamMenuOpen) return [super accessibilityPerformEscape];
++    [self closeStreamMenu];
++    return YES;
++}
++
++- (void)changeStreamMenuFit:(UISegmentedControl *)control {
++    _streamMenuFillsViewport = control.selectedSegmentIndex == 1;
++    [_streamView setStreamVideoFillsViewport:_streamMenuFillsViewport];
++}
++
++- (void)changeStreamMenuTouch:(UISegmentedControl *)control {
++    BOOL absolute = control.selectedSegmentIndex == 1;
++    if (absolute == [_streamView isUsingAbsoluteStreamTouch]) return;
++    [_streamView setAbsoluteStreamTouch:absolute controller:_controllerSupport];
++    if (absolute) {
++        [_streamView removeFromSuperview];
++        [self insertAbsoluteStreamScrollView];
++    } else {
++        [_scrollView setZoomScale:1 animated:NO];
++        [_streamView removeFromSuperview];
++        [_scrollView removeFromSuperview];
++        _scrollView = nil;
++        _streamView.frame = self.view.bounds;
++        [self.view insertSubview:_streamView atIndex:0];
++    }
++    [self setNeedsUpdateOfHomeIndicatorAutoHidden];
++}
++
++- (void)changeStreamMenuStats:(UISwitch *)control {
++    if (control.on) {
++        if (!_statsUpdateTimer) {
++            _statsUpdateTimer = [NSTimer scheduledTimerWithTimeInterval:1 target:self
++                selector:@selector(updateStatsOverlay) userInfo:nil repeats:YES];
++        }
++        [self updateStatsOverlay];
++    } else {
++        [_statsUpdateTimer invalidate];
++        _statsUpdateTimer = nil;
++        [self updateOverlayText:nil];
++    }
++}
++
++- (void)changeStreamMenuWarnings:(UISwitch *)control {
++    _streamMenuWarnings = control.on;
++    if (!_streamMenuWarnings && !_statsUpdateTimer) [self updateOverlayText:nil];
++}
++
++- (void)showKeyboardFromStreamMenu {
++    [self closeStreamMenu];
++    [_streamView toggleStreamKeyboard];
++}
++
++- (void)endStreamFromMenu {
++    [self closeStreamMenu];
++    [self returnToMainFrame];
++}
++
++- (void)viewDidLayoutSubviews {
++    [super viewDidLayoutSubviews];
++    _streamMenuBackground.frame = _streamMenuPanel.bounds;
++}
++#endif
+ 
+ - (UIView *)viewForZoomingInScrollView:(UIScrollView *)scrollView {
+     return _streamView;
+@@ -309,6 +703,11 @@
+     // Reset display mode back to default
+     [self updatePreferredDisplayMode:NO];
+     
++#if !TARGET_OS_TV
++    _streamMenuReady = NO;
++    _streamMenuHandle.hidden = YES;
++    [self closeStreamMenu];
++#endif
+     [_statsUpdateTimer invalidate];
+     _statsUpdateTimer = nil;
+     
+@@ -361,11 +760,12 @@
+     [self returnToMainFrame];
+ }
+ 
++#if !TARGET_OS_TV
+ - (void)edgeSwiped {
+-    Log(LOG_I, @"User swiped to end stream");
+-    
+-    [self returnToMainFrame];
+-}
++    if (_exitSwipeRecognizer.state == UIGestureRecognizerStateRecognized)
++        [self openStreamMenu];
++}
++#endif
+ 
+ - (void) connectionStarted {
+     Log(LOG_I, @"Connection started");
+@@ -375,6 +775,10 @@
+         self->_stageLabel.hidden = YES;
+         self->_tipLabel.hidden = YES;
+         
++#if !TARGET_OS_TV
++        self->_streamMenuReady = YES;
++        self->_streamMenuHandle.hidden = NO;
++#endif
+         [self->_streamView showOnScreenControls];
+         
+         [self->_controllerSupport connectionEstablished];
+@@ -561,12 +965,11 @@
+ - (void)connectionStatusUpdate:(int)status {
+     Log(LOG_W, @"Connection status update: %d", status);
+ 
+-    // The stats overlay takes precedence over these warnings
+-    if (_statsUpdateTimer != nil) {
+-        return;
+-    }
+-    
+     dispatch_async(dispatch_get_main_queue(), ^{
++        if (self->_statsUpdateTimer != nil) return;
++#if !TARGET_OS_TV
++        if (!self->_streamMenuWarnings) return;
++#endif
+         switch (status) {
+             case CONN_STATUS_OKAY:
+                 [self updateOverlayText:nil];
+@@ -707,7 +1110,7 @@
+     // Pointer lock breaks the UIKit mouse APIs, which is a problem because
+     // GCMouse is horribly broken on iOS 14.0 for certain mice. Only lock
+     // the cursor if there is a GCMouse present.
+-    return [GCMouse mice].count > 0;
++    return !_streamMenuOpen && [GCMouse mice].count > 0;
+ }
+ #endif
+ 

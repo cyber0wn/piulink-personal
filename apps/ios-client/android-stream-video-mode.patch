@@ -1,0 +1,150 @@
+diff --git a/Limelight/ViewControllers/StreamFrameViewController.h b/Limelight/ViewControllers/StreamFrameViewController.h
+index dc9e5a8..b592c7b 100644
+--- a/Limelight/ViewControllers/StreamFrameViewController.h
++++ b/Limelight/ViewControllers/StreamFrameViewController.h
+@@ -20,6 +20,9 @@
+ @interface StreamFrameViewController : UIViewController <ConnectionCallbacks, ControllerSupportDelegate, UserInteractionDelegate, UIScrollViewDelegate>
+ #endif
+ @property (nonatomic) StreamConfiguration* streamConfig;
++#if !TARGET_OS_TV
++@property (nonatomic, copy) void (^applyVideoMode)(int width, int height, int fps);
++#endif
+ 
+ -(void)updatePreferredDisplayMode:(BOOL)streamActive;
+ 
+diff --git a/Limelight/ViewControllers/StreamFrameViewController.m b/Limelight/ViewControllers/StreamFrameViewController.m
+index ffdb9d8..0b6198d 100644
+--- a/Limelight/ViewControllers/StreamFrameViewController.m
++++ b/Limelight/ViewControllers/StreamFrameViewController.m
+@@ -14,6 +14,12 @@
+ #import "DataManager.h"
+ #import "RelativeTouchHandler.h"
+ 
++#if !TARGET_OS_TV
++#import "../PLAndroidTheme.h"
++#import "../../PiuLinkRust/integration/portable/piulink_stream_settings.h"
++#import <VideoToolbox/VideoToolbox.h>
++#endif
++
+ #include <sys/socket.h>
+ #include <netinet/in.h>
+ #include <arpa/inet.h>
+@@ -63,6 +69,7 @@ @implementation StreamFrameViewController {
+     BOOL _streamMenuReady;
+     BOOL _streamMenuWarnings;
+     BOOL _streamMenuFillsViewport;
++    PLStreamMode _draftVideoMode;
+ #endif
+ }
+ 
+@@ -486,6 +493,82 @@ - (void)updateTouchpadSpeedButton:(UIButton *)button {
+         options:UIMenuOptionsSingleSelection children:actions];
+ }
+ 
++- (NSString *)videoModeTitle:(PLStreamMode)mode frameRates:(BOOL)frameRates {
++    return frameRates ? [NSString stringWithFormat:@"%d FPS", mode.fps]
++                      : [NSString stringWithFormat:@"%d × %d", mode.width, mode.height];
++}
++
++- (UIButton *)streamVideoModePickerForFrameRates:(BOOL)frameRates {
++    NSString *title = frameRates ? PLClientText(@"Frame rate", @"帧率")
++                                 : PLClientText(@"Video resolution", @"视频分辨率");
++    UIButton *button = [self streamMenuButton:title symbol:frameRates ? @"speedometer" : @"aspectratio"
++                                       action:NULL];
++    button.accessibilityIdentifier = frameRates ? @"piulink.stream.frame-rate" : @"piulink.stream.resolution";
++    button.showsMenuAsPrimaryAction = YES;
++    UIButtonConfiguration *configuration = button.configuration;
++    configuration.subtitle = [self videoModeTitle:_draftVideoMode frameRates:frameRates];
++    button.configuration = configuration;
++
++    PLStreamMode modes[PL_STREAM_MODE_CAPACITY] = {0};
++    int32_t count = pl_android_stream_mode_choices(_draftVideoMode.width, _draftVideoMode.height,
++                                                   _draftVideoMode.fps, frameRates, &modes);
++    UIScreen *screen = self.view.window.screen ?: UIScreen.mainScreen;
++    NSInteger maximumRate = MAX(24, screen.maximumFramesPerSecond);
++    BOOL supports4K = frameRates || VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC);
++    NSMutableArray<UIAction *> *actions = [NSMutableArray arrayWithCapacity:count];
++    __weak typeof(self) weakSelf = self;
++    for (int32_t i = 0; i < count; i++) {
++        PLStreamMode mode = modes[i];
++        BOOL selected = frameRates ? mode.fps == _draftVideoMode.fps
++            : (mode.width == _draftVideoMode.width && mode.height == _draftVideoMode.height);
++        BOOL supported = frameRates ? mode.fps <= maximumRate
++            : (MIN(mode.width, mode.height) >= 256 && (supports4K || MAX(mode.width, mode.height) < 3840));
++        if (!selected && !supported) continue;
++        UIAction *action = [UIAction actionWithTitle:[self videoModeTitle:mode frameRates:frameRates]
++            image:nil identifier:nil handler:^(__kindof UIAction *selectedAction) {
++                typeof(self) self = weakSelf;
++                if (!self || !self->_streamMenuOpen) return;
++                if (frameRates) {
++                    self->_draftVideoMode.fps = mode.fps;
++                } else {
++                    self->_draftVideoMode.width = mode.width;
++                    self->_draftVideoMode.height = mode.height;
++                }
++                CGPoint scrollPosition = self->_streamMenuScroll.contentOffset;
++                [self updateStreamMenuPage];
++                [self->_streamMenuScroll layoutIfNeeded];
++                [self->_streamMenuScroll setContentOffset:scrollPosition animated:NO];
++            }];
++        action.state = selected ? UIMenuElementStateOn : UIMenuElementStateOff;
++        [actions addObject:action];
++    }
++    button.menu = [UIMenu menuWithTitle:title image:nil identifier:nil
++        options:UIMenuOptionsSingleSelection children:actions];
++    button.enabled = actions.count > 1;
++    return button;
++}
++
++- (void)confirmStreamVideoMode {
++    if (!self.applyVideoMode || self.presentedViewController) return;
++    PLStreamMode mode = _draftVideoMode;
++    NSString *message = [NSString stringWithFormat:PLClientText(@"The stream will reconnect at %d × %d and %d FPS.",
++                                                                @"串流将以 %d × %d 分辨率和 %d FPS 重新连接。"),
++                         mode.width, mode.height, mode.fps];
++    UIAlertController *alert = [UIAlertController alertControllerWithTitle:PLClientText(@"Apply video settings?", @"应用画面设置？")
++        message:message preferredStyle:UIAlertControllerStyleAlert];
++    [alert addAction:[UIAlertAction actionWithTitle:PLClientText(@"Cancel", @"取消")
++        style:UIAlertActionStyleCancel handler:nil]];
++    __weak typeof(self) weakSelf = self;
++    [alert addAction:[UIAlertAction actionWithTitle:PLClientText(@"Reconnect", @"重新连接")
++        style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
++            typeof(self) self = weakSelf;
++            if (!self || !self->_streamMenuReady || !self.applyVideoMode) return;
++            [self closeStreamMenu];
++            self.applyVideoMode(mode.width, mode.height, mode.fps);
++        }]];
++    [self presentViewController:alert animated:YES completion:nil];
++}
++
+ - (void)updateStreamMenuPage {
+     for (UIButton *button in _streamMenuTabs) {
+         BOOL selected = button.tag == _streamMenuTab;
+@@ -500,6 +583,18 @@ - (void)updateStreamMenuPage {
+             StreamConfiguration *config = self.streamConfig;
+             NSString *mode = [NSString stringWithFormat:@"%d × %d · %d FPS", config.width, config.height, config.frameRate];
+             [_streamMenuContent addArrangedSubview:[self streamMenuLabel:mode]];
++            if (self.applyVideoMode) {
++                [_streamMenuContent addArrangedSubview:[self streamVideoModePickerForFrameRates:NO]];
++                [_streamMenuContent addArrangedSubview:[self streamVideoModePickerForFrameRates:YES]];
++                UIButton *apply = [self streamMenuButton:PLClientText(@"Apply video settings", @"应用画面设置")
++                    symbol:@"checkmark" action:@selector(confirmStreamVideoMode)];
++                apply.accessibilityIdentifier = @"piulink.stream.apply-video-mode";
++                apply.enabled = _draftVideoMode.width != config.width || _draftVideoMode.height != config.height ||
++                    _draftVideoMode.fps != config.frameRate;
++                [self styleStreamMenuButton:apply selected:apply.enabled];
++                apply.accessibilityTraits &= ~UIAccessibilityTraitSelected;
++                [_streamMenuContent addArrangedSubview:apply];
++            }
+             UISegmentedControl *fit = [self streamMenuChoices:@[@"适应屏幕", @"填满屏幕"]
+                 selection:_streamMenuFillsViewport ? 1 : 0 identifier:@"piulink.stream.fit"
+                 action:@selector(changeStreamMenuFit:)];
+@@ -545,6 +640,8 @@ - (void)updateStreamMenuPage {
+ - (void)openStreamMenu {
+     if (!_streamMenuReady || _streamMenuOpen || self.presentedViewController) return;
+     _streamMenuOpen = YES;
++    StreamConfiguration *config = self.streamConfig;
++    _draftVideoMode = (PLStreamMode){config.width, config.height, config.frameRate};
+     [_streamView dismissStreamKeyboard];
+     [_streamView resignFirstResponder];
+     [self setNeedsUpdateOfPrefersPointerLocked];

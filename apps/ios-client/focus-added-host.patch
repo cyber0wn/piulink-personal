@@ -1,0 +1,108 @@
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -97,4 +97,5 @@
+     UISearchController *_plSearch;
+     NSString *_plDesktopHostID;
++    NSString *_plHostToReveal;
+     NSString *_plLibraryFilter;
+ #endif
+@@ -701,5 +702,11 @@
+                                     [hostList addObject:host];
+                                 }
++#if !TARGET_OS_TV
++                                self->_plHostToReveal = [host.uuid copy];
++#endif
+                                 [self updateHosts];
++#if !TARGET_OS_TV
++                                if (self->_plHome.hidden) [self showHostSelectionView];
++#endif
+                             }];
+                         });
+@@ -1324,4 +1331,24 @@
+ }
+ 
++- (void)plRevealAddedHostCard:(UIView *)card title:(UILabel *)title {
++    [self.view layoutIfNeeded];
++    CGRect frame = [card convertRect:card.bounds toView:hostScrollView];
++    UIEdgeInsets inset = hostScrollView.adjustedContentInset;
++    CGFloat start = -inset.top;
++    CGFloat end = MAX(start, hostScrollView.contentSize.height - hostScrollView.bounds.size.height + inset.bottom);
++    CGFloat top = MIN(end, MAX(start, CGRectGetMinY(frame) - 12));
++    [hostScrollView setContentOffset:CGPointMake(hostScrollView.contentOffset.x, top) animated:NO];
++
++    card.layer.borderColor = PLClientAccent().CGColor;
++    card.layer.borderWidth = 1.5;
++    __weak UIView *outlinedCard = card;
++    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
++        outlinedCard.layer.borderWidth = 0;
++    });
++    if (UIAccessibilityIsVoiceOverRunning()) {
++        UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification, title);
++    }
++}
++
+ - (void)plRefreshHostCards {
+     for (UIView *view in _plHostCards.arrangedSubviews) {
+@@ -1348,4 +1375,6 @@
+     }
+ 
++    UIView *hostCardToReveal = nil;
++    UILabel *hostTitleToReveal = nil;
+     __weak typeof(self) weakSelf = self;
+     for (TemporaryHost *host in hosts) {
+@@ -1359,4 +1388,5 @@
+         UILabel *title = [UILabel new];
+         title.text = host.name;
++        title.accessibilityTraits |= UIAccessibilityTraitHeader;
+         title.font = [UIFont preferredFontForTextStyle:UIFontTextStyleTitle2];
+         title.adjustsFontForContentSizeCategory = YES;
+@@ -1409,4 +1439,13 @@
+         card.clipsToBounds = YES;
+         [_plHostCards addArrangedSubview:card];
++        if (_plHostToReveal.length && host.uuid.length &&
++            [host.uuid caseInsensitiveCompare:_plHostToReveal] == NSOrderedSame) {
++            hostCardToReveal = card;
++            hostTitleToReveal = title;
++        }
++    }
++    if (hostCardToReveal && !_plHome.hidden && self.viewIfLoaded.window && !_background) {
++        _plHostToReveal = nil;
++        [self plRevealAddedHostCard:hostCardToReveal title:hostTitleToReveal];
+     }
+ }
+@@ -1529,4 +1568,7 @@
+             UIViewController *presenter = [owner activeViewController];
+             if ([presenter isKindOfClass:UIAlertController.class]) return;
++            if (inventory && !error) {
++                Log(LOG_I, @"Protected Host display inventory received on companion port %u", (unsigned)companionPort);
++            }
+             if (!inventory || error) {
+                 UIAlertController *notice = [UIAlertController alertControllerWithTitle:
+--- a/Limelight/Network/DiscoveryManager.m
++++ b/Limelight/Network/DiscoveryManager.m
+@@ -402,6 +402,12 @@
+                 [[[DataManager alloc] init] updateHost:existing];
+             }
++            if (existing) {
++                Log(LOG_I, @"Host discovery refreshed a saved Host (HTTP %u, HTTPS %u, protected %d)",
++                    (unsigned)port, (unsigned)host.httpsPort, existing.requiresDeviceAccess);
++            }
+             callback(existing, existing ? nil : @"The host did not return a valid device identifier.");
+         } else {
++            Log(LOG_I, @"Host discovery added a Host (HTTP %u, HTTPS %u, protected %d)",
++                (unsigned)port, (unsigned)host.httpsPort, host.requiresDeviceAccess);
+             callback(host, nil);
+         }
+--- a/Limelight/Stream/StreamManager.m
++++ b/Limelight/Stream/StreamManager.m
+@@ -141,6 +141,9 @@
+         }
+         _config.preparedRequest = request;
++        Log(LOG_I, @"Protected desktop lease ready on companion port %u", (unsigned)companionPort);
+         releaseDesktop = ^{
+-            if (!MobileAbortDesktop(address, companionPort, pin, certificate, key, request, NULL)) {
++            if (MobileAbortDesktop(address, companionPort, pin, certificate, key, request, NULL)) {
++                Log(LOG_I, @"Protected desktop lease released on companion port %u", (unsigned)companionPort);
++            } else {
+                 Log(LOG_W, @"Host did not confirm release of the unused PiuLink desktop lease.");
+             }

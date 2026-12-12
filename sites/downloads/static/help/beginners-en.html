@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Getting started with PiuLink</title><meta name="description" content="Install PiuLink, pair your devices and connect to your desktop."/><link rel="canonical" href="https://blog.atipiu.org/piulink/help/beginners-en.html"/><link rel="alternate" hreflang="zh-CN" href="https://blog.atipiu.org/piulink/help/beginners.html"/><link rel="stylesheet" href="guide.css"/></head>
+<body><main>
+<h1>Getting started with PiuLink</h1>
+<p>First open PiuLink on the PC that will share its desktop, then request a connection from your second device.</p>
+<details open="open"><summary>Prepare both devices</summary>
+<p>The host is the Windows PC that shares its desktop. Install the Windows suite, open PiuLink from Start and find the section for allowing connections to this PC. Keep it awake and have its owner ready to approve the request.</p>
+<p>The controller is the phone, tablet or second computer you will use to view the desktop. Open Computers on Android, or the connection field on Windows.</p>
+</details>
+<details><summary>Find and connect to the PC</summary>
+<p>On the same network, tap the online computer. If the list is empty, choose Add computer and enter the local IP shown on the host. On Windows, enter that IP in the home connection field.</p>
+<p>For another network, have the owner share the invitation link or QR code. Scan it in PiuLink or paste the link. The app prefers a reachable local route and can try P2P across networks. Availability depends on both networks and host settings.</p>
+</details>
+<details><summary>Approve on the host</summary>
+<p>For owner approval, leave the connection password empty. If prompted, verify the host identifier with its owner. On the Windows host, check the requesting device name and identifier.</p>
+<p>Choose Allow once for one session. To trust your own device, follow the Windows Hello prompt. If Hello is unsupported or not set up for this account, check the device identifier and confirm trust on the host itself. Decline unfamiliar requests.</p>
+<p>Only enter a four-digit pairing code if a legacy pairing screen specifically displays one.</p>
+</details>
+<details><summary>Open the desktop and disconnect</summary>
+<p>After approval, return to the controller and wait for the desktop picture. If the computer list is still open, select Desktop on that computer. Online means the PC was discovered.</p>
+<p>On Android, use the left menu to show or hide the bottom shortcut bar, and the keyboard control to type. Configure shortcuts and the virtual keyboard in input settings. Use the session menu to disconnect. If you used privacy mode, check that the physical screens return.</p>
+</details>
+<details><summary>Adjust display, audio and input</summary>
+<p>Open the screen panel during a session to select a display or a supported quality setting. Choose privacy mode before connecting if the physical screens should go dark. The host needs an available virtual display.</p>
+<p>Enable the microphone in the session and grant recording permission to speak in a remote meeting. To listen to the PC instead, check Sound in Android settings. Touch input, shortcut rows and the virtual keyboard have their own preferences.</p>
+</details>
+<details><summary>Manage trust and updates</summary>
+<p>To send a file from Android, choose PiuLink in the system share menu, then select the receiving computer. If that Windows PC already trusts your phone, you can send your first file without another approval prompt.</p>
+<p>On the Windows host, open connection permissions, select the device by identifier and revoke trust. Follow the confirmation prompt on the host. Its next connection requires approval. You can also remove a saved device record.</p>
+<p>On Android open Settings, then Check for updates at the top right. On Windows open Help and updates to see the installed version and check for updates.</p>
+</details>
+<details><summary>If you cannot connect</summary>
+<p id="connection-help">On the LAN, check both networks and try the IP currently displayed on the host. If a remote invitation stalls, ask the owner to check invitations and internet connection settings, then share the current invitation again.</p>
+<p>If approval expires, have the owner open PiuLink and reconnect from the controller. Check Windows notifications and security software if no request appears. For a rejected password, verify the PiuLink connection password with the owner. The Windows PIN is entered on the host only. Windows Help and updates includes the runtime log.</p>
+</details>
+</main></body></html>

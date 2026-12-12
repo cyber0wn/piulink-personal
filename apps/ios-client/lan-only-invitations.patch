@@ -1,0 +1,89 @@
+--- a/Limelight/Network/PiuLinkInvite.h
++++ b/Limelight/Network/PiuLinkInvite.h
+@@ -8,0 +9,4 @@
++#if !TARGET_OS_TV
+++ (BOOL)isLANOnly:(NSString *)link;
+++ (NSArray<NSString *> *)localAddresses:(NSString *)link;
++#endif
+--- a/Limelight/Network/DiscoveryManager.m
++++ b/Limelight/Network/DiscoveryManager.m
+@@ -85,2 +85,7 @@
+-    NSString* uuid = [self hostID:link];
+-    if (!uuid) return nil;
++    MobileAccessInvite *invite = MobileParseAccessInvite(link, NULL);
++    if (!invite.hostID.length) return nil;
++    if (invite.lanOnly) {
++        if (message) *message = PLClientText(@"This invitation is for a direct local connection only.",
++                                             @"此邀请仅用于局域网直连。");
++        return nil;
++    }
+@@ -115,0 +121,6 @@
++#if !TARGET_OS_TV
+++ (BOOL)isLANOnly:(NSString *)link {
++    return link.length && MobileParseAccessInvite(link, NULL).lanOnly;
++}
++#endif
++
+@@ -129 +140,5 @@
+-    return [[self localAddresses:link] arrayByAddingObjectsFromArray:[self directoryAddresses:link errorText:message]];
++    NSArray<NSString *> *local = [self localAddresses:link];
++#if !TARGET_OS_TV
++    if ([self isLANOnly:link]) return local;
++#endif
++    return [local arrayByAddingObjectsFromArray:[self directoryAddresses:link errorText:message]];
+@@ -131,0 +147,3 @@
++#if !TARGET_OS_TV
++    if ([self isLANOnly:link]) return @[];
++#endif
+@@ -334,0 +353,5 @@
++#if !TARGET_OS_TV
++    BOOL lanOnly = [PiuLinkInvite isLANOnly:invitation];
++#else
++    BOOL lanOnly = NO;
++#endif
+@@ -339,0 +363,7 @@
++#if !TARGET_OS_TV
++        if (!hostAddress && lanOnly) {
++            callback(nil, PLClientText(@"The invited host did not respond at its local endpoints. Connect to the same network or ask for a new invitation.",
++                                        @"邀请中的局域网地址和端口未返回匹配的主机。请连接到同一个网络，或请对方发出新邀请。"));
++            return;
++        }
++#endif
+@@ -414,0 +445,8 @@
++        if (!invitation) {
++            NSString *saved = [PiuLinkInvite savedLink:host.uuid];
++            if ([PiuLinkInvite isLANOnly:saved] && ![[PiuLinkInvite localAddresses:saved] containsObject:hostAddress]) {
++                callback(nil, PLClientText(@"This host uses a local invitation. Use one of its invited endpoints or add a new invitation.",
++                                            @"这台主机使用局域网邀请。请使用邀请中的连接地址和端口，或添加新邀请。"));
++                return;
++            }
++        }
+@@ -457 +495 @@
+-            else if (standardLanIPv4) {
++            else if (standardLanIPv4 && !lanOnly) {
+@@ -562,0 +601,8 @@
++#if !TARGET_OS_TV
++        NSString *saved = [PiuLinkInvite savedLink:existingHost.uuid];
++        // An mDNS refresh must not replace an explicit invitation endpoint with
++        // an unrelated cached, advertised, or loopback route for the same UUID.
++        if ([PiuLinkInvite isLANOnly:saved] && ![[PiuLinkInvite localAddresses:saved] containsObject:host.activeAddress]) {
++            return NO;
++        }
++#endif
+--- a/Limelight/Network/DiscoveryWorker.m
++++ b/Limelight/Network/DiscoveryWorker.m
+@@ -114 +114,9 @@
+-    if (_host.state == StateOffline && _host.uuid && NSProcessInfo.processInfo.systemUptime >= _nextInviteLookup) {
++#if !TARGET_OS_TV
++    NSString *saved = [PiuLinkInvite savedLink:_host.uuid];
++    BOOL lanOnly = [PiuLinkInvite isLANOnly:saved];
++    if (lanOnly) addresses = [PiuLinkInvite localAddresses:saved];
++#else
++    BOOL lanOnly = NO;
++#endif
++    if (!lanOnly && _host.state == StateOffline && _host.uuid &&
++        NSProcessInfo.processInfo.systemUptime >= _nextInviteLookup) {
+@@ -191 +199,2 @@
+-        if ((_host.uuid == nil || [[response getStringTag:TAG_UNIQUE_ID] isEqualToString:_host.uuid])) {
++        NSString *found = [[response getStringTag:TAG_UNIQUE_ID] trim];
++        if (_host.uuid == nil || (found.length && [found caseInsensitiveCompare:_host.uuid] == NSOrderedSame)) {

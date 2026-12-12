@@ -1,0 +1,17 @@
+{
+  "https://github.com/ATIpiu/PiuLink-Community/releases/download/android-0.3.385/PiuLink-Android-0.3.385-nonRoot-arm64-v8a-release.apk": "sha256-P3RDIcDlpEoAahfQeCP++0M/rl3etKDw72uVofbIAgo=",
+  "https://github.com/ATIpiu/PiuLink-Community/releases/download/android-0.3.385/PiuLink-Android-0.3.385-nonRoot-universal-release.apk": "sha256-c5bdcp1NHe24vg6t4sDvEMnybmdmr5lw0vxasTzpprA=",
+  "https://github.com/ATIpiu/PiuLink-Community/releases/download/harmony-0.1.22/PiuLink-HarmonyOS-0.1.22-unsigned.hap": "sha256-XkVUe7pQKBiCEdrekrsauRDEMLHIUi0xMja73MpErSg=",
+  "https://github.com/ATIpiu/PiuLink-Community/releases/download/ios-0.1.19/PiuLink-iOS-0.1.19-arm64-unsigned.ipa": "sha256-VFIk34jgjuMg9sulVNBEqCP0ZLjblJVGZi8iaqCiNX0=",
+  "https://github.com/ATIpiu/PiuLink-Community/releases/download/linux-client-0.1.19/PiuLink-Client-0.1.19-linux-universal.tar.gz": "sha256-p3oluunO/ARVAqezREEjQ5FgumZgBXB2h0UHmhEuc3Q=",
+  "https://github.com/ATIpiu/PiuLink-Community/releases/download/linux-client-0.1.19/PiuLink-Client-0.1.19-linux-x64.tar.gz": "sha256-QXaoMCjHvyPWT8J5i+Ruydeg81RiQjm3J+Fhd8+yVe0=",
+  "https://github.com/ATIpiu/PiuLink-Community/releases/download/linux-client-0.1.19/piulink-client_0.1.19-1_amd64.deb": "sha256-lZn9h3q+9gopHxcyTj+e4RgBsT5goov4/Tx5YlGvysI=",
+  "https://github.com/ATIpiu/PiuLink-Community/releases/download/linux-client-0.1.19/piulink-suite_0.1.8-1_amd64.deb": "sha256-ELH6l6yXtryRgh7kpAxnRiMV6AeFx/2htfdqvVy+vFQ=",
+  "https://github.com/ATIpiu/PiuLink-Community/releases/download/linux-client-0.1.32/PiuLink-Client-0.1.32-linux-arm64.tar.gz": "sha256-2UYOROqGV4GD3ne01rZB6NBlMV9arwWg8S7ffyC16OI=",
+  "https://github.com/ATIpiu/PiuLink-Community/releases/download/linux-client-0.1.32/piulink-client_0.1.32-1_arm64.deb": "sha256-/2/6uGe0KpndxWIKrHsaebj/+RR/6ROzKsFrTi9LE1w=",
+  "https://github.com/ATIpiu/PiuLink-Community/releases/download/linux-host-0.1.12/PiuLink-Host-0.1.12-ubuntu26.04-x64.tar.gz": "sha256-yA9Qtq5z3MVtkQ2d4ZjiocufAAx82Khenm7PbBB2knM=",
+  "https://github.com/ATIpiu/PiuLink-Community/releases/download/linux-host-0.1.12/piulink-host_0.1.12-1_amd64.deb": "sha256-v26U91GEvq6l3rSgM1AjLcdHNRJOAmqZW6PKteRXY1Q=",
+  "https://github.com/ATIpiu/PiuLink-Community/releases/download/macos-0.1.32/PiuLink-Mac-0.1.32-osx-arm64-unsigned.zip": "sha256-IMictaPdQOrRxyJQlipHlES1jwwVafhQUD2WzRU1XDA=",
+  "https://github.com/ATIpiu/PiuLink-Community/releases/download/macos-0.1.32/PiuLink-Mac-0.1.32-osx-x64-unsigned.zip": "sha256-hPgiSbaGxZOyDKSzxh79cUpxnf5xLAt+aOnQ5+iTpGs=",
+  "https://github.com/ATIpiu/PiuLink-Community/releases/download/windows-0.2.289/PiuLink-Windows-0.2.289-win-x64.exe": "sha256-GS/azkAR1psaqm68dksZcaptycmaTi5wj6XU6zSdPxk="
+}

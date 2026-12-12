@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Version>0.1.15</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../../packages/updates/ReleaseDownload.cs" Link="Updates/ReleaseDownload.cs" />
+    <Compile Include="../../../../packages/rendezvous/*.cs" Link="Rendezvous/%(Filename)%(Extension)" />
+    <Compile Include="../../../windows-host/src/PiuLink.Host/Services/FileTransferTls.cs" Link="Shared/FileTransferTls.cs" />
+    <Compile Include="../../../windows-host/src/PiuLink.Host/Services/FileTransferServer.cs" Link="Shared/FileTransferServer.cs" />
+    <Compile Include="../../../windows-host/src/PiuLink.Host/Services/FileTransferSender.Transport.cs" Link="Shared/FileTransferSender.Transport.cs" />
+    <Compile Include="../../../windows-host/src/PiuLink.Host/Services/FileTransferPairing.cs" Link="Shared/FileTransferPairing.cs" />
+    <Compile Include="../../../windows-host/src/PiuLink.Host.Core/Diagnostics/LocalLog.cs" Link="Shared/LocalLog.cs" />
+    <Compile Include="../../../windows-host/src/PiuLink.Host.Core/Diagnostics/DiagnosticPolicy.cs" Link="Shared/DiagnosticPolicy.cs" />
+  </ItemGroup>
+  <Import Project="../../../../engines/rust/tunnel/UnixTransport.targets" />
+</Project>

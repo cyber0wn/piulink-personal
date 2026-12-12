@@ -1,0 +1,314 @@
+diff --git a/Limelight/Network/DiscoveryManager.h b/Limelight/Network/DiscoveryManager.h
+index af0b3c8..392d615 100644
+--- a/Limelight/Network/DiscoveryManager.h
++++ b/Limelight/Network/DiscoveryManager.h
+@@ -22,6 +22,11 @@
+ - (void) stopDiscovery;
+ - (void) stopDiscoveryBlocking;
+ - (void) resetDiscoveryState;
++#if !TARGET_OS_TV
++- (BOOL)canRecoverLANRouteForHost:(TemporaryHost *)host;
++- (void)recoverLANRouteForHost:(TemporaryHost *)host attempt:(NSProgress *)attempt
++                   completion:(void (^)(BOOL reachable))completion;
++#endif
+ - (BOOL) addHostToDiscovery:(TemporaryHost*)host;
+ - (void) removeHostFromDiscovery:(TemporaryHost*)host;
+ - (void) pauseDiscoveryForHost:(TemporaryHost *)host;
+diff --git a/Limelight/Network/DiscoveryManager.m b/Limelight/Network/DiscoveryManager.m
+index 515efd2..9d0a49f 100644
+--- a/Limelight/Network/DiscoveryManager.m
++++ b/Limelight/Network/DiscoveryManager.m
+@@ -614,6 +614,109 @@ - (void) discoverHost:(NSString *)hostAddress expectedHostID:(NSString *)hostID
+     }
+ }
+ 
++#if !TARGET_OS_TV
++- (BOOL)canRecoverLANRouteForHost:(TemporaryHost *)host {
++    if (!host.uuid.length || !host.serverCert.length || host.selectedConnectionRoute.length) return NO;
++    NSString *route = host.activeAddress ?: host.localAddress ?: host.address;
++    NSString *address = [Utils addressPortStringToAddress:route];
++    if (!address.length) return NO;
++    struct in_addr ipv4;
++    if (inet_pton(AF_INET, address.UTF8String, &ipv4) == 1) {
++        return [DiscoveryManager isAddressLAN:ipv4.s_addr];
++    }
++    struct in6_addr ipv6;
++    NSString *literal = [address componentsSeparatedByString:@"%"].firstObject;
++    if (inet_pton(AF_INET6, literal.UTF8String, &ipv6) == 1) {
++        return IN6_IS_ADDR_LINKLOCAL(&ipv6) || (ipv6.s6_addr[0] & 0xfe) == 0xfc;
++    }
++    return [address.lowercaseString hasSuffix:@".local"] ||
++        [address.lowercaseString hasSuffix:@".local."];
++}
++
++- (void)recoverLANRouteForHost:(TemporaryHost *)host attempt:(NSProgress *)attempt
++                   completion:(void (^)(BOOL reachable))completion {
++    NSString *active = [host.activeAddress copy];
++    NSString *current = active ?: host.localAddress ?: host.address;
++    NSData *certificate = [host.serverCert copy];
++    NSString *uuid = [host.uuid copy];
++    if (!current.length || !certificate.length || !uuid.length) {
++        completion(NO);
++        return;
++    }
++    uint16_t port = host.httpsPort;
++    NSString *invite = [PiuLinkInvite savedLink:uuid];
++    NSMutableSet<NSString *> *invitedAddresses = nil;
++    if ([PiuLinkInvite isLANOnly:invite]) {
++        invitedAddresses = [NSMutableSet set];
++        for (NSString *route in [PiuLinkInvite localAddresses:invite]) {
++            NSString *address = [Utils addressPortStringToAddress:route];
++            if (address.length) [invitedAddresses addObject:address];
++        }
++    }
++    [_mdnsMan refreshResolvedHosts];
++    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
++        NSTimeInterval expiry = NSProcessInfo.processInfo.systemUptime + 5.0;
++        if (attempt.cancelled) return;
++        ServerInfoResponse *response = [DiscoveryWorker verifiedInfoAtAddress:current httpsPort:port
++                                                                 certificate:certificate hostID:uuid];
++        NSString *matched = response ? current : nil;
++        NSString *currentAddress = [Utils addressPortStringToAddress:current];
++        NSMutableSet<NSString *> *tried = [NSMutableSet set];
++        if (!port) [tried addObject:current];
++        NSUInteger remaining = 3;
++        while (!matched && !attempt.cancelled && remaining &&
++               NSProcessInfo.processInfo.systemUptime < expiry) {
++            NSArray<NSString *> *advertised = host.bonjourAddresses;
++            NSMutableArray<NSString *> *candidates = [NSMutableArray arrayWithCapacity:advertised.count];
++            for (NSString *candidate in advertised) {
++                if ([currentAddress isEqualToString:[Utils addressPortStringToAddress:candidate]]) {
++                    [candidates insertObject:candidate atIndex:0];
++                } else {
++                    [candidates addObject:candidate];
++                }
++            }
++            for (NSString *candidate in candidates) {
++                if (attempt.cancelled || !remaining || NSProcessInfo.processInfo.systemUptime >= expiry) break;
++                if ([tried containsObject:candidate]) continue;
++                [tried addObject:candidate];
++                NSString *address = [Utils addressPortStringToAddress:candidate];
++                if (!address.length || (invitedAddresses && ![invitedAddresses containsObject:address])) continue;
++                remaining--;
++                response = [DiscoveryWorker verifiedInfoAtAddress:candidate httpsPort:0 certificate:certificate hostID:uuid];
++                if (response) {
++                    matched = candidate;
++                    break;
++                }
++            }
++            if (!matched && remaining && !attempt.cancelled) [NSThread sleepForTimeInterval:0.15];
++        }
++        dispatch_async(dispatch_get_main_queue(), ^{
++            if (attempt.cancelled) return;
++            NSString *now = host.activeAddress;
++            if (!matched || ![host.serverCert isEqualToData:certificate] ||
++                [host.uuid caseInsensitiveCompare:uuid] != NSOrderedSame ||
++                [self getHostInDiscovery:uuid] != host || host.selectedConnectionRoute.length ||
++                ((active != now && ![active isEqualToString:now]) && ![matched isEqualToString:now])) {
++                completion(NO);
++                return;
++            }
++            TemporaryHost *endpoint = [TemporaryHost new];
++            endpoint.activeAddress = matched;
++            [response populateHost:endpoint];
++            host.activeAddress = matched;
++            host.httpsPort = endpoint.httpsPort;
++            host.state = StateOnline;
++            if (![matched isEqualToString:current]) {
++                host.localAddress = matched;
++                if ([host.address isEqualToString:current]) host.address = matched;
++                [[[DataManager alloc] init] updateHost:host];
++            }
++            completion(YES);
++        });
++    });
++}
++#endif
++
+ - (void) resetDiscoveryState {
+     // Allow us to rediscover hosts that were already found before
+     [_mdnsMan forgetHosts];
+@@ -672,6 +775,11 @@ - (BOOL) addHostToDiscovery:(TemporaryHost *)host {
+     
+     TemporaryHost *existingHost = [self getHostInDiscovery:host.uuid];
+     if (existingHost != nil) {
++        if (host.bonjourAddresses.count && existingHost.serverCert.length) {
++            // A Bonjour name and unencrypted serverinfo UUID are routing hints only.
++            existingHost.bonjourAddresses = host.bonjourAddresses;
++            return NO;
++        }
+ #if !TARGET_OS_TV
+         NSString *saved = [PiuLinkInvite savedLink:existingHost.uuid];
+         // An mDNS refresh must not replace an explicit invitation endpoint with
+@@ -766,6 +874,7 @@ - (BOOL)tryUpdateDiscoveredHost:(TemporaryHost *)host {
+     [worker discoverHost];
+     if (host.state != StateOnline || !host.uuid.length) return NO;
+     if ([self addHostToDiscovery:host]) {
++        [[[DataManager alloc] init] updateHost:host];
+         Log(LOG_I, @"Found new host through MDNS: %@:", host.name);
+         @synchronized (_hostQueue) {
+             [_callback updateAllHosts:_hostQueue];
+diff --git a/Limelight/Network/DiscoveryWorker.h b/Limelight/Network/DiscoveryWorker.h
+index da6491d..0c03403 100644
+--- a/Limelight/Network/DiscoveryWorker.h
++++ b/Limelight/Network/DiscoveryWorker.h
+@@ -8,10 +8,14 @@
+ 
+ #import "TemporaryHost.h"
+ 
++@class ServerInfoResponse;
++
+ @interface DiscoveryWorker : NSOperation
+ 
+ - (id) initWithHost:(TemporaryHost*)host uniqueId:(NSString*)uniqueId;
+ - (void) discoverHost;
+++ (ServerInfoResponse *)verifiedInfoAtAddress:(NSString *)address httpsPort:(uint16_t)port
++                              certificate:(NSData *)certificate hostID:(NSString *)uuid;
+ - (TemporaryHost*) getHost;
+ 
+ @end
+diff --git a/Limelight/Network/DiscoveryWorker.m b/Limelight/Network/DiscoveryWorker.m
+index 5c826a6..7cfc0a1 100644
+--- a/Limelight/Network/DiscoveryWorker.m
++++ b/Limelight/Network/DiscoveryWorker.m
+@@ -52,11 +52,12 @@ - (NSArray*) getHostAddressList {
+ #if !TARGET_OS_TV
+     customPort = customPort && configuredPort != PLGameStreamDedicatedHTTPPort;
+ #endif
+-    if (customPort) [array addObject:configured];
+     NSArray<NSString *> *bonjour = _host.bonjourAddresses;
+     NSString *active = _host.activeAddress;
++    if (_host.serverCert.length && active.length &&
++        ([active isEqualToString:_host.localAddress] || [bonjour containsObject:active])) [array addObject:active];
++    if (customPort) [array addObject:configured];
+     if (bonjour.count) {
+-        if (active && [bonjour containsObject:active]) [array addObject:active];
+         [array addObjectsFromArray:bonjour];
+     }
+     if (_host.localAddress != nil) {
+@@ -115,6 +116,7 @@ - (void) discoverHost {
+     NSString *previousAddress = _host.activeAddress;
+ #endif
+     BOOL receivedResponse = NO;
++    BOOL initialBonjourProbe = _host.bonjourAddresses.count && !_host.uuid.length;
+     NSArray *addresses = [self getHostAddressList];
+     NSString* reconnectInvite = nil;
+ #if !TARGET_OS_TV
+@@ -122,7 +124,21 @@ - (void) discoverHost {
+     BOOL lanOnly = [PiuLinkInvite isLANOnly:saved];
+     NSString *explicitRoute = _host.selectedConnectionRoute;
+     if (explicitRoute.length) addresses = @[explicitRoute];
+-    else if (lanOnly) addresses = [PiuLinkInvite localAddresses:saved];
++    else if (lanOnly) {
++        NSArray<NSString *> *invited = [PiuLinkInvite localAddresses:saved];
++        NSMutableOrderedSet<NSString *> *localRoutes = [NSMutableOrderedSet orderedSetWithArray:invited];
++        NSString *local = _host.localAddress;
++        if (_host.serverCert.length && local.length) {
++            NSString *address = [Utils addressPortStringToAddress:local];
++            for (NSString *route in invited) {
++                if ([address isEqualToString:[Utils addressPortStringToAddress:route]]) {
++                    [localRoutes insertObject:local atIndex:0];
++                    break;
++                }
++            }
++        }
++        addresses = localRoutes.array;
++    }
+ #else
+     BOOL lanOnly = NO;
+     NSString *explicitRoute = nil;
+@@ -151,7 +167,17 @@ - (void) discoverHost {
+                 return;
+             }
+             
+-            ServerInfoResponse* serverInfoResp = [self requestInfoAtAddress:address cert:_host.serverCert];
++            NSData *certificate = _host.serverCert;
++            BOOL advertisedChange = certificate.length && [_host.bonjourAddresses containsObject:address] &&
++                ![address isEqualToString:_host.activeAddress];
++#if !TARGET_OS_TV
++            // A port recovered for a LAN-only invitation remains pinned after app restarts.
++            advertisedChange |= certificate.length && lanOnly && !explicitRoute.length &&
++                ![[PiuLinkInvite localAddresses:saved] containsObject:address];
++#endif
++            ServerInfoResponse *serverInfoResp = advertisedChange
++                ? [DiscoveryWorker verifiedInfoAtAddress:address httpsPort:0 certificate:certificate hostID:_host.uuid]
++                : [self requestInfoAtAddress:address cert:certificate];
+             receivedResponse = [self checkResponse:serverInfoResp];
+             if (receivedResponse) {
+ #if !TARGET_OS_TV
+@@ -162,9 +188,8 @@ - (void) discoverHost {
+                 [serverInfoResp populateHost:_host];
+                 if ([_host.bonjourAddresses containsObject:address]) _host.localAddress = address;
+ 
+-                // Update the database using the response
+-                DataManager *dataManager = [[DataManager alloc] init];
+-                [dataManager updateHost:_host];
++                // The discovery manager must check for an existing pinned identity before saving a new observation.
++                if (!initialBonjourProbe) [[[DataManager alloc] init] updateHost:_host];
+                 break;
+             }
+         }
+@@ -202,6 +227,18 @@ - (void) discoverHost {
+     }
+ }
+ 
+++ (ServerInfoResponse *)verifiedInfoAtAddress:(NSString *)address httpsPort:(uint16_t)port
++                              certificate:(NSData *)certificate hostID:(NSString *)uuid {
++    if (!address.length || !certificate.length || !uuid.length) return nil;
++    HttpManager *manager = [[HttpManager alloc] initWithAddress:address httpsPort:port serverCert:certificate];
++    ServerInfoResponse *response = [ServerInfoResponse new];
++    [manager executeRequestSynchronously:[HttpRequest requestForResponse:response
++                                                           withUrlRequest:[manager newServerInfoRequest:true]]];
++    NSString *found = [[response getStringTag:TAG_UNIQUE_ID] trim];
++    return response.authenticated && [response isStatusOk] && found.length &&
++        [uuid caseInsensitiveCompare:found] == NSOrderedSame ? response : nil;
++}
++
+ - (ServerInfoResponse*) requestInfoAtAddress:(NSString*)address cert:(NSData*)cert {
+     HttpManager* hMan = [[HttpManager alloc] initWithAddress:address httpsPort:0 serverCert:cert];
+     ServerInfoResponse* response = [[ServerInfoResponse alloc] init];
+diff --git a/Limelight/Network/HttpManager.m b/Limelight/Network/HttpManager.m
+index 0c66507..483e3d8 100644
+--- a/Limelight/Network/HttpManager.m
++++ b/Limelight/Network/HttpManager.m
+@@ -126,7 +126,7 @@ - (BOOL) ensureHttpsUrlPopulated:(bool)fastFail {
+         else {
+             // Query the host to retrieve the HTTPS port
+             ServerInfoResponse* serverInfoResponse = [[ServerInfoResponse alloc] init];
+-            [self executeRequestSynchronously:[HttpRequest requestForResponse:serverInfoResponse withUrlRequest:[self newHttpServerInfoRequest:false]]];
++            [self executeRequestSynchronously:[HttpRequest requestForResponse:serverInfoResponse withUrlRequest:[self newHttpServerInfoRequest:fastFail]]];
+             TemporaryHost* dummyHost = [[TemporaryHost alloc] init];
+             if (![serverInfoResponse isStatusOk]) {
+                 return NO;
+diff --git a/Limelight/Network/MDNSManager.h b/Limelight/Network/MDNSManager.h
+index 05ff414..5f92486 100644
+--- a/Limelight/Network/MDNSManager.h
++++ b/Limelight/Network/MDNSManager.h
+@@ -22,6 +22,7 @@
+ - (void) searchForHosts;
+ - (void) stopSearching;
+ - (void) forgetHosts;
++- (void) refreshResolvedHosts;
+ 
+ @end
+ 
+diff --git a/Limelight/Network/MDNSManager.m b/Limelight/Network/MDNSManager.m
+index 6ea998d..271185c 100644
+--- a/Limelight/Network/MDNSManager.m
++++ b/Limelight/Network/MDNSManager.m
+@@ -67,6 +67,15 @@ - (void) forgetHosts {
+     [services removeAllObjects];
+ }
+ 
++- (void)refreshResolvedHosts {
++    if (!scanActive) [self searchForHosts];
++    for (NSNetService *service in [services copy]) {
++        if (!service.hostName.length) continue;
++        [service stop];
++        [service resolveWithTimeout:3.0];
++    }
++}
++
+ static NSString *PLBonjourAddress(NSData *record, BOOL *local) {
+     if (record.length < sizeof(struct sockaddr)) return nil;
+ 

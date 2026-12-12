@@ -1,0 +1,37 @@
+<UserControl x:Class="PiuLink.Host.SettingLabel" x:Name="LabelRoot"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Tag="{DynamicResource RaisedPanelBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource DividerBrush}">
+ <Grid VerticalAlignment="Center">
+  <DockPanel HorizontalAlignment="Left">
+   <Button x:Name="Help" DockPanel.Dock="Right" Click="OpenHelp" Margin="4,0,0,0" Width="28" Height="28" Cursor="Hand"
+       AutomationProperties.Name="{Binding Title, ElementName=LabelRoot, StringFormat={}{0}的说明}"
+       AutomationProperties.HelpText="{Binding Explanation, ElementName=LabelRoot}">
+    <Button.Template><ControlTemplate TargetType="Button">
+     <Grid Background="Transparent">
+      <Border x:Name="Dot" Width="16" Height="16" CornerRadius="8" Background="{DynamicResource RaisedPanelBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1">
+       <TextBlock Text="?" FontFamily="Segoe UI" FontSize="10" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
+      </Border>
+     </Grid>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Dot" Property="Background" Value="{DynamicResource NavigationActiveBrush}"/></Trigger>
+      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Dot" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate></Button.Template>
+   </Button>
+   <TextBlock Text="{Binding Title, ElementName=LabelRoot}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+  </DockPanel>
+  <Popup x:Name="Flyout" PlacementTarget="{Binding ElementName=Help}" Placement="Bottom" HorizontalOffset="-12"
+         AllowsTransparency="True" StaysOpen="False" PopupAnimation="Fade" Opened="HelpOpened" Closed="HelpClosed">
+   <Border Margin="8,2,8,12" Padding="16,12" MaxWidth="280" CornerRadius="10"
+       Background="{Binding Tag, ElementName=LabelRoot}" BorderBrush="{Binding BorderBrush, ElementName=LabelRoot}" BorderThickness="1">
+    <Border.Effect><DropShadowEffect Color="#000000" Opacity=".35" BlurRadius="14" ShadowDepth="4"/></Border.Effect>
+    <StackPanel>
+     <TextBlock Text="{Binding Title, ElementName=LabelRoot}" Foreground="{Binding Foreground, ElementName=LabelRoot}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>
+     <TextBlock Text="{Binding Explanation, ElementName=LabelRoot}" Foreground="{Binding Foreground, ElementName=LabelRoot}" Opacity=".84"
+         Margin="0,5,0,0" FontSize="13" LineHeight="20" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+    </StackPanel>
+   </Border>
+  </Popup>
+ </Grid>
+</UserControl>

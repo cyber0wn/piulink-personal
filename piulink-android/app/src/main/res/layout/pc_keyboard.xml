@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.limelight.piulink.PcKeyboardView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/pcKeyboard"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@drawable/bg_bottom_shortcut_bar"
+    android:padding="2dp"
+    android:clickable="true"
+    android:focusable="false" />

@@ -1,0 +1,56 @@
+--- a/Limelight/ViewControllers/MainFrameViewController.m
++++ b/Limelight/ViewControllers/MainFrameViewController.m
+@@ -614,2 +614,49 @@
+     }
++#if !TARGET_OS_TV
++    [longClickAlert addAction:[UIAlertAction actionWithTitle:PLClientText(@"Check Host Connection", @"检查主机连接") style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
++        NSString *address = [(host.activeAddress ?: host.localAddress ?: host.address) copy];
++        NSString *hostID = [host.uuid copy];
++        [self showLoadingFrame:^{
++            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
++                HttpManager *manager = [[HttpManager alloc] initWithAddress:address httpsPort:0 serverCert:nil];
++                NSURLRequest *request = [manager newHttpServerInfoRequest:true];
++                ServerInfoResponse *info = [[ServerInfoResponse alloc] init];
++                if (request) {
++                    [manager executeRequestSynchronously:[HttpRequest requestForResponse:info withUrlRequest:request]];
++                }
++
++                NSString *title;
++                NSString *message;
++                NSString *responseID = [[info getStringTag:TAG_UNIQUE_ID] trim];
++                if (!request) {
++                    title = PLClientText(@"Host Address Unavailable", @"主机地址不可用");
++                    message = PLClientText(@"Check the host address and port, then try again.", @"请核对主机的地址和端口后重试。");
++                }
++                else if (![info isStatusOk] || !responseID.length) {
++                    title = PLClientText(@"No Valid Host Response", @"未收到有效的主机响应");
++                    message = PLClientText(@"Check that the host is running and reachable at this address.", @"请确认主机正在运行，并且可以通过此地址访问。");
++                }
++                else if (!hostID.length || [responseID caseInsensitiveCompare:hostID] != NSOrderedSame) {
++                    title = PLClientText(@"Host Does Not Match", @"响应的主机与所选主机不符");
++                    message = PLClientText(@"Check the address saved for this host.", @"请核对这台主机保存的地址。");
++                }
++                else {
++                    title = PLClientText(@"Host Responded", @"主机已响应");
++                    message = PLClientText(@"This check verifies host service reachability.", @"此检查仅验证主机服务是否可达。");
++                }
++                if (request) {
++                    message = [NSString stringWithFormat:@"%@\n\n%@", request.URL.URLByDeletingLastPathComponent.absoluteString, message];
++                }
++
++                dispatch_async(dispatch_get_main_queue(), ^{
++                    [self hideLoadingFrame:^{
++                        UIAlertController *result = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
++                        [result addAction:[UIAlertAction actionWithTitle:PLClientText(@"OK", @"确定") style:UIAlertActionStyleDefault handler:nil]];
++                        [[self activeViewController] presentViewController:result animated:YES completion:nil];
++                    }];
++                });
++            });
++        }];
++    }]];
++#else
+     [longClickAlert addAction:[UIAlertAction actionWithTitle:PLClientText(@"Test Network", @"测试网络") style:UIAlertActionStyleDefault handler:^(UIAlertAction* action) {
+@@ -646,2 +693,3 @@
+     }]];
++#endif
+ #if !TARGET_OS_TV

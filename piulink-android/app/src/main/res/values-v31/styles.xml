@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="PiuLinkDialogTheme" parent="PiuLinkDialogThemeBase">
+        <item name="android:windowBlurBehindEnabled">true</item>
+        <item name="android:windowBlurBehindRadius">38dp</item>
+    </style>
+</resources>

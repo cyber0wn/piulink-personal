@@ -1,0 +1,192 @@
+--- a/Limelight/ViewControllers/SettingsViewController.m
++++ b/Limelight/ViewControllers/SettingsViewController.m
+@@ -10,3 +10,5 @@
+ #if !TARGET_OS_TV
++#import "../PLAndroidTheme.h"
+ #import "../PLKeyMappings.h"
++#import "SWRevealViewController.h"
+ #endif
+@@ -29,2 +31,4 @@
+     NSArray<NSNumber *> *_frameRates;
++    NSLayoutConstraint *_settingsLeading;
++    NSLayoutConstraint *_settingsWidth;
+ #endif
+@@ -84,2 +88,18 @@
+ -(void)viewDidLayoutSubviews {
++#if !TARGET_OS_TV
++    [super viewDidLayoutSubviews];
++    if (_settingsWidth != nil) {
++        CGFloat width = self.scrollView.bounds.size.width;
++        CGFloat revealWidth = self.revealViewController.rearViewRevealWidth;
++        if (revealWidth > 0) {
++            width = MIN(width, revealWidth);
++        }
++        if (self.view.window != nil) {
++            width = MIN(width, self.view.window.bounds.size.width);
++        }
++        _settingsLeading.constant = MAX(16, self.view.safeAreaInsets.left + 8);
++        _settingsWidth.constant = MAX(1, width - _settingsLeading.constant - 16);
++        return;
++    }
++#endif
+     CGFloat highestViewY = 0;
+@@ -117,2 +137,7 @@
+     [super viewSafeAreaInsetsDidChange];
++#if !TARGET_OS_TV
++    if (_settingsWidth != nil) {
++        return;
++    }
++#endif
+     
+@@ -148,2 +173,119 @@
+
++#if !TARGET_OS_TV
++static UILabel *PLSettingsLabel(NSString *title, UIFontTextStyle style, UIColor *color) {
++    UILabel *label = [[UILabel alloc] init];
++    label.text = title;
++    label.textColor = color;
++    label.font = [UIFont preferredFontForTextStyle:style];
++    label.adjustsFontForContentSizeCategory = YES;
++    label.numberOfLines = 0;
++    return label;
++}
++
++static UIStackView *PLSettingsCard(NSString *title) {
++    UILabel *heading = PLSettingsLabel(title, UIFontTextStyleHeadline, PLClientInk());
++    heading.accessibilityTraits |= UIAccessibilityTraitHeader;
++    UIStackView *card = [[UIStackView alloc] initWithArrangedSubviews:@[heading]];
++    card.axis = UILayoutConstraintAxisVertical;
++    card.spacing = 8;
++    card.layoutMarginsRelativeArrangement = YES;
++    card.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(12, 12, 12, 12);
++    card.backgroundColor = PLClientSurface();
++    card.layer.cornerRadius = 16;
++    return card;
++}
++
++static void PLSettingsAddControl(UIStackView *card, NSString *title, UISegmentedControl *control) {
++    UILabel *label = PLSettingsLabel(title, UIFontTextStyleSubheadline, PLClientMuted());
++    if (control.accessibilityLabel.length == 0) {
++        control.accessibilityLabel = title;
++    }
++    if ([NSLocale.preferredLanguages.firstObject hasPrefix:@"zh"]) {
++        NSDictionary<NSString *, NSString *> *segmentTitles = @{
++            @"Auto": @"自动", @"Custom": @"自定", @"Full": @"全屏", @"Safe Area": @"安全区",
++            @"Lowest Latency": @"最低延迟", @"Smoothest Video": @"画面流畅",
++            @"No": @"关", @"Yes": @"开", @"Off": @"关闭", @"Simple": @"简洁", @"Single": @"单手柄",
++            @"Touchpad": @"触控板", @"Touchscreen": @"直接触控",
++            @"Unsupported on this device": @"此设备不支持",
++        };
++        for (NSUInteger index = 0; index < control.numberOfSegments; ++index) {
++            NSString *original = [control titleForSegmentAtIndex:index];
++            NSString *translated = original != nil ? segmentTitles[original] : nil;
++            if (translated != nil) [control setTitle:translated forSegmentAtIndex:index];
++        }
++    }
++    control.selectedSegmentTintColor = PLClientAccent();
++    [control setTitleTextAttributes:@{NSForegroundColorAttributeName: PLClientInk()} forState:UIControlStateNormal];
++    [control setTitleTextAttributes:@{NSForegroundColorAttributeName: PLClientOnAccent()} forState:UIControlStateSelected];
++
++    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[label, control]];
++    row.axis = UILayoutConstraintAxisVertical;
++    row.spacing = 4;
++    [card addArrangedSubview:row];
++}
++
++- (void)configureSettingsLayout {
++    for (UIView *subview in self.scrollView.subviews) {
++        if ([subview isKindOfClass:[UILabel class]] && subview != self.bitrateLabel) {
++            [subview removeFromSuperview];
++        }
++    }
++
++    UIStackView *picture = PLSettingsCard(PLClientText(@"Picture & network", @"画面与网络"));
++    PLSettingsAddControl(picture, PLClientText(@"Video resolution", @"视频分辨率"), self.resolutionSelector);
++    self.resolutionDisplayView.backgroundColor = PLClientCanvas();
++    [picture addArrangedSubview:self.resolutionDisplayView];
++    [self.resolutionDisplayView.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
++    PLSettingsAddControl(picture, PLClientText(@"Frame rate", @"帧率"), self.framerateSelector);
++    self.bitrateLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
++    self.bitrateLabel.adjustsFontForContentSizeCategory = YES;
++    self.bitrateLabel.textColor = PLClientMuted();
++    self.bitrateSlider.minimumTrackTintColor = PLClientAccent();
++    [picture addArrangedSubview:self.bitrateLabel];
++    [picture addArrangedSubview:self.bitrateSlider];
++
++    UIStackView *sound = PLSettingsCard(PLClientText(@"Audio", @"声音"));
++    PLSettingsAddControl(sound, PLClientText(@"Play audio on host", @"同时在主机播放声音"), self.audioOnPCSelector);
++
++    UIStackView *touch = PLSettingsCard(PLClientText(@"Touch", @"触控"));
++    PLSettingsAddControl(touch, PLClientText(@"Pointer mode", @"指针模式"), self.touchModeSelector);
++
++    UIStackView *devices = PLSettingsCard(PLClientText(@"Devices & controls", @"设备与操控"));
++    [_mappingButton setTitle:PLClientText(@"Keyboard mapping", @"键盘按键映射") forState:UIControlStateNormal];
++    _mappingButton.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
++    _mappingButton.tintColor = PLClientAccent();
++    [_mappingButton.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
++    [devices addArrangedSubview:_mappingButton];
++    PLSettingsAddControl(devices, PLClientText(@"Hardware controllers", @"实体手柄"), self.multiControllerSelector);
++    PLSettingsAddControl(devices, PLClientText(@"Swap A/B and X/Y", @"互换 A/B 和 X/Y"), self.swapABXYButtonsSelector);
++    PLSettingsAddControl(devices, PLClientText(@"On-screen controller", @"虚拟手柄"), self.onscreenControlSelector);
++    PLSettingsAddControl(devices, PLClientText(@"Optimize host game settings", @"优化主机游戏设置"), self.optimizeSettingsSelector);
++
++    UIStackView *advanced = PLSettingsCard(PLClientText(@"Advanced", @"高级选项"));
++    PLSettingsAddControl(advanced, PLClientText(@"Video codec", @"视频编码"), self.codecSelector);
++    PLSettingsAddControl(advanced, @"HDR", self.hdrSelector);
++    PLSettingsAddControl(advanced, PLClientText(@"Frame pacing", @"帧同步"), self.framePacingSelector);
++    PLSettingsAddControl(advanced, PLClientText(@"Statistics overlay", @"串流统计"), self.statsOverlaySelector);
++    PLSettingsAddControl(advanced, PLClientText(@"Citrix X1 mouse", @"Citrix X1 鼠标"), self.btMouseSelector);
++
++    UIStackView *content = [[UIStackView alloc] initWithArrangedSubviews:@[picture, sound, touch, devices, advanced]];
++    content.axis = UILayoutConstraintAxisVertical;
++    content.spacing = 12;
++    content.translatesAutoresizingMaskIntoConstraints = NO;
++    self.scrollView.backgroundColor = PLClientCanvas();
++    self.scrollView.alwaysBounceVertical = YES;
++    [self.scrollView addSubview:content];
++    UILayoutGuide *scrollContent = self.scrollView.contentLayoutGuide;
++    UILayoutGuide *scrollFrame = self.scrollView.frameLayoutGuide;
++    _settingsLeading = [content.leadingAnchor constraintEqualToAnchor:scrollContent.leadingAnchor constant:16];
++    _settingsWidth = [content.widthAnchor constraintEqualToConstant:320];
++    [NSLayoutConstraint activateConstraints:@[
++        _settingsLeading, _settingsWidth,
++        [content.topAnchor constraintEqualToAnchor:scrollContent.topAnchor constant:16],
++        [content.bottomAnchor constraintEqualToAnchor:scrollContent.bottomAnchor constant:-16],
++        [scrollContent.widthAnchor constraintEqualToAnchor:scrollFrame.widthAnchor]
++    ]];
++}
++#endif
++
+ - (void)viewDidLoad {
+@@ -158,3 +286,4 @@
+
+-    // Always run settings in dark mode because we want the light fonts
++    // Keep the TV appearance, whose storyboard uses light title text.
++#if TARGET_OS_TV
+     if (@available(iOS 13.0, tvOS 13.0, *)) {
+@@ -162,2 +291,3 @@
+     }
++#endif
+     
+@@ -323,2 +453,5 @@
+     [self updateBitrateText];
++#if !TARGET_OS_TV
++    [self configureSettingsLayout];
++#endif
+     [self updateResolutionDisplayViewText];
+@@ -527,2 +660,7 @@
+     label1.font = [UIFont systemFontOfSize:fontSize];
++#if !TARGET_OS_TV
++    label1.text = PLClientText(@"Edit video size", @"编辑视频尺寸");
++    label1.textColor = PLClientInk();
++    label1.autoresizingMask = UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
++#endif
+     [label1 sizeToFit];
+@@ -532,2 +670,7 @@
+     label2.text = [NSString stringWithFormat:@"%ld x %ld", (long)width, (long)height];
++#if !TARGET_OS_TV
++    label2.textColor = PLClientMuted();
++    label2.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin |
++        UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
++#endif
+     [label2 sizeToFit];

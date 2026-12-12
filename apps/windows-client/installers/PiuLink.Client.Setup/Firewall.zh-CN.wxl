@@ -1,0 +1,9 @@
+<WixLocalization xmlns="http://wixtoolset.org/schemas/v4/wxl" Culture="zh-CN" Codepage="936">
+  <String Id="WixSchedFirewallExceptionsInstall" Value="正在准备添加防火墙规则" />
+  <String Id="WixSchedFirewallExceptionsUninstall" Value="正在准备移除防火墙规则" />
+  <String Id="WixRollbackFirewallExceptionsInstall" Value="正在撤销新增的防火墙规则" />
+  <String Id="WixExecFirewallExceptionsInstall" Value="正在添加防火墙规则" />
+  <String Id="WixRollbackFirewallExceptionsUninstall" Value="正在恢复防火墙规则" />
+  <String Id="WixExecFirewallExceptionsUninstall" Value="正在移除防火墙规则" />
+  <String Id="msierrFirewallCannotConnect" Value="无法连接 Windows 防火墙以配置 PiuLink 规则。" />
+</WixLocalization>

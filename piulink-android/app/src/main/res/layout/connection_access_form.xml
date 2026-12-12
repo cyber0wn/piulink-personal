@@ -1,0 +1,245 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/connectionForm"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <!-- AirBuddy 2 AirPods-style Centered Pairing Sheet Header -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingBottom="20dp">
+
+        <ImageView
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:background="@drawable/bg_icon_button"
+            android:importantForAccessibility="no"
+            android:padding="13dp"
+            android:src="@drawable/ic_computer"
+            android:tint="@color/piulink_blue" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:accessibilityHeading="true"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:letterSpacing="-0.015"
+            android:text="@string/connect_auto_action"
+            android:textColor="@color/piulink_text_primary"
+            android:textSize="26sp" />
+    </LinearLayout>
+
+    <!-- Frosted Ice-Glass Pairing Card -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_pairing_card"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
+            android:labelFor="@id/hostTextView"
+            android:text="@string/connect_input_title"
+            android:textColor="@color/piulink_text_secondary"
+            android:textSize="13sp" />
+
+        <EditText
+            android:id="@+id/hostTextView"
+            android:layout_width="match_parent"
+            android:layout_height="54dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="2dp"
+            android:background="@drawable/bg_text_field"
+            android:hint="@string/connect_input_hint"
+            android:imeOptions="actionDone|flagNoExtractUi"
+            android:importantForAutofill="no"
+            android:inputType="textUri|textNoSuggestions"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:singleLine="true"
+            android:textColor="@color/piulink_text_primary"
+            android:textColorHint="@color/piulink_text_secondary"
+            android:textSize="15.5sp">
+            <requestFocus />
+        </EditText>
+
+        <TextView
+            android:id="@+id/connectionAddressError"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:accessibilityLiveRegion="polite"
+            android:textColor="@color/piulink_danger"
+            android:textSize="13.5sp"
+            android:visibility="gone" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:fontFamily="sans-serif-medium"
+            android:labelFor="@id/connectionPassword"
+            android:text="@string/device_access_password"
+            android:textColor="@color/piulink_text_secondary"
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:addStatesFromChildren="true"
+            android:background="@drawable/bg_text_field"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <EditText
+                android:id="@+id/connectionPassword"
+                android:layout_width="0dp"
+                android:layout_height="54dp"
+                android:layout_weight="1"
+                android:background="@android:color/transparent"
+                android:imeOptions="actionDone|flagNoExtractUi"
+                android:importantForAutofill="no"
+                android:inputType="textPassword"
+                android:maxLength="128"
+                android:paddingStart="16dp"
+                android:paddingEnd="10dp"
+                android:saveEnabled="false"
+                android:singleLine="true"
+                android:textColor="@color/piulink_text_primary"
+                android:textColorHint="@color/piulink_text_secondary"
+                android:textSize="15.5sp" />
+
+            <Button
+                android:id="@+id/togglePassword"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginEnd="4dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:fontFamily="sans-serif-medium"
+                android:minWidth="56dp"
+                android:paddingHorizontal="10dp"
+                android:text="@string/access_show"
+                android:textAllCaps="false"
+                android:textColor="@color/piulink_blue"
+                android:textSize="13.5sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/connectionPasswordHelp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:accessibilityLiveRegion="polite"
+            android:lineSpacingExtra="2dp"
+            android:text="@string/access_password_hint"
+            android:textColor="@color/piulink_text_secondary"
+            android:textSize="13.5sp" />
+
+        <Button
+            android:id="@+id/addPcButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:background="@drawable/connection_primary"
+            android:clickable="true"
+            android:focusable="true"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:minHeight="52dp"
+            android:paddingStart="18dp"
+            android:paddingTop="10dp"
+            android:paddingEnd="18dp"
+            android:paddingBottom="10dp"
+            android:stateListAnimator="@null"
+            android:text="@string/connect_auto_action"
+            android:textAllCaps="false"
+            android:textColor="@color/piulink_on_accent"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/requestOwner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/connection_secondary"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:minHeight="50dp"
+            android:paddingStart="16dp"
+            android:paddingTop="9dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="9dp"
+            android:stateListAnimator="@null"
+            android:text="@string/device_request_owner"
+            android:textAllCaps="false"
+            android:textColor="@color/home_ink"
+            android:textSize="15sp"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/punchButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_home_add"
+            android:fontFamily="sans-serif-medium"
+            android:minHeight="48dp"
+            android:stateListAnimator="@null"
+            android:text="@string/connect_p2p_only"
+            android:textAllCaps="false"
+            android:textColor="@color/home_ink"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/scanInvite"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_home_add"
+            android:fontFamily="sans-serif-medium"
+            android:minHeight="48dp"
+            android:stateListAnimator="@null"
+            android:text="@string/scan_invite_qr"
+            android:textAllCaps="false"
+            android:textColor="@color/home_ink"
+            android:textSize="14.5sp" />
+    </LinearLayout>
+
+    <!-- Frosted Security Notice -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:background="@drawable/bg_detail_row_single"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
+            android:text="@string/connection_safety_title"
+            android:textColor="@color/piulink_warning"
+            android:textSize="13.5sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:lineSpacingExtra="2dp"
+            android:text="@string/access_fraud_tip"
+            android:textColor="@color/piulink_text_secondary"
+            android:textSize="13sp" />
+    </LinearLayout>
+</LinearLayout>
