@@ -60,6 +60,21 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
+      - name: Cache Cargo & NuGet for faster rebuilds
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ~/.nuget/packages
+            engines/rust/tunnel/target
+            apps/windows-client/rust-client/target
+            apps/windows-client/file-transfer/target
+            engines/rust/integration/windows-player/target
+          key: win-rust-nuget-${{ hashFiles('**/Cargo.lock', '**/*.csproj', '**/*.wixproj') }}
+          restore-keys: |
+            win-rust-nuget-
       - name: Test Rust tunnel crate
         shell: pwsh
         run: cargo test --manifest-path engines/rust/tunnel/Cargo.toml
@@ -121,6 +136,18 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      - name: Cache Gradle & Cargo for Android
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: android-gradle-cargo-${{ hashFiles('piulink-android/**/*.gradle*', '**/Cargo.lock') }}
+          restore-keys: |
+            android-gradle-cargo-
       - name: Install Android SDK 36 & NDK 27
         run: |
           SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
