@@ -55,7 +55,7 @@
   <Import Project="VendorCodecs.targets" />
   <Target Name="ValidateRustEngine" BeforeTargets="PrepareForBuild" Condition="'$(PiuLinkRustEngineDirectory)' != ''">
     <Error Condition="Exists('$(PiuLinkRustEngineDirectory)/piulink_usb_devices.dll') And !Exists('$(PiuLinkRustEngineDirectory)/licenses/piulink-usb-devices/NOTICE.md')" Text="The native USB device runtime requires its licenses/piulink-usb-devices directory." />
-    <Error Condition="!Exists('$(PiuLinkRustEngineDirectory)/piulink-stream-host.exe') Or !Exists('$(PiuLinkRustEngineDirectory)/piulink-stream-service.exe') Or !Exists('$(PiuLinkRustEngineDirectory)/piulink-device-access.required') Or !Exists('$(PiuLinkRustEngineDirectory)/codecs/piulink-dxgi-sdr.exe') Or !Exists('$(PiuLinkRustEngineDirectory)/codecs/ffmpeg.exe') Or !Exists('$(PiuLinkRustEngineDirectory)/codecs/opus.dll')" Text="Provide one complete Rust streaming runtime." />
+    <Error Condition="!Exists('$(PiuLinkRustEngineDirectory)/piulink-stream-host.exe') Or !Exists('$(PiuLinkRustEngineDirectory)/piulink-stream-service.exe') Or !Exists('$(PiuLinkRustEngineDirectory)/piulink-device-access.required') Or !Exists('$(PiuLinkRustEngineDirectory)/codecs/piulink-dxgi-sdr.exe')" Text="Provide one complete Rust streaming runtime." />
   </Target>
   <ItemGroup Condition="'$(PiuLinkRustEngineDirectory)' != ''">
     <Content Include="$(PiuLinkRustEngineDirectory)/piulink-stream-host.exe;$(PiuLinkRustEngineDirectory)/piulink-stream-service.exe;$(PiuLinkRustEngineDirectory)/piulink-device-access.required" Link="engine/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
