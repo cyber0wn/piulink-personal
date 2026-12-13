@@ -97,13 +97,38 @@ jobs:
           Copy-Item -LiteralPath engines/rust/host/target/release/piulink-stream-service.exe -Destination $engineStage
           Copy-Item -LiteralPath engines/rust/host/target/release/piulink-dxgi-sdr.exe -Destination $codecsDir
           New-Item -ItemType File -Force -Path (Join-Path $engineStage 'piulink-device-access.required') | Out-Null
-          $ffmpegCmd = Get-Command ffmpeg.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-          if ($ffmpegCmd) { Copy-Item -LiteralPath $ffmpegCmd.Source -Destination $codecsDir }
+
+          # 1. 下载并提取 Windows x64 ffmpeg.exe 到 engine/codecs/
+          $ffmpegZip = Join-Path $env:RUNNER_TEMP 'ffmpeg-win64.zip'
+          $ffmpegDir = Join-Path $env:RUNNER_TEMP 'ffmpeg-extract'
+          Invoke-WebRequest -Uri 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip' -OutFile $ffmpegZip
+          Expand-Archive -Path $ffmpegZip -DestinationPath $ffmpegDir -Force
+          $ffmpegExe = (Get-ChildItem -Path $ffmpegDir -Recurse -Filter 'ffmpeg.exe' | Select-Object -First 1).FullName
+          if (-not $ffmpegExe) { throw 'Failed to locate ffmpeg.exe in downloaded archive' }
+          Copy-Item -LiteralPath $ffmpegExe -Destination $codecsDir
+
+          # 2. 从官方源码用 CMake 编译 64 位 opus.dll 到 engine/codecs/
+          $opusTar = Join-Path $env:RUNNER_TEMP 'opus-1.5.2.tar.gz'
+          $opusSrcRoot = Join-Path $env:RUNNER_TEMP 'opus-src'
+          $opusBuild = Join-Path $env:RUNNER_TEMP 'opus-build'
+          New-Item -ItemType Directory -Force -Path $opusSrcRoot, $opusBuild | Out-Null
+          Invoke-WebRequest -Uri 'https://github.com/xiph/opus/archive/refs/tags/v1.5.2.tar.gz' -OutFile $opusTar
+          tar -xzf $opusTar -C $opusSrcRoot
+          $opusSrc = (Get-ChildItem -Path $opusSrcRoot -Directory | Select-Object -First 1).FullName
+          $cmake = (Get-Command cmake.exe -CommandType Application | Select-Object -First 1).Source
+          & $cmake -S $opusSrc -B $opusBuild -G "Visual Studio 17 2022" -A x64 -DBUILD_SHARED_LIBS=ON -DOPUS_BUILD_TESTING=OFF -DOPUS_BUILD_PROGRAMS=OFF
+          if ($LASTEXITCODE -ne 0) { throw "CMake configure opus failed ($LASTEXITCODE)" }
+          & $cmake --build $opusBuild --config Release --target opus
+          if ($LASTEXITCODE -ne 0) { throw "CMake build opus failed ($LASTEXITCODE)" }
+          $opusDll = (Get-ChildItem -Path $opusBuild -Recurse -Filter 'opus.dll' | Select-Object -First 1).FullName
+          if (-not $opusDll) { throw 'Failed to locate built opus.dll' }
+          Copy-Item -LiteralPath $opusDll -Destination $codecsDir
+
           foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') {
             $src = Join-Path "$env:SystemRoot\System32" $dll
             if (Test-Path $src) { Copy-Item -LiteralPath $src -Destination $engineStage }
           }
-          foreach ($req in 'piulink-stream-host.exe', 'piulink-stream-service.exe', 'piulink-device-access.required', 'VCRUNTIME140.dll', 'codecs\piulink-dxgi-sdr.exe') {
+          foreach ($req in 'piulink-stream-host.exe', 'piulink-stream-service.exe', 'piulink-device-access.required', 'VCRUNTIME140.dll', 'codecs\piulink-dxgi-sdr.exe', 'codecs\ffmpeg.exe', 'codecs\opus.dll') {
             if (-not (Test-Path (Join-Path $engineStage $req))) {
               throw "Missing required Rust engine file: $req"
             }
