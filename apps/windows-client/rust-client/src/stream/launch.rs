@@ -445,12 +445,13 @@ fn session_url(
 fn successful_xml(response: &HttpResponse) -> Result<Document<'_>, String> {
     check_status(response.status)?;
     let doc = read_xml(&response.body)?;
-    if doc
-        .root_element()
-        .attribute("status_code")
-        .is_some_and(|code| code != "200")
-    {
-        return Err("Host 拒绝了应用控制请求。".into());
+    let root = doc.root_element();
+    if let Some(code) = root.attribute("status_code").filter(|code| *code != "200") {
+        let msg = root.attribute("status_message").unwrap_or("").trim();
+        if msg.is_empty() {
+            return Err(format!("Host 拒绝了应用控制请求（状态码 {code}）。"));
+        }
+        return Err(format!("Host 拒绝了应用控制请求（状态码 {code}：{msg}）。"));
     }
     Ok(doc)
 }

@@ -275,6 +275,7 @@ struct MatteUiState {
     new_device_password: String,
     new_server_url: String,
     home_fixed_pwd: String,
+    home_show_temp_pwd: bool,
     home_remote_id: String,
     home_remote_pwd: String,
     home_remote_err: String,
@@ -413,6 +414,7 @@ impl MatteUiState {
             new_device_password: String::new(),
             new_server_url: load_personal_server_url(),
             home_fixed_pwd: String::new(),
+            home_show_temp_pwd: false,
             home_remote_id: String::new(),
             home_remote_pwd: String::new(),
             home_remote_err: String::new(),
@@ -2283,179 +2285,11 @@ fn HomeContent(mut state: Signal<MatteUiState>) -> Element {
         "p-device-grid"
     };
 
+    let _ = (progress_pct, &progress_style, shell_class, others_grid_class);
     rsx! {
         div { id: "p-home-content",
-            div { class: "{shell_class}",
-                { render_desk_connect_panel(state) }
-                h2 { class: "p-home-label", "已保存设备" }
-                div { class: "p-home-top",
-                    if let Some(d) = active {
-                        {
-                            let target = d.target().to_owned();
-                            let target_menu = target.clone();
-                            let dev_name_menu = d.name.clone();
-                            let connect_label = if connecting {
-                                if connection_text.is_empty() {
-                                    "正在连接…".to_string()
-                                } else {
-                                    connection_text.clone()
-                                }
-                            } else if !error.is_empty() {
-                                "重新连接".to_string()
-                            } else {
-                                "连接桌面".to_string()
-                            };
-                            rsx! {
-                                section { class: "p-hero-card",
-                                    button {
-                                        r#type: "button",
-                                        id: "p-feature-menu",
-                                        class: "p-icon-button p-hero-more",
-                                        disabled: busy && !connecting,
-                                        title: String::from(if busy && !connecting { "当前有其他操作正在进行，请稍候" } else { "更多操作" }),
-                                        "aria-label": "{dev_name_menu}的更多操作",
-                                        onclick: move |e| {
-                                            e.stop_propagation();
-                                            let coords = e.data().client_coordinates();
-                                            open_device_menu(state, target_menu.clone(), coords.x, coords.y);
-                                        },
-                                        Icon { kind: IconKind::Ellipsis, size: 18 }
-                                    }
-                                    div { class: "p-hero",
-                                        div { class: "p-hero-text",
-                                            div { class: "p-eyebrow",
-                                                span { "最近使用" }
-                                            }
-                                            h1 { "{d.name}" }
-                                            if connecting {
-                                                p { class: "p-connect-status",
-                                                    "正在通过加密通道启动 PiuLink 串流，可随时取消"
-                                                }
-                                            }
-                                            div { class: "p-connect-row",
-                                                button {
-                                                    r#type: "button",
-                                                    id: "p-connect-main",
-                                                    class: "p-btn p-primary p-connect-button",
-                                                    disabled: busy,
-                                                    title: String::from(if busy { "当前有连接或操作正在进行" } else { "开始桌面串流" }),
-                                                    onclick: move |_| {
-                                                        start_stream(state, target.clone(), "Desktop".to_string(), None, None);
-                                                    },
-                                                    Icon {
-                                                        kind: if connecting {
-                                                            IconKind::LoaderCircle
-                                                        } else if !error.is_empty() {
-                                                            IconKind::RotateCw
-                                                        } else {
-                                                            IconKind::ArrowUpRight
-                                                        },
-                                                        size: 17,
-                                                        class: if connecting { "p-spinner".to_string() } else { String::new() },
-                                                    }
-                                                    span { "{connect_label}" }
-                                                }
-                                                if connecting || busy {
-                                                    button {
-                                                        r#type: "button",
-                                                        class: "p-btn p-ghost p-cancel",
-                                                        onclick: move |_| {
-                                                            state.write().cancel_active_work();
-                                                            announce(state, "已取消当前操作");
-                                                        },
-                                                        "取消"
-                                                    }
-                                                }
-                                            }
-                                            div {
-                                                class: if connecting { "p-progress is-active" } else { "p-progress" },
-                                                role: "progressbar",
-                                                "aria-valuemin": "0",
-                                                "aria-valuemax": "100",
-                                                "aria-valuenow": "{progress_pct}",
-                                                span { style: "{progress_style}" }
-                                            }
-                                            if !error.is_empty() {
-                                                div { class: "p-banner p-error", role: "alert",
-                                                    Icon { kind: IconKind::CircleAlert, size: 16 }
-                                                    span { "{error}" }
-                                                    if let Some(pid) = d.id.as_deref().and_then(|v| v.parse::<Uuid>().ok()) {
-                                                        button {
-                                                            r#type: "button",
-                                                            class: "p-text-button",
-                                                            onclick: move |_| {
-                                                                if let Ok(entries) = routes::connection_history(Some(pid)) {
-                                                                    let mut st = state.write();
-                                                                    st.history_entries = entries;
-                                                                    st.modal = ModalKind::HistoryRoutes {
-                                                                        profile_filter: Some(pid),
-                                                                        retry_reason: None,
-                                                                    };
-                                                                }
-                                                            },
-                                                            "历史线路"
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        DeviceArt {}
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        div { class: "p-empty",
-                            DeviceArt {}
-                            span { class: "p-eyebrow", "控制端 · 从这里开始" }
-                            h1 { "连接第一台电脑" }
-                            p { class: "p-note", "输入 IP 或邀请链接、导入二维码图片，或扫描局域网中的 PiuLink 主机。" }
-                            div { class: "p-inline-actions", style: "justify-content: center; margin-top: 4px;",
-                                button {
-                                    r#type: "button",
-                                    class: "p-btn p-primary",
-                                    onclick: move |_| {
-                                        let mut st = state.write();
-                                        st.new_addr_error.clear();
-                                        st.modal = ModalKind::NewConnection;
-                                    },
-                                    Icon { kind: IconKind::Plus, size: 16 }
-                                    span { "新建连接" }
-                                }
-                                button {
-                                    r#type: "button",
-                                    class: "p-btn p-secondary",
-                                    onclick: move |_| {
-                                        let mut st = state.write();
-                                        st.discovered.clear();
-                                        st.modal = ModalKind::Discovered;
-                                        drop(st);
-                                        spawn_action(state, Action::Discover, "正在搜索附近电脑…");
-                                    },
-                                    Icon { kind: IconKind::Radar, size: 16 }
-                                    span { "发现附近电脑" }
-                                }
-                            }
-                        }
-                    }
-
-                    HomeHostCard { state }
-                }
-
-                if !others.is_empty() {
-                    section { class: "p-devices-section",
-                        div { class: "p-section-head", "其他设备" }
-                        div { class: "{others_grid_class}",
-                            for item in others {
-                                DeviceRow {
-                                    state,
-                                    target: item.target().to_owned(),
-                                    name: item.name.clone(),
-                                }
-                            }
-                        }
-                    }
-                }
+            div { class: "p-home-shell", style: "max-width: 980px; margin: 0 auto;",
+                { render_desk_connect_panel(state, active.clone(), others.clone(), connecting, &connection_text, &error) }
             }
         }
     }
@@ -3245,26 +3079,32 @@ fn combine_host_and_port(host: &str, port: &str) -> String {
     format!("{host}:{port}")
 }
 
-/// 渲染 ToDesk / RustDesk 风格一体化主控双卡面板：左卡展示本机 9 位 ID 与双模式密码，右卡直接输入远端 ID 与密码连接
-/// 参数：state - 主界面状态信号
+/// 渲染参考 nnDesk 设计的极简快速连接主页面：
+/// 1. 顶部横贯卡片「连接远端设备」（ID + 密码 + 发起连接）
+/// 2. 左下卡片「本机协助凭证」（9 位设备 ID + 临时密码 + 一键复制，无二维码/固定密码/接收开关）
+/// 3. 右下卡片「我的设备与局域网发现」（列表直连 + 一键扫描局域网）
+/// 参数：state - 主界面状态信号；active - 最近使用设备；others - 其余已保存设备；connecting - 是否正在连接；connection_text - 连接状态文本；error - 当前错误提示
 /// 返回：Dioxus UI Element
-fn render_desk_connect_panel(mut state: Signal<MatteUiState>) -> Element {
+fn render_desk_connect_panel(
+    mut state: Signal<MatteUiState>,
+    active: Option<Device>,
+    others: Vec<Device>,
+    connecting: bool,
+    connection_text: &str,
+    error: &str,
+) -> Element {
     let s = state.read();
     let host = s.local_host.clone();
     let host_busy = s.local_host_busy;
     let busy = s.busy;
     let exe_path = s.exe_path.clone();
-    let fixed_pwd_val = if s.home_fixed_pwd.is_empty() && !host.fixed_password.is_empty() {
-        host.fixed_password.clone()
-    } else {
-        s.home_fixed_pwd.clone()
-    };
+    let show_temp = s.home_show_temp_pwd;
     let remote_id_val = s.home_remote_id.clone();
     let remote_pwd_val = s.home_remote_pwd.clone();
     let remote_err = s.home_remote_err.clone();
-    let client_server = s.new_server_url.clone();
     drop(s);
 
+    // 1. 整理本机 9 位设备 ID、临时密码与连接状态
     let formatted_id = host
         .device_id
         .as_deref()
@@ -3273,172 +3113,62 @@ fn render_desk_connect_panel(mut state: Signal<MatteUiState>) -> Element {
             if !host.installed {
                 "未安装被控组件".to_string()
             } else if !host.enabled {
-                "未开启被控".to_string()
+                "已在设置中关闭被控".to_string()
             } else {
                 "正在向服务器注册…".to_string()
             }
         });
     let raw_id_copy = host.device_id.clone().unwrap_or_default();
+    let temp_pwd_copy = host.temp_password.clone();
     let temp_pwd_display = if host.temp_password.is_empty() {
         "------".to_string()
-    } else {
+    } else if show_temp {
         host.temp_password.clone()
-    };
-    let temp_pwd_copy = host.temp_password.clone();
-    let server_label = if !host.server_url.is_empty() {
-        host.server_url.clone()
-    } else if !client_server.is_empty() {
-        client_server.clone()
     } else {
-        "未配置自建服务器（请在连接设置中填写 IP）".to_string()
+        "••• •••".to_string()
     };
-    let route_badge = if !host.enabled {
-        "本机被控未开启"
+    let share_bundle = if !raw_id_copy.is_empty() && !temp_pwd_copy.is_empty() {
+        format!("设备 ID: {}\n临时密码: {}", formatted_id, temp_pwd_copy)
+    } else {
+        String::new()
+    };
+    let status_dot = if !host.enabled {
+        "已暂停接入"
     } else if host.relay_enabled {
-        "P2P 直连 + 云端中继就绪"
+        "● P2P 就绪 · 中继已连"
     } else {
-        "局域网 / P2P 直连就绪"
+        "● 局域网 / P2P 就绪"
     };
-    let exe_toggle = exe_path.clone();
-    let exe_refresh = exe_path.clone();
-    let exe_fixed = exe_path.clone();
-    let invite_on = host.enabled;
+    let exe_refresh = exe_path;
+
+    // 2. 合并已保存设备用于右下卡片展示
+    let mut all_devices = Vec::new();
+    if let Some(first) = active {
+        all_devices.push(first);
+    }
+    all_devices.extend(others);
 
     rsx! {
-        div {
-            style: "display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin-bottom: 18px;",
-            // 左卡：此设备（允许被远控）
+        div { style: "display: flex; flex-direction: column; gap: 16px; padding: 6px 2px 18px;",
+            // 顶部页面标题
+            div {
+                h1 { style: "margin: 0; font-size: 24px; font-weight: 700;", "快速连接" }
+                p { class: "p-note", style: "margin: 4px 0 0; font-size: 13px;", "端到端加密 P2P 直连，打洞失败自动降级云端加密中继" }
+            }
+
+            // 顶部横贯大卡：连接远端设备
             section {
                 class: "p-hero-card",
                 style: "padding: 18px 20px; display: flex; flex-direction: column; gap: 12px;",
-                div { style: "display: flex; align-items: center; justify-content: space-between; gap: 8px;",
-                    div {
-                        div { class: "p-eyebrow", span { "此设备 · 允许被远控" } }
-                        div { style: "font-size: 26px; font-weight: 700; letter-spacing: 1px; margin-top: 4px;", "{formatted_id}" }
+                div { style: "display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;",
+                    div { style: "display: flex; align-items: center; gap: 8px;",
+                        Icon { kind: IconKind::Link2, size: 17 }
+                        strong { style: "font-size: 15px;", "连接远端设备" }
                     }
-                    div { style: "display: flex; gap: 6px; align-items: center;",
-                        if !raw_id_copy.is_empty() {
-                            button {
-                                r#type: "button",
-                                class: "p-btn p-secondary p-compact-pill",
-                                onclick: move |_| {
-                                    if copy_text(&raw_id_copy) {
-                                        announce(state, "已复制本机 9 位设备 ID");
-                                    }
-                                },
-                                "复制 ID"
-                            }
-                        }
-                        if host.installed {
-                            button {
-                                r#type: "button",
-                                class: if invite_on { "p-btn p-ghost p-compact-pill" } else { "p-btn p-primary p-compact-pill" },
-                                disabled: host_busy,
-                                onclick: move |_| {
-                                    state.write().local_host_busy = true;
-                                    let exe = exe_toggle.clone();
-                                    let tx = state.read().tx.clone();
-                                    let turn_on = !invite_on;
-                                    std::thread::spawn(move || {
-                                        let stop = AtomicBool::new(false);
-                                        let (result, notice) = if turn_on {
-                                            (settings::enable_local_invite(&exe, &stop), "已开启本机远程接收")
-                                        } else {
-                                            (settings::disable_local_invite(&exe, &stop), "已关闭本机远程接收")
-                                        };
-                                        let _ = tx.send(UiEvent::LocalInviteUpdated { result, notice });
-                                    });
-                                },
-                                if host_busy { "处理中…" } else if invite_on { "关闭" } else { "开启" }
-                            }
-                        }
-                    }
+                    span { class: "p-note", style: "margin: 0; font-size: 12px;", "输入 9 位设备 ID 与密码即可直连或中继" }
                 }
-                // 临时密码行
-                div { style: "display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 10px; background: rgba(128,128,128,0.08);",
-                    div {
-                        span { class: "p-note", style: "margin: 0; display: block; font-size: 11.5px;", "临时密码" }
-                        strong { style: "font-size: 18px; letter-spacing: 2px;", "{temp_pwd_display}" }
-                    }
-                    div { style: "display: flex; gap: 6px;",
-                        button {
-                            r#type: "button",
-                            class: "p-btn p-ghost p-compact-pill",
-                            disabled: temp_pwd_copy.is_empty(),
-                            onclick: move |_| {
-                                if copy_text(&temp_pwd_copy) {
-                                    announce(state, "已复制临时密码");
-                                }
-                            },
-                            "复制"
-                        }
-                        button {
-                            r#type: "button",
-                            class: "p-btn p-ghost p-compact-pill",
-                            disabled: host_busy || !host.installed,
-                            onclick: move |_| {
-                                state.write().local_host_busy = true;
-                                let exe = exe_refresh.clone();
-                                let tx = state.read().tx.clone();
-                                std::thread::spawn(move || {
-                                    let stop = AtomicBool::new(false);
-                                    let result = settings::refresh_local_temp_password(&exe, &stop);
-                                    let _ = tx.send(UiEvent::LocalInviteUpdated {
-                                        result,
-                                        notice: "已刷新本机临时密码",
-                                    });
-                                });
-                            },
-                            "刷新"
-                        }
-                    }
-                }
-                // 固定密码行（无人值守）
-                div { style: "display: flex; align-items: center; gap: 8px;",
-                    input {
-                        class: "p-field",
-                        r#type: "password",
-                        style: "flex: 1;",
-                        autocomplete: "off",
-                        placeholder: "固定密码（无人值守，留空则仅用临时密码）",
-                        value: "{fixed_pwd_val}",
-                        oninput: move |e| {
-                            state.write().home_fixed_pwd = e.value();
-                        },
-                    }
-                    button {
-                        r#type: "button",
-                        class: "p-btn p-secondary p-compact-pill",
-                        disabled: host_busy || !host.installed,
-                        onclick: move |_| {
-                            let pwd = state.read().home_fixed_pwd.trim().to_string();
-                            state.write().local_host_busy = true;
-                            let exe = exe_fixed.clone();
-                            let tx = state.read().tx.clone();
-                            std::thread::spawn(move || {
-                                let stop = AtomicBool::new(false);
-                                let result = settings::set_local_fixed_password(&exe, &pwd, &stop);
-                                let _ = tx.send(UiEvent::LocalInviteUpdated {
-                                    result,
-                                    notice: "已更新本机固定密码",
-                                });
-                            });
-                        },
-                        "保存固定密码"
-                    }
-                }
-                div { class: "p-note", style: "margin: 0; font-size: 11.5px;",
-                    "{route_badge} · {server_label}"
-                }
-            }
-
-            // 右卡：远程控制其他设备
-            section {
-                class: "p-hero-card",
-                style: "padding: 18px 20px; display: flex; flex-direction: column; gap: 10px;",
-                div { class: "p-eyebrow", span { "控制远程设备 · 输入 ID 与密码" } }
                 form {
-                    style: "display: flex; flex-direction: column; gap: 10px; flex: 1;",
+                    style: "display: flex; align-items: center; gap: 10px; flex-wrap: wrap;",
                     onsubmit: move |e| {
                         e.prevent_default();
                         let (id_raw, pwd_raw, svc_raw) = {
@@ -3457,7 +3187,7 @@ fn render_desk_connect_panel(mut state: Signal<MatteUiState>) -> Element {
                             }
                         };
                         if pwd_raw.is_empty() {
-                            state.write().home_remote_err = "请输入目标设备的固定密码或临时密码。".to_string();
+                            state.write().home_remote_err = "请输入连接密码（固定密码或临时密码）。".to_string();
                             return;
                         }
                         state.write().home_remote_err.clear();
@@ -3467,12 +3197,13 @@ fn render_desk_connect_panel(mut state: Signal<MatteUiState>) -> Element {
                             format!("id:{clean_id}:{pwd_raw}")
                         };
                         let name = format!("设备 {}", piulink_tunnel::device_id::format_device_id(&clean_id));
-                        spawn_action(state, Action::Save(name, combined), "正在通过 9 位 ID 与密码连接…");
+                        spawn_action(state, Action::Save(name, combined), "正在连接远端设备…");
                     },
                     input {
                         class: "p-field",
+                        style: "flex: 1; min-width: 240px;",
                         autocomplete: "off",
-                        placeholder: "输入目标 9 位设备 ID（例如 384 912 605）",
+                        placeholder: "输入对端 9 位设备 ID（例如 384 912 605）",
                         value: "{remote_id_val}",
                         oninput: move |e| {
                             let mut st = state.write();
@@ -3483,8 +3214,9 @@ fn render_desk_connect_panel(mut state: Signal<MatteUiState>) -> Element {
                     input {
                         class: "p-field",
                         r#type: "password",
+                        style: "width: 180px;",
                         autocomplete: "off",
-                        placeholder: "输入目标连接密码（固定密码或临时密码）",
+                        placeholder: "连接密码",
                         value: "{remote_pwd_val}",
                         oninput: move |e| {
                             let mut st = state.write();
@@ -3492,16 +3224,221 @@ fn render_desk_connect_panel(mut state: Signal<MatteUiState>) -> Element {
                             st.home_remote_err.clear();
                         },
                     }
-                    if !remote_err.is_empty() {
-                        p { class: "p-form-error", style: "margin: 0;", role: "alert", "{remote_err}" }
+                    button {
+                        r#type: "submit",
+                        class: "p-btn p-primary",
+                        style: "min-width: 104px;",
+                        disabled: busy || remote_id_val.trim().is_empty() || remote_pwd_val.trim().is_empty(),
+                        if connecting {
+                            if connection_text.is_empty() { "连接中…" } else { "{connection_text}" }
+                        } else if busy {
+                            "处理中…"
+                        } else {
+                            "发起连接"
+                        }
                     }
-                    div { style: "display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto;",
-                        span { class: "p-note", style: "margin: 0; font-size: 11.5px;", "服务器 IP 请在「连接设置」中统一配置" }
+                    if connecting || busy {
                         button {
-                            r#type: "submit",
-                            class: "p-btn p-primary",
-                            disabled: busy || remote_id_val.trim().is_empty() || remote_pwd_val.trim().is_empty(),
-                            if busy { "连接中…" } else { "立即连接" }
+                            r#type: "button",
+                            class: "p-btn p-ghost",
+                            onclick: move |_| {
+                                state.write().cancel_active_work();
+                                announce(state, "已取消当前操作");
+                            },
+                            "取消"
+                        }
+                    }
+                }
+                if !remote_err.is_empty() {
+                    p { class: "p-form-error", style: "margin: 0;", role: "alert", "{remote_err}" }
+                }
+                if !error.is_empty() {
+                    div { class: "p-banner p-error", style: "margin: 0;", role: "alert",
+                        Icon { kind: IconKind::CircleAlert, size: 15 }
+                        span { "{error}" }
+                    }
+                }
+            }
+
+            // 下方左右双卡
+            div { style: "display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 16px;",
+                // 左下卡：本机协助凭证（仅展示 ID、临时密码与一键复制，固定密码和开关全部放在设置页）
+                section {
+                    class: "p-hero-card",
+                    style: "padding: 18px 20px; display: flex; flex-direction: column; gap: 14px;",
+                    div { style: "display: flex; align-items: center; justify-content: space-between; gap: 8px;",
+                        div { style: "display: flex; align-items: center; gap: 8px;",
+                            strong { style: "font-size: 15px;", "本机协助凭证" }
+                            span {
+                                style: "font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(59,130,246,0.12); color: #3b82f6;",
+                                if host.enabled { "可被接入" } else { "已关闭" }
+                            }
+                        }
+                        span {
+                            style: "font-size: 12px; color: #16a34a;",
+                            "{status_dot}"
+                        }
+                    }
+
+                    // 本机 9 位设备 ID
+                    div { style: "display: flex; flex-direction: column; gap: 6px;",
+                        span { class: "p-note", style: "margin: 0; font-size: 12px;", "本机设备 ID" }
+                        div { style: "display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-radius: 10px; background: rgba(128,128,128,0.08);",
+                            strong { style: "font-size: 20px; letter-spacing: 1.5px;", "{formatted_id}" }
+                            button {
+                                r#type: "button",
+                                class: "p-icon-button",
+                                title: "复制 9 位设备 ID",
+                                disabled: raw_id_copy.is_empty(),
+                                onclick: move |_| {
+                                    if copy_text(&raw_id_copy) {
+                                        announce(state, "已复制本机 9 位设备 ID");
+                                    }
+                                },
+                                Icon { kind: IconKind::Copy, size: 15 }
+                            }
+                        }
+                    }
+
+                    // 临时密码（支持显示/隐藏、复制、刷新）
+                    div { style: "display: flex; flex-direction: column; gap: 6px;",
+                        div { style: "display: flex; align-items: center; justify-content: space-between;",
+                            span { class: "p-note", style: "margin: 0; font-size: 12px;", "临时密码" }
+                            span { class: "p-note", style: "margin: 0; font-size: 11px;", "固定密码可在右上角设置中配置" }
+                        }
+                        div { style: "display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-radius: 10px; background: rgba(128,128,128,0.08);",
+                            strong { style: "font-size: 18px; letter-spacing: 2px;", "{temp_pwd_display}" }
+                            div { style: "display: flex; align-items: center; gap: 4px;",
+                                button {
+                                    r#type: "button",
+                                    class: "p-icon-button",
+                                    title: "复制临时密码",
+                                    disabled: temp_pwd_copy.is_empty(),
+                                    onclick: move |_| {
+                                        if copy_text(&temp_pwd_copy) {
+                                            announce(state, "已复制临时密码");
+                                        }
+                                    },
+                                    Icon { kind: IconKind::Copy, size: 15 }
+                                }
+                                button {
+                                    r#type: "button",
+                                    class: "p-btn p-ghost p-compact-pill",
+                                    style: "padding: 2px 8px; font-size: 12px;",
+                                    onclick: move |_| {
+                                        let mut st = state.write();
+                                        st.home_show_temp_pwd = !st.home_show_temp_pwd;
+                                    },
+                                    if show_temp { "隐藏" } else { "显示" }
+                                }
+                                button {
+                                    r#type: "button",
+                                    class: "p-icon-button",
+                                    title: "刷新临时密码",
+                                    disabled: host_busy || !host.installed,
+                                    onclick: move |_| {
+                                        state.write().local_host_busy = true;
+                                        let exe = exe_refresh.clone();
+                                        let tx = state.read().tx.clone();
+                                        std::thread::spawn(move || {
+                                            let stop = AtomicBool::new(false);
+                                            let result = settings::refresh_local_temp_password(&exe, &stop);
+                                            let _ = tx.send(UiEvent::LocalInviteUpdated {
+                                                result,
+                                                notice: "已刷新本机临时密码",
+                                            });
+                                        });
+                                    },
+                                    Icon { kind: IconKind::RotateCw, size: 15 }
+                                }
+                            }
+                        }
+                    }
+
+                    // 底部通栏：一键复制 ID 与临时密码
+                    button {
+                        r#type: "button",
+                        class: "p-btn p-secondary",
+                        style: "width: 100%; justify-content: center;",
+                        disabled: share_bundle.is_empty(),
+                        onclick: move |_| {
+                            if copy_text(&share_bundle) {
+                                announce(state, "已复制本机设备 ID 与临时密码");
+                            }
+                        },
+                        "复制 ID 与临时密码"
+                    }
+                }
+
+                // 右下卡：我的设备与局域网发现
+                section {
+                    class: "p-hero-card",
+                    style: "padding: 18px 20px; display: flex; flex-direction: column; gap: 12px;",
+                    div { style: "display: flex; align-items: center; justify-content: space-between; gap: 8px;",
+                        div { style: "display: flex; align-items: center; gap: 8px;",
+                            strong { style: "font-size: 15px;", "我的设备" }
+                            span {
+                                style: "font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(59,130,246,0.12); color: #3b82f6;",
+                                "{all_devices.len()} 台"
+                            }
+                        }
+                        button {
+                            r#type: "button",
+                            class: "p-btn p-ghost p-compact-pill",
+                            disabled: busy,
+                            onclick: move |_| {
+                                let mut st = state.write();
+                                st.discovered.clear();
+                                st.modal = ModalKind::Discovered;
+                                drop(st);
+                                spawn_action(state, Action::Discover, "正在局域网发现电脑…");
+                            },
+                            "扫描局域网"
+                        }
+                    }
+                    if all_devices.is_empty() {
+                        div { style: "flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px 10px;",
+                            p { class: "p-note", style: "margin: 0;", "暂无已保存设备" }
+                            p { class: "p-note", style: "margin: 6px 0 0; font-size: 12px;", "在上方输入 9 位设备 ID 与密码发起连接，或点击右上角扫描局域网。" }
+                        }
+                    } else {
+                        div { style: "display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow-y: auto;",
+                            for item in all_devices {
+                                {
+                                    let target = item.target().to_owned();
+                                    let target_menu = target.clone();
+                                    let dev_name = item.name.clone();
+                                    rsx! {
+                                        div { style: "display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(128,128,128,0.06);",
+                                            div { style: "min-width: 0; flex: 1;",
+                                                div { style: "font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;", "{dev_name}" }
+                                            }
+                                            div { style: "display: flex; align-items: center; gap: 6px;",
+                                                button {
+                                                    r#type: "button",
+                                                    class: "p-btn p-secondary p-compact-pill",
+                                                    disabled: busy,
+                                                    onclick: move |_| {
+                                                        start_stream(state, target.clone(), "Desktop".to_string(), None, None);
+                                                    },
+                                                    "连接"
+                                                }
+                                                button {
+                                                    r#type: "button",
+                                                    class: "p-icon-button",
+                                                    title: "更多操作",
+                                                    onclick: move |e| {
+                                                        e.stop_propagation();
+                                                        let coords = e.data().client_coordinates();
+                                                        open_device_menu(state, target_menu.clone(), coords.x, coords.y);
+                                                    },
+                                                    Icon { kind: IconKind::Ellipsis, size: 15 }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -5419,6 +5356,13 @@ fn render_settings_modal(mut state: Signal<MatteUiState>) -> Element {
     let upd_rel = s.update_release.clone();
     let prepared_update = s.prepared_update.clone();
     let server_url_val = s.new_server_url.clone();
+    let local_host = s.local_host.clone();
+    let local_host_busy = s.local_host_busy;
+    let fixed_pwd_setting = if s.home_fixed_pwd.is_empty() && !local_host.fixed_password.is_empty() {
+        local_host.fixed_password.clone()
+    } else {
+        s.home_fixed_pwd.clone()
+    };
     let busy = s.busy;
     drop(s);
 
@@ -5505,7 +5449,7 @@ fn render_settings_modal(mut state: Signal<MatteUiState>) -> Element {
                 match tab {
                     SettingsTab::Stream => rsx! {
                         section { class: "p-modal-group",
-                            div { class: "p-modal-group-title", "自建中继与信令服务器（支持纯 IP）" }
+                            div { class: "p-modal-group-title", "自建服务器与本机接收安全" }
                             div { class: "p-setting-row", style: "margin-top: 0; gap: 8px;",
                                 input {
                                     class: "p-field",
@@ -5541,7 +5485,68 @@ fn render_settings_modal(mut state: Signal<MatteUiState>) -> Element {
                                     "保存并生效"
                                 }
                             }
-                            p { class: "p-note", style: "margin-top: 4px;", "配置一次后自动持久化，主界面直接输入被控端 9 位 ID 与密码即可连接。" }
+                            // 本机接收连接总开关（默认开启，放在设置页控制）
+                            div { class: "p-setting-row", style: "margin-top: 10px;",
+                                span { "允许本机被远程连接（默认开启）" }
+                                button {
+                                    r#type: "button",
+                                    class: if local_host.enabled { "p-btn p-secondary" } else { "p-btn p-primary" },
+                                    disabled: local_host_busy || !local_host.installed,
+                                    onclick: move |_| {
+                                        let (exe, tx, turn_on) = {
+                                            let mut st = state.write();
+                                            st.local_host_busy = true;
+                                            (st.exe_path.clone(), st.tx.clone(), !st.local_host.enabled)
+                                        };
+                                        std::thread::spawn(move || {
+                                            let stop = AtomicBool::new(false);
+                                            let (result, notice) = if turn_on {
+                                                (settings::enable_local_invite(&exe, &stop), "已开启本机远程接收")
+                                            } else {
+                                                (settings::disable_local_invite(&exe, &stop), "已关闭本机远程接收")
+                                            };
+                                            let _ = tx.send(UiEvent::LocalInviteUpdated { result, notice });
+                                        });
+                                    },
+                                    if local_host_busy { "处理中…" } else if local_host.enabled { "已开启（点击关闭）" } else { "已关闭（点击开启）" }
+                                }
+                            }
+                            // 固定密码设置（无人值守免弹窗）
+                            div { class: "p-setting-row", style: "margin-top: 10px; gap: 8px;",
+                                input {
+                                    class: "p-field",
+                                    r#type: "password",
+                                    style: "flex: 1;",
+                                    autocomplete: "off",
+                                    placeholder: "本机固定密码（无人值守免弹窗，留空仅用临时密码）",
+                                    value: "{fixed_pwd_setting}",
+                                    oninput: move |e| {
+                                        state.write().home_fixed_pwd = e.value();
+                                    },
+                                }
+                                button {
+                                    r#type: "button",
+                                    class: "p-btn p-secondary",
+                                    disabled: local_host_busy || !local_host.installed,
+                                    onclick: move |_| {
+                                        let (pwd, exe, tx) = {
+                                            let mut st = state.write();
+                                            st.local_host_busy = true;
+                                            (st.home_fixed_pwd.trim().to_string(), st.exe_path.clone(), st.tx.clone())
+                                        };
+                                        std::thread::spawn(move || {
+                                            let stop = AtomicBool::new(false);
+                                            let result = settings::set_local_fixed_password(&exe, &pwd, &stop);
+                                            let _ = tx.send(UiEvent::LocalInviteUpdated {
+                                                result,
+                                                notice: "已保存本机固定密码",
+                                            });
+                                        });
+                                    },
+                                    "保存固定密码"
+                                }
+                            }
+                            p { class: "p-note", style: "margin-top: 4px;", "配置一次后自动持久化，主界面直接显示本机 9 位 ID 与临时密码。" }
                         }
                         section { class: "p-modal-group",
                             div { class: "p-modal-group-title", "画面与码率" }

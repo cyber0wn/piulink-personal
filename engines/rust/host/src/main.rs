@@ -388,7 +388,7 @@ impl Host {
             Some(owner) => self.identity.authorized(owner)?,
             None => false,
         };
-        let mut status_message = None;
+        let mut status_message: Option<String> = None;
         let (code, body) = match path {
             "/piulink/auto-unlock" if method_is_post => {
                 if !authenticated {
@@ -502,11 +502,12 @@ impl Host {
                         client, Some(app), &q, peer, local, output, settings, prepared_display,
                     )
                 };
-                let result = match &self.gate {
-                    Some(gate) => {
-                        gate.launch(q.get("piulinkprepared"), client, peer, q.get("mode"), start)
+                let result = match (&self.gate, q.get("piulinkprepared")) {
+                    // 1. 携带 piulinkprepared 时走伴随显示准备门禁；已通过双向 TLS 配对且未携带该参数（如 9 位 ID + 密码直连）时直接放行启动
+                    (Some(gate), Some(prepared)) => {
+                        gate.launch(Some(prepared), client, peer, q.get("mode"), start)
                     }
-                    None => Some(start(None)),
+                    _ => Some(start(None)),
                 };
                 let field = if resume { "resume" } else { "gamesession" };
                 let confirmed = result
@@ -522,11 +523,12 @@ impl Host {
                     ),
                     Some(Ok(_)) => (503, format!("<{field}>0</{field}>")),
                     Some(Err(error)) if error.is::<audio_route::SilentOutputUnavailable>() => {
-                        status_message = Some(audio_route::NO_SILENT_OUTPUT);
+                        status_message = Some(audio_route::NO_SILENT_OUTPUT.to_owned());
                         (503, format!("<{field}>0</{field}>"))
                     }
                     Some(Err(error)) => {
                         eprintln!("Host {path} failed with 400: {error:#}");
+                        status_message = Some(format!("{error:#}"));
                         (400, format!("<{field}>0</{field}>"))
                     }
                 }
@@ -540,7 +542,7 @@ impl Host {
             },
             _ => (404, String::new()),
         };
-        let status = status_message.map_or_else(String::new, |message| format!(" status_message=\"{}\"", escape(message).replace('"', "&quot;")));
+        let status = status_message.as_deref().map_or_else(String::new, |message| format!(" status_message=\"{}\"", escape(message).replace('"', "&quot;")));
         let xml = format!(
             "<?xml version=\"1.0\" encoding=\"utf-8\"?><root status_code=\"{code}\"{status}>{body}</root>"
         );
