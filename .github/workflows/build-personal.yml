@@ -87,22 +87,29 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          cargo build --release --manifest-path engines/rust/host/Cargo.toml --bin piulink-stream-host --bin piulink-stream-service
+          cargo build --release --manifest-path engines/rust/host/Cargo.toml --bin piulink-stream-host --bin piulink-stream-service --bin piulink-dxgi-sdr
           if ($LASTEXITCODE -ne 0) { throw "Failed to build Rust Host engine" }
           $engineStage = Join-Path $env:RUNNER_TEMP 'piulink-rust-engine'
+          $codecsDir = Join-Path $engineStage 'codecs'
           if (Test-Path $engineStage) { Remove-Item -Recurse -Force $engineStage }
-          New-Item -ItemType Directory -Force -Path $engineStage | Out-Null
-          Copy-Item engines/rust/host/target/release/piulink-stream-host.exe $engineStage/
-          Copy-Item engines/rust/host/target/release/piulink-stream-service.exe $engineStage/
+          New-Item -ItemType Directory -Force -Path $engineStage, $codecsDir | Out-Null
+          Copy-Item -LiteralPath engines/rust/host/target/release/piulink-stream-host.exe -Destination $engineStage
+          Copy-Item -LiteralPath engines/rust/host/target/release/piulink-stream-service.exe -Destination $engineStage
+          Copy-Item -LiteralPath engines/rust/host/target/release/piulink-dxgi-sdr.exe -Destination $codecsDir
+          New-Item -ItemType File -Force -Path (Join-Path $engineStage 'piulink-device-access.required') | Out-Null
+          $ffmpegCmd = Get-Command ffmpeg.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($ffmpegCmd) { Copy-Item -LiteralPath $ffmpegCmd.Source -Destination $codecsDir }
           foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') {
             $src = Join-Path "$env:SystemRoot\System32" $dll
-            if (Test-Path $src) { Copy-Item $src $engineStage/ }
+            if (Test-Path $src) { Copy-Item -LiteralPath $src -Destination $engineStage }
           }
-          if (-not (Test-Path (Join-Path $engineStage 'VCRUNTIME140.dll'))) {
-            throw "Missing VCRUNTIME140.dll in staged engine directory"
+          foreach ($req in 'piulink-stream-host.exe', 'piulink-stream-service.exe', 'piulink-device-access.required', 'VCRUNTIME140.dll', 'codecs\piulink-dxgi-sdr.exe') {
+            if (-not (Test-Path (Join-Path $engineStage $req))) {
+              throw "Missing required Rust engine file: $req"
+            }
           }
           echo "PIULINK_RUST_ENGINE_DIR=$engineStage" >> $env:GITHUB_ENV
-          Get-ChildItem $engineStage
+          Get-ChildItem -Recurse $engineStage
       - name: Build Windows Host MSI (Self-Contained + Embedded Rust Engine)
         working-directory: apps/windows-host
         shell: pwsh
