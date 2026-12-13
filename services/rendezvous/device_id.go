@@ -251,7 +251,7 @@ func (r *deviceRegistry) handleDeviceRegister(w http.ResponseWriter, req *http.R
 			addresses = append(addresses, ip)
 		}
 	}
-	peer := req.Header.Get("X-PiuLink-Peer")
+	peer := clientPeerIP(req)
 	if ip, valid := candidate(peer); valid && !seen[ip] {
 		addresses = append(addresses, ip)
 	}
@@ -335,10 +335,7 @@ func (r *deviceRegistry) handleDeviceResolve(w http.ResponseWriter, req *http.Re
 
 	// 2. 检查防爆破限流并查找设备记录
 	now := d.now()
-	peer := req.Header.Get("X-PiuLink-Peer")
-	if peer == "" {
-		peer = req.RemoteAddr
-	}
+	peer := clientPeerIP(req)
 	limitKey := deviceID + "|" + peer
 
 	r.Lock()

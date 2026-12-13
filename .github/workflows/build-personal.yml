@@ -69,6 +69,7 @@ jobs:
             ~/.cargo/git/db
             ~/.nuget/packages
             engines/rust/tunnel/target
+            engines/rust/host/target
             apps/windows-client/rust-client/target
             apps/windows-client/file-transfer/target
             engines/rust/integration/windows-player/target
@@ -77,12 +78,32 @@ jobs:
             win-rust-nuget-
       - name: Test Rust tunnel crate
         shell: pwsh
-        run: cargo test --manifest-path engines/rust/tunnel/Cargo.toml
+        run: cargo test --manifest-path engines/rust/tunnel/Cargo.toml device_id
       - name: Build Windows Client MSI (includes Rust Client + Player + CLI)
         shell: pwsh
         run: |
           dotnet build apps/windows-client/installers/PiuLink.Client.Setup/PiuLink.Client.Setup.wixproj -c Release -p:NuGetAudit=false
-      - name: Build Windows Host MSI (Self-Contained)
+      - name: Build Rust Streaming Host Engine
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cargo build --release --manifest-path engines/rust/host/Cargo.toml --bin piulink-stream-host --bin piulink-stream-service
+          if ($LASTEXITCODE -ne 0) { throw "Failed to build Rust Host engine" }
+          $engineStage = Join-Path $env:RUNNER_TEMP 'piulink-rust-engine'
+          if (Test-Path $engineStage) { Remove-Item -Recurse -Force $engineStage }
+          New-Item -ItemType Directory -Force -Path $engineStage | Out-Null
+          Copy-Item engines/rust/host/target/release/piulink-stream-host.exe $engineStage/
+          Copy-Item engines/rust/host/target/release/piulink-stream-service.exe $engineStage/
+          foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') {
+            $src = Join-Path "$env:SystemRoot\System32" $dll
+            if (Test-Path $src) { Copy-Item $src $engineStage/ }
+          }
+          if (-not (Test-Path (Join-Path $engineStage 'VCRUNTIME140.dll'))) {
+            throw "Missing VCRUNTIME140.dll in staged engine directory"
+          }
+          echo "PIULINK_RUST_ENGINE_DIR=$engineStage" >> $env:GITHUB_ENV
+          Get-ChildItem $engineStage
+      - name: Build Windows Host MSI (Self-Contained + Embedded Rust Engine)
         working-directory: apps/windows-host
         shell: pwsh
         run: |
@@ -91,6 +112,7 @@ jobs:
           dotnet build installers/PiuLink.Host.Setup/PiuLink.Host.Setup.wixproj `
             -c Release `
             "-p:DotNetExecutable=$dotnetExe" `
+            "-p:PiuLinkRustEngineDirectory=$env:PIULINK_RUST_ENGINE_DIR" `
             -p:PiuLinkPublicPreview=1 `
             -p:PiuLinkSelfContained=true `
             -p:NuGetAudit=false
@@ -112,7 +134,7 @@ jobs:
             "-p:SuiteVersion=$version" `
             "-p:HostMsi=$hostMsi" `
             "-p:ClientMsi=$clientMsi" `
-            "-p:RustHost=0" `
+            "-p:RustHost=1" `
             -p:NuGetAudit=false
           if ($LASTEXITCODE -ne 0) { throw "PiuLink.Windows.wixproj build failed with exit code $LASTEXITCODE" }
           $suiteExe = (Get-ChildItem dist/windows-suite -Filter '*.exe' | Select-Object -First 1).FullName

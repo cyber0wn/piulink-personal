@@ -328,20 +328,20 @@ impl Config {
     }
 }
 
-pub fn service_base(value: &str, allow_http_loopback: bool) -> Result<String, String> {
+pub fn service_base(value: &str, _allow_http_loopback: bool) -> Result<String, String> {
     if value.is_empty() {
         return Ok(ice::DEFAULT_SERVICE.to_owned());
     }
     if value.contains(['\\', '#', '?']) {
-        return Err("invalid HTTPS invitation service".into());
+        return Err("invalid invitation service URL".into());
     }
     let uri = ureq::http::Uri::try_from(value)
-        .map_err(|_| "invalid HTTPS invitation service".to_string())?;
+        .map_err(|_| "invalid invitation service URL".to_string())?;
     let scheme = uri.scheme_str().unwrap_or("");
     let host = uri.host().unwrap_or("");
-    let ok_scheme = scheme == "https" || (allow_http_loopback && scheme == "http");
+    let ok_scheme = scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http");
     if !ok_scheme || host.is_empty() || uri.path() != "/piulink/" {
-        return Err("invalid HTTPS invitation service".into());
+        return Err("invalid invitation service URL".into());
     }
     Ok(value.to_owned())
 }

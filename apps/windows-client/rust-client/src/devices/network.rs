@@ -266,6 +266,7 @@ fn parse_hint(hint: &str) -> Option<HintEndpoint> {
 }
 
 pub(crate) struct Invite<'a> {
+    scheme: &'a str,
     authority: &'a str,
     pub(crate) room: &'a str,
     pub(crate) host_id: Uuid,
@@ -287,7 +288,7 @@ impl<'a> Invite<'a> {
             .split_once("/piulink/join#")
             .ok_or_else(invalid)?;
         let (scheme, authority) = service.split_once("://").ok_or_else(invalid)?;
-        if !scheme.eq_ignore_ascii_case("https")
+        if !(scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http"))
             || !authority.is_ascii()
             || authority.bytes().any(|byte| byte.is_ascii_whitespace())
             || authority.contains(['/', '?', '#', '\\', '@', '%'])
@@ -334,6 +335,7 @@ impl<'a> Invite<'a> {
             return Err(invalid());
         }
         Ok(Self {
+            scheme,
             authority,
             room,
             host_id,
@@ -352,7 +354,11 @@ impl<'a> Invite<'a> {
     }
 
     pub(crate) fn service_base(&self) -> String {
-        format!("https://{}/piulink/", self.authority.to_ascii_lowercase())
+        format!(
+            "{}://{}/piulink/",
+            self.scheme.to_ascii_lowercase(),
+            self.authority.to_ascii_lowercase()
+        )
     }
 
     pub(crate) fn verify_route(&self, endpoint: &Endpoint) -> bool {

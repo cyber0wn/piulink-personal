@@ -448,14 +448,51 @@ pub(crate) fn save(name: &str, input: &str, cancelled: &AtomicBool) -> Result<Re
     }
 }
 
+/// 规范化自建信令服务地址，允许直接填写 IP:端口（默认补 http:// 与 /piulink/）
+/// 参数：raw - 用户输入的原始服务地址
+/// 返回：规范化后的服务基础 URL
+fn normalize_personal_service_base(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return piulink_tunnel::ice::DEFAULT_SERVICE.to_owned();
+    }
+    let with_scheme = if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+        trimmed.to_owned()
+    } else {
+        format!("http://{trimmed}")
+    };
+    let without_slash = with_scheme.trim_end_matches('/');
+    if without_slash.ends_with("/piulink") {
+        format!("{without_slash}/")
+    } else {
+        format!("{without_slash}/piulink/")
+    }
+}
+
 fn save_device(name: &str, input: &str, cancelled: &AtomicBool) -> Result<Reply, SaveError> {
     check_cancelled(cancelled)?;
     let name = validate_name(name)?;
-    let link = input.trim().contains("://").then_some(input.trim());
+    // 1. 优先识别 RustDesk 风格的 9 位设备 ID + 密码格式，向自建服务端鉴权换取房间信息
+    let resolved_owned: Option<String> =
+        if let Some((device_id, password, svc)) = crate::invite::parse_device_id_input(input) {
+            let env_base = std::env::var("PIULINK_SERVICE_BASE").ok();
+            let raw_base = svc
+                .as_deref()
+                .or(env_base.as_deref())
+                .unwrap_or(piulink_tunnel::ice::DEFAULT_SERVICE);
+            let base = normalize_personal_service_base(raw_base);
+            let resolved = piulink_tunnel::device_id::resolve_device(&base, &device_id, &password)
+                .map_err(SaveError::Other)?;
+            Some(format!("{base}join#{}.{}", resolved.room, resolved.host_id))
+        } else {
+            None
+        };
+    let effective = resolved_owned.as_deref().unwrap_or(input.trim());
+    let link = effective.contains("://").then_some(effective);
     let endpoint = if let Some(link) = link {
         network::Invite::parse(link)?.resolve(cancelled)?
     } else {
-        Endpoint::parse(input)?
+        Endpoint::parse(effective)?
     };
     store_device(name, &endpoint, link, cancelled).map_err(Into::into)
 }

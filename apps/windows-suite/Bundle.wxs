@@ -12,7 +12,7 @@
     </BootstrapperApplication>
     <bal:Condition Condition="WixBundleInstalled OR (VersionNT64 AND WindowsBuildNumber &gt;= 17763)"
                    Message="PiuLink 需要 64 位 Windows 10 版本 1809（内部版本 17763）或更高版本。" />
-    <Variable Name="PiuLinkInstallHost" Type="numeric" Value="0" />
+    <Variable Name="PiuLinkInstallHost" Type="numeric" Value="1" />
     <Variable Name="PiuLinkSuiteUsesRust" Type="numeric" Value="$(var.RustHost)" />
     <Variable Name="InstallFolder" Type="formatted" Value="[ProgramFiles64Folder]ATIPiu Labs" bal:Overridable="yes" />
     <Chain>

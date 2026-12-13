@@ -33,6 +33,7 @@ internal partial class InviteQrWindow : Window
             : DeviceIdProtocol.FormatDeviceId(_deviceId);
         TempPasswordText.Text = InvitePreferences.TempPassword;
         FixedPasswordBox.Text = InvitePreferences.FixedPassword;
+        ServerUrlBox.Text = InvitePreferences.Service;
     }
 
     internal static string? CreateInvitationTag(HostInvite invitation)
@@ -78,5 +79,21 @@ internal partial class InviteQrWindow : Window
         ShowFeedback(string.IsNullOrWhiteSpace(InvitePreferences.FixedPassword)
             ? "✓ 已清空固定密码（当前仅启用临时密码）"
             : "✓ 固定密码已保存，支持无人值守免弹窗连接");
+    }
+
+    private void SaveServerUrl_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            // 1. 校验并保存自建服务器地址（支持 http://IP:端口/piulink/）
+            InvitePreferences.Service = ServerUrlBox.Text;
+            ServerUrlBox.Text = InvitePreferences.Service;
+            _onPasswordChanged?.Invoke();
+            ShowFeedback("✓ 服务器地址已保存，重开邀请或重启被控端后立即生效");
+        }
+        catch (Exception ex)
+        {
+            ShowFeedback("✕ " + ex.Message);
+        }
     }
 }

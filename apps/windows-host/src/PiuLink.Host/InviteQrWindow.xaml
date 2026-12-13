@@ -131,6 +131,36 @@
             </StackPanel>
           </Border>
 
+          <!-- 自建服务器地址（支持纯 IP，无需 SSL） -->
+          <Border Margin="0,12,0,0"
+                  Background="{DynamicResource SurfaceBrush}"
+                  BorderBrush="{DynamicResource BorderBrush}"
+                  BorderThickness="1"
+                  CornerRadius="14"
+                  Padding="14,12">
+            <StackPanel>
+              <TextBlock Text="自建服务器地址（支持纯 IP，例如 http://1.2.3.4:5086/piulink/）"
+                         FontSize="11.5"
+                         TextWrapping="Wrap"
+                         Foreground="{DynamicResource MutedBrush}" />
+              <Grid Margin="0,8,0,0">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="ServerUrlBox"
+                         Grid.Column="0"
+                         Margin="0,0,8,0"
+                         Padding="8,6"
+                         VerticalContentAlignment="Center" />
+                <Button Grid.Column="1"
+                        Content="保存"
+                        Padding="14,6"
+                        Click="SaveServerUrl_Click" />
+              </Grid>
+            </StackPanel>
+          </Border>
+
           <TextBlock x:Name="RouteStatus"
                      Margin="0,12,0,0"
                      HorizontalAlignment="Center"

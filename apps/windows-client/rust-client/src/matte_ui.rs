@@ -271,6 +271,9 @@ struct MatteUiState {
     // Add / Edit inputs
     new_conn_tab: NewConnTab,
     new_invite_input: String,
+    new_device_id: String,
+    new_device_password: String,
+    new_server_url: String,
     new_manual_port: String,
     new_advanced_open: bool,
     new_name_input: String,
@@ -402,6 +405,9 @@ impl MatteUiState {
             pending_prompt: None,
             new_conn_tab: NewConnTab::Invite,
             new_invite_input: String::new(),
+            new_device_id: String::new(),
+            new_device_password: String::new(),
+            new_server_url: load_personal_server_url(),
             new_manual_port: String::new(),
             new_advanced_open: false,
             new_name_input: String::new(),
@@ -3230,21 +3236,51 @@ fn combine_host_and_port(host: &str, port: &str) -> String {
     format!("{host}:{port}")
 }
 
+/// 读取用户本地保存的自建服务器地址（支持纯 IP），未保存时尝试环境变量
+/// 返回：服务器地址文本
+fn load_personal_server_url() -> String {
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        let path = std::path::PathBuf::from(local).join("PiuLink").join("personal-server.txt");
+        if let Ok(text) = std::fs::read_to_string(path) {
+            let trimmed = text.trim();
+            if !trimmed.is_empty() {
+                return trimmed.to_owned();
+            }
+        }
+    }
+    std::env::var("PIULINK_SERVICE_BASE").unwrap_or_default()
+}
+
+/// 将用户输入的自建服务器地址持久化到本地，方便下次打开自动回填
+/// 参数：url - 服务器地址（如 http://1.2.3.4:5086/piulink/ 或 1.2.3.4:5086）
+fn save_personal_server_url(url: &str) {
+    let trimmed = url.trim();
+    if trimmed.is_empty() {
+        return;
+    }
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        let dir = std::path::PathBuf::from(local).join("PiuLink");
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(dir.join("personal-server.txt"), trimmed);
+    }
+}
+
 fn render_new_connection_modal(mut state: Signal<MatteUiState>) -> Element {
     let s = state.read();
     let tab = s.new_conn_tab;
-    let invite_val = s.new_invite_input.clone();
+    let device_id_val = s.new_device_id.clone();
+    let device_pwd_val = s.new_device_password.clone();
+    let server_url_val = s.new_server_url.clone();
     let name_val = s.new_name_input.clone();
     let addr_val = s.new_addr_input.clone();
     let port_val = s.new_manual_port.clone();
     let adv_open = s.new_advanced_open;
     let err = s.new_addr_error.clone();
     let busy = s.busy;
-    let qr_busy = s.qr_import_busy;
     drop(s);
 
     let can_submit = match tab {
-        NewConnTab::Invite => !busy && !invite_val.trim().is_empty(),
+        NewConnTab::Invite => !busy && !device_id_val.trim().is_empty() && !device_pwd_val.trim().is_empty(),
         NewConnTab::Manual => !busy && !addr_val.trim().is_empty(),
     };
 
@@ -3252,9 +3288,9 @@ fn render_new_connection_modal(mut state: Signal<MatteUiState>) -> Element {
         div { class: "p-modal-body",
             p { class: "p-note", style: "margin-top: 0;",
                 if tab == NewConnTab::Invite {
-                    "粘贴邀请链接，连接另一台电脑。"
+                    "输入被控端的 9 位设备 ID 和连接密码，自动走直连或云端中继。"
                 } else {
-                    "输入设备地址，连接另一台电脑。"
+                    "输入局域网 IP 地址，直接连接同一网络中的电脑。"
                 }
             }
             div { class: "p-segmented", role: "tablist", "aria-label": "连接方式",
@@ -3268,7 +3304,7 @@ fn render_new_connection_modal(mut state: Signal<MatteUiState>) -> Element {
                         st.new_conn_tab = NewConnTab::Invite;
                         st.new_addr_error.clear();
                     },
-                    "邀请链接"
+                    "ID 与密码"
                 }
                 button {
                     r#type: "button",
@@ -3280,117 +3316,100 @@ fn render_new_connection_modal(mut state: Signal<MatteUiState>) -> Element {
                         st.new_conn_tab = NewConnTab::Manual;
                         st.new_addr_error.clear();
                     },
-                    "手动地址"
+                    "局域网 IP"
                 }
             }
             form {
                 id: "p-new-form",
                 onsubmit: move |e| {
                     e.prevent_default();
-                    let (cur_tab, name_raw, invite_raw, addr_raw, port_raw) = {
+                    let (cur_tab, name_raw, id_raw, pwd_raw, svc_raw, addr_raw, port_raw) = {
                         let st = state.read();
                         (
                             st.new_conn_tab,
                             st.new_name_input.clone(),
-                            st.new_invite_input.trim().to_string(),
+                            st.new_device_id.trim().to_string(),
+                            st.new_device_password.trim().to_string(),
+                            st.new_server_url.trim().to_string(),
                             st.new_addr_input.trim().to_string(),
                             st.new_manual_port.trim().to_string(),
                         )
                     };
                     let combined = match cur_tab {
-                        NewConnTab::Invite => invite_raw,
+                        NewConnTab::Invite => {
+                            let clean_id = match piulink_tunnel::device_id::normalize_device_id(&id_raw) {
+                                Ok(v) => v,
+                                Err(msg) => {
+                                    state.write().new_addr_error = msg;
+                                    return;
+                                }
+                            };
+                            if pwd_raw.is_empty() {
+                                state.write().new_addr_error = "请输入被控端的固定密码或临时密码。".to_string();
+                                return;
+                            }
+                            if !svc_raw.is_empty() {
+                                save_personal_server_url(&svc_raw);
+                                format!("id:{clean_id}:{pwd_raw}@{svc_raw}")
+                            } else {
+                                format!("id:{clean_id}:{pwd_raw}")
+                            }
+                        }
                         NewConnTab::Manual => combine_host_and_port(&addr_raw, &port_raw),
                     };
                     if combined.is_empty() || combined.contains(['\r', '\n']) {
-                        state.write().new_addr_error = "请输入有效的 IP 地址、主机名或 PiuLink 邀请链接。".to_string();
+                        state.write().new_addr_error = "请输入有效的 9 位设备 ID、密码或局域网 IP。".to_string();
                         return;
                     }
-                    let final_name = derive_device_name(&name_raw, &combined);
-                    spawn_action(state, Action::Save(final_name, combined), "正在保存连接…");
+                    let final_name = if cur_tab == NewConnTab::Invite && name_raw.trim().is_empty() {
+                        format!("设备 {}", piulink_tunnel::device_id::format_device_id(&id_raw))
+                    } else {
+                        derive_device_name(&name_raw, &combined)
+                    };
+                    spawn_action(state, Action::Save(final_name, combined), "正在验证设备 ID 与密码…");
                 },
                 if tab == NewConnTab::Invite {
-                    div { class: "p-invite-box",
-                        textarea {
-                            id: "p-new-invite",
-                            class: "p-field p-invite-textarea",
-                            placeholder: "粘贴邀请链接",
-                            value: "{invite_val}",
-                            oninput: move |e| {
-                                let mut st = state.write();
-                                st.new_invite_input = e.value();
-                                st.new_addr_error.clear();
-                            },
-                        }
-                        button {
-                            r#type: "button",
-                            class: "p-icon-button p-invite-paste-btn",
-                            title: "从剪贴板粘贴邀请链接",
-                            "aria-label": "粘贴剪贴板内容",
-                            onclick: move |_| {
-                                if let Some(txt) = read_clipboard_text() {
-                                    let trimmed = txt.trim().to_string();
-                                    if !trimmed.is_empty() {
-                                        let mut st = state.write();
-                                        st.new_invite_input = trimmed;
-                                        st.new_addr_error.clear();
-                                        drop(st);
-                                        announce(state, "已粘贴剪贴板内容");
-                                        return;
-                                    }
-                                }
-                                let tx = {
-                                    let mut st = state.write();
-                                    if st.qr_import_busy {
-                                        return;
-                                    }
-                                    st.qr_import_busy = true;
-                                    st.tx.clone()
-                                };
-                                std::thread::spawn(move || {
-                                    let cancel = AtomicBool::new(false);
-                                    let res = unsafe {
-                                        qr_import::import_clipboard(std::ptr::null_mut(), &cancel)
-                                    };
-                                    let _ = tx.send(UiEvent::QrImported(res));
-                                });
-                            },
-                            Icon { kind: IconKind::ClipboardPaste, size: 15 }
-                        }
-                    }
-                    p { class: "p-note", "在另一台电脑上开启邀请，即可获取链接。" }
-                    div { class: "p-divider-label", span { "或通过二维码导入" } }
-                    button {
-                        r#type: "button",
-                        class: "p-list-item",
-                        disabled: busy || qr_busy,
-                        onclick: move |_| {
-                            let tx = {
-                                let mut st = state.write();
-                                if st.qr_import_busy {
-                                    return;
-                                }
-                                st.qr_import_busy = true;
-                                st.tx.clone()
-                            };
-                            std::thread::spawn(move || {
-                                let event = match unsafe { qr_import::pick_image(std::ptr::null_mut()) } {
-                                    Ok(Some(path)) => {
-                                        let cancel = AtomicBool::new(false);
-                                        UiEvent::QrImported(qr_import::import_image(&path, &cancel))
-                                    }
-                                    Ok(None) => UiEvent::QrImported(Ok(qr_import::Import::Cancelled)),
-                                    Err(err) => UiEvent::QrImported(Err(err)),
-                                };
-                                let _ = tx.send(event);
-                            });
+                    label { class: "p-form-field", style: "margin-top: 2px;", r#for: "p-new-device-id", "被控端设备 ID（9 位数字）" }
+                    input {
+                        id: "p-new-device-id",
+                        class: "p-field",
+                        autocomplete: "off",
+                        placeholder: "例如 384 912 605",
+                        value: "{device_id_val}",
+                        oninput: move |e| {
+                            let mut st = state.write();
+                            st.new_device_id = e.value();
+                            st.new_addr_error.clear();
                         },
-                        Icon { kind: IconKind::ImagePlus, size: 17 }
-                        span {
-                            strong { "导入二维码图片" }
-                            small { "从本地 PNG / JPEG / BMP 识别 PiuLink 邀请" }
-                        }
-                        Icon { kind: IconKind::ChevronRight, size: 16 }
                     }
+                    label { class: "p-form-field", r#for: "p-new-device-pwd", "连接密码（固定密码或临时密码）" }
+                    input {
+                        id: "p-new-device-pwd",
+                        r#type: "password",
+                        class: "p-field",
+                        autocomplete: "off",
+                        placeholder: "输入被控端显示的密码",
+                        value: "{device_pwd_val}",
+                        oninput: move |e| {
+                            let mut st = state.write();
+                            st.new_device_password = e.value();
+                            st.new_addr_error.clear();
+                        },
+                    }
+                    label { class: "p-form-field", r#for: "p-new-server-url", "自建服务器地址（支持纯 IP）" }
+                    input {
+                        id: "p-new-server-url",
+                        class: "p-field",
+                        autocomplete: "off",
+                        placeholder: "例如 http://1.2.3.4:5086/piulink/ 或 1.2.3.4:5086",
+                        value: "{server_url_val}",
+                        oninput: move |e| {
+                            let mut st = state.write();
+                            st.new_server_url = e.value();
+                            st.new_addr_error.clear();
+                        },
+                    }
+                    p { class: "p-note", "服务器地址会自动记住；网络无法直连时将自动降级走云端加密中继。" }
                 } else {
                     label { class: "p-form-field", style: "margin-top: 2px;", r#for: "p-new-addr", "设备地址" }
                     input {

@@ -110,6 +110,22 @@ func roomKey(owner, hostID string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+/**
+ * clientPeerIP 提取客户端真实 IP：优先读取反代注入的 X-PiuLink-Peer，纯 IP 直连时回退到 r.RemoteAddr
+ * 参数：r - HTTP 请求
+ * 返回：纯 IP 字符串（不含端口）
+ */
+func clientPeerIP(r *http.Request) string {
+	if peer := strings.TrimSpace(r.Header.Get("X-PiuLink-Peer")); peer != "" {
+		return peer
+	}
+	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
+	if err == nil && host != "" {
+		return host
+	}
+	return strings.TrimSpace(r.RemoteAddr)
+}
+
 func candidate(value string) (string, bool) {
 	ip, err := netip.ParseAddr(value)
 	if err != nil || ip.Zone() != "" {
@@ -187,8 +203,9 @@ func (d *directory) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				addresses = append(addresses, ip)
 			}
 		}
-		// The deployment proxy overwrites this header with its actual peer IP.
-		if ip, valid := candidate(r.Header.Get("X-PiuLink-Peer")); valid && !seen[ip] {
+		// 优先使用反代头，纯 IP 直连容器时回退到连接对端 IP
+		peer := clientPeerIP(r)
+		if ip, valid := candidate(peer); valid && !seen[ip] {
 			addresses = append(addresses, ip)
 		}
 		if len(addresses) == 0 {
@@ -197,7 +214,6 @@ func (d *directory) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		p.Addresses = addresses
 		key := roomKey(bearer, p.HostID)
-		peer := r.Header.Get("X-PiuLink-Peer")
 		d.Lock()
 		defer d.Unlock()
 		now := d.now()

@@ -24,10 +24,14 @@ public sealed record HostInvite(string Room, Guid HostId, string ServiceBase = H
     public static string NormalizeService(string value)
     {
         value = value.Trim();
-        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme != "https" ||
+        // 允许直接输入 IP:端口（无协议头时默认补 http:// 方便纯 IP 部署）
+        if (!value.Contains("://", StringComparison.Ordinal) && value.Length > 0)
+            value = "http://" + value;
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != "https" && uri.Scheme != "http") ||
             string.IsNullOrEmpty(uri.Host) || uri.UserInfo.Length != 0 || value.IndexOfAny(['?', '#', '\\', '@']) >= 0 ||
             uri.AbsolutePath.TrimEnd('/') is not ("" or "/piulink"))
-            throw new FormatException("请填写 HTTPS 服务地址，例如 https://example.org/piulink/。");
+            throw new FormatException("请填写有效的 HTTP 或 HTTPS 服务地址，例如 http://1.2.3.4:5086/piulink/。");
         return uri.GetLeftPart(UriPartial.Authority) + "/piulink/";
     }
     internal static readonly HttpClient DirectoryClient = new(new HttpClientHandler { AllowAutoRedirect = false })

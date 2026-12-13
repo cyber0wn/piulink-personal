@@ -298,9 +298,9 @@ internal sealed class LocalAccessServer : IDisposable
         {
             return new(1, null, "串流服务暂时无法响应，请确认服务已就绪后重试。");
         }
-        catch (Exception)
+        catch (Exception error)
         {
-            return new(1, null, "本机接收服务没有完成操作。请刷新状态后重试。");
+            return new(1, null, $"本机接收服务操作异常（{error.GetType().Name}）：{error.Message}");
         }
     }
 

@@ -84,7 +84,9 @@ public partial class MainWindow
         try
         {
             var stored = new WindowsCredentialStore().Read(InviteCredential);
-            if (_inviteSession == null && stored != null && (stored.Username == "enabled" || stored.Username.StartsWith("https://", StringComparison.Ordinal)))
+            if (_inviteSession == null && stored != null && (stored.Username == "enabled" ||
+                stored.Username.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                stored.Username.StartsWith("http://", StringComparison.OrdinalIgnoreCase)))
                 _ = MaintainInviteAsync(stored.Secret, stored.Username == "enabled" ? HostInvite.Base : HostInvite.NormalizeService(stored.Username));
             else if (_inviteSession == null && stored == null && DeviceAccessRequested())
                 EnableInvitation();

@@ -29,7 +29,8 @@ public final class HostInvite {
     final String room, uuid, serviceBase;
     final String hostKey, accessSecret, hints;
     private HostInvite(URI uri, Matcher match) {
-        serviceBase = "https://" + uri.getRawAuthority() + "/piulink/";
+        String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(java.util.Locale.US) : "http";
+        serviceBase = scheme + "://" + uri.getRawAuthority() + "/piulink/";
         room = match.group(1); uuid = match.group(2);
         Matcher access = ACCESS.matcher(uri.getRawFragment().substring(match.end()));
         if (access.matches()) {
@@ -39,11 +40,15 @@ public final class HostInvite {
         }
     }
 
+    public static boolean isInviteScheme(URI uri) {
+        return uri != null && ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()));
+    }
+
     public static URI parseUri(String text) {
         if (text == null) return null;
         try {
             URI uri = URI.create(text);
-            if (!"https".equals(uri.getScheme()) || uri.getHost() == null || uri.getUserInfo() != null ||
+            if (!isInviteScheme(uri) || uri.getHost() == null || uri.getUserInfo() != null ||
                     uri.getRawQuery() != null || !"/piulink/join".equals(uri.getRawPath()) ||
                     uri.getRawFragment() == null) return null;
             String fragment = uri.getRawFragment();
@@ -96,7 +101,8 @@ public final class HostInvite {
         if (raw == null || raw.trim().isEmpty()) return BASE;
         String trimmed = raw.trim();
         if (!trimmed.startsWith("https://") && !trimmed.startsWith("http://")) {
-            trimmed = "https://" + trimmed;
+            // 纯 IP 或 IP:端口默认使用 http://，无需 SSL 证书
+            trimmed = "http://" + trimmed;
         }
         while (trimmed.endsWith("/")) {
             trimmed = trimmed.substring(0, trimmed.length() - 1);
@@ -184,7 +190,7 @@ public final class HostInvite {
     }
 
     public static boolean requiresDeviceAccess(URI uri) {
-        return uri != null && "https".equals(uri.getScheme()) && uri.getRawFragment() != null &&
+        return isInviteScheme(uri) && uri.getRawFragment() != null &&
                 uri.getRawFragment().length() > 101;
     }
 

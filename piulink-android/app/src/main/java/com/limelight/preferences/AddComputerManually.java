@@ -179,7 +179,8 @@ public class AddComputerManually extends ThemedActivity {
             hostText.requestFocus();
             return;
         }
-        if ("https".equals(parsed.getScheme()) && com.limelight.piulink.InviteVpnChoice.offer(this,
+        boolean isInviteUri = com.limelight.computers.HostInvite.isInviteScheme(parsed);
+        if (isInviteUri && com.limelight.piulink.InviteVpnChoice.offer(this,
                 () -> submitAddress(raw, punch, expectedHostId, askOwner))) return;
         showAddressError(0);
         pendingAddress = parsed;
@@ -187,7 +188,7 @@ public class AddComputerManually extends ThemedActivity {
         pendingHostId = expectedHostId;
         forcePunch = punch;
         progress = ReminderNotifications.progress(this, R.string.title_add_pc, getText(R.string.title_add_pc),
-                getText("https".equals(parsed.getScheme()) ? R.string.invite_finding : R.string.msg_add_pc), this::cancelAdd);
+                getText(isInviteUri ? R.string.invite_finding : R.string.msg_add_pc), this::cancelAdd);
         startPendingAdd();
     }
 
@@ -207,7 +208,7 @@ public class AddComputerManually extends ThemedActivity {
             Thread request = Thread.currentThread();
             java.util.concurrent.atomic.AtomicReference<String> connectedId = new java.util.concurrent.atomic.AtomicReference<>(expectedHostId);
             int result;
-            boolean invite = "https".equals(address.getScheme());
+            boolean invite = com.limelight.computers.HostInvite.isInviteScheme(address);
             ConnectionAttempt attempt = new ConnectionAttempt(invite ? punch ? "p2p" : "signal" : "host");
             try {
                 result = addPc(binder, address, punch, expectedHostId, askOwner ? null : supplied, askOwner, pin, connectedId, cancellation, attempt);
@@ -303,7 +304,7 @@ public class AddComputerManually extends ThemedActivity {
     }
 
     private int addPc(ComputerManagerService.ComputerManagerBinder binder, URI address, boolean punch, String expectedHostId, String password, boolean askOwner, String pin, java.util.concurrent.atomic.AtomicReference<String> connectedId, android.os.CancellationSignal cancellation, ConnectionAttempt attempt) throws InterruptedException, com.limelight.piulink.access.DeviceAccessFlow.ConfirmHost {
-        if ("https".equals(address.getScheme())) {
+        if (com.limelight.computers.HostInvite.isInviteScheme(address)) {
             try {
                 Thread request = Thread.currentThread();
                 if (!binder.addInvite(address.toString(), punch, expectedHostId, password, askOwner,
@@ -675,7 +676,7 @@ public class AddComputerManually extends ThemedActivity {
     private void showCustomServerDialog() {
         android.widget.EditText input = new android.widget.EditText(this);
         input.setSingleLine(true);
-        input.setHint("例如 https://connect.example.org/piulink/");
+        input.setHint("例如 http://1.2.3.4:5086/piulink/ 或 1.2.3.4:5086");
         input.setText(getConfiguredServiceBase());
         new com.limelight.utils.TouchDialog(this)
                 .setTitle("配置自建服务器地址")
