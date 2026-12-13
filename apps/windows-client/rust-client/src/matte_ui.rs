@@ -3255,13 +3255,15 @@ fn load_personal_server_url() -> String {
 /// 参数：url - 服务器地址（如 http://1.2.3.4:5086/piulink/ 或 1.2.3.4:5086）
 fn save_personal_server_url(url: &str) {
     let trimmed = url.trim();
-    if trimmed.is_empty() {
-        return;
-    }
     if let Ok(local) = std::env::var("LOCALAPPDATA") {
         let dir = std::path::PathBuf::from(local).join("PiuLink");
-        let _ = std::fs::create_dir_all(&dir);
-        let _ = std::fs::write(dir.join("personal-server.txt"), trimmed);
+        let file = dir.join("personal-server.txt");
+        if trimmed.is_empty() {
+            let _ = std::fs::remove_file(file);
+        } else {
+            let _ = std::fs::create_dir_all(&dir);
+            let _ = std::fs::write(file, trimmed);
+        }
     }
 }
 
@@ -3270,7 +3272,6 @@ fn render_new_connection_modal(mut state: Signal<MatteUiState>) -> Element {
     let tab = s.new_conn_tab;
     let device_id_val = s.new_device_id.clone();
     let device_pwd_val = s.new_device_password.clone();
-    let server_url_val = s.new_server_url.clone();
     let name_val = s.new_name_input.clone();
     let addr_val = s.new_addr_input.clone();
     let port_val = s.new_manual_port.clone();
@@ -3396,20 +3397,7 @@ fn render_new_connection_modal(mut state: Signal<MatteUiState>) -> Element {
                             st.new_addr_error.clear();
                         },
                     }
-                    label { class: "p-form-field", r#for: "p-new-server-url", "自建服务器地址（支持纯 IP）" }
-                    input {
-                        id: "p-new-server-url",
-                        class: "p-field",
-                        autocomplete: "off",
-                        placeholder: "例如 http://1.2.3.4:5086/piulink/ 或 1.2.3.4:5086",
-                        value: "{server_url_val}",
-                        oninput: move |e| {
-                            let mut st = state.write();
-                            st.new_server_url = e.value();
-                            st.new_addr_error.clear();
-                        },
-                    }
-                    p { class: "p-note", "服务器地址会自动记住；网络无法直连时将自动降级走云端加密中继。" }
+                    p { class: "p-note", "自建服务器 IP 请在「连接设置 → 客户端设置」中配置；无法直连时自动走云端加密中继。" }
                 } else {
                     label { class: "p-form-field", style: "margin-top: 2px;", r#for: "p-new-addr", "设备地址" }
                     input {
@@ -5156,6 +5144,7 @@ fn render_settings_modal(mut state: Signal<MatteUiState>) -> Element {
     let upd_status = s.update_status.clone();
     let upd_rel = s.update_release.clone();
     let prepared_update = s.prepared_update.clone();
+    let server_url_val = s.new_server_url.clone();
     let busy = s.busy;
     drop(s);
 
@@ -5241,6 +5230,32 @@ fn render_settings_modal(mut state: Signal<MatteUiState>) -> Element {
 
                 match tab {
                     SettingsTab::Stream => rsx! {
+                        section { class: "p-modal-group",
+                            div { class: "p-modal-group-title", "自建中继与信令服务器（支持纯 IP）" }
+                            div { class: "p-setting-row", style: "margin-top: 0; gap: 8px;",
+                                input {
+                                    class: "p-field",
+                                    style: "flex: 1;",
+                                    autocomplete: "off",
+                                    placeholder: "例如 http://1.2.3.4:5086/piulink/ 或 1.2.3.4:5086",
+                                    value: "{server_url_val}",
+                                    oninput: move |e| {
+                                        state.write().new_server_url = e.value();
+                                    },
+                                }
+                                button {
+                                    r#type: "button",
+                                    class: "p-btn p-primary",
+                                    onclick: move |_| {
+                                        let url = state.read().new_server_url.trim().to_string();
+                                        save_personal_server_url(&url);
+                                        announce(state, if url.is_empty() { "已清空自定义服务器地址" } else { "已保存自建服务器地址" });
+                                    },
+                                    "保存"
+                                }
+                            }
+                            p { class: "p-note", style: "margin-top: 4px;", "配置一次后自动持久化，主界面直接输入被控端 9 位 ID 与密码即可连接。" }
+                        }
                         section { class: "p-modal-group",
                             div { class: "p-modal-group-title", "画面与码率" }
                         if let Some(d) = dev {
