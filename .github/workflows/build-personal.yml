@@ -68,10 +68,12 @@ jobs:
         run: |
           dotnet build apps/windows-client/installers/PiuLink.Client.Setup/PiuLink.Client.Setup.wixproj -c Release -p:NuGetAudit=false
       - name: Build Windows Host MSI (Self-Contained)
+        working-directory: apps/windows-host
         shell: pwsh
         run: |
           $dotnetExe = (Get-Command dotnet -CommandType Application).Source
-          dotnet build apps/windows-host/installers/PiuLink.Host.Setup/PiuLink.Host.Setup.wixproj `
+          dotnet --version
+          dotnet build installers/PiuLink.Host.Setup/PiuLink.Host.Setup.wixproj `
             -c Release `
             "-p:DotNetExecutable=$dotnetExe" `
             -p:PiuLinkPublicPreview=1 `
