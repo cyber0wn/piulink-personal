@@ -71,7 +71,7 @@ jobs:
         working-directory: apps/windows-host
         shell: pwsh
         run: |
-          $dotnetExe = (Get-Command dotnet -CommandType Application).Source
+          $dotnetExe = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
           dotnet --version
           dotnet build installers/PiuLink.Host.Setup/PiuLink.Host.Setup.wixproj `
             -c Release `
@@ -87,19 +87,21 @@ jobs:
           $clientMsi = (Get-ChildItem apps/windows-client/installers/PiuLink.Client.Setup/bin -Recurse -Filter '*.msi' | Select-Object -First 1).FullName
           if (-not $hostMsi -or -not $clientMsi) { throw "Missing Host MSI ($hostMsi) or Client MSI ($clientMsi)" }
           $version = ([xml](Get-Content apps/windows-host/src/PiuLink.Host/PiuLink.Host.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
-          $stage = Join-Path $env:RUNNER_TEMP 'piulink-suite-build'
-          New-Item -ItemType Directory -Force -Path $stage, dist/windows-release | Out-Null
-          $cmake = (Get-Command cmake.exe -CommandType Application).Source
+          $stage = (Join-Path $env:RUNNER_TEMP 'piulink-suite-build') -replace '\\', '/'
+          New-Item -ItemType Directory -Force -Path $stage, dist/windows-suite, dist/windows-release | Out-Null
+          $cmake = (Get-Command cmake.exe -CommandType Application | Select-Object -First 1).Source
           dotnet build apps/windows-suite/PiuLink.Windows.wixproj -c Release -o dist/windows-suite `
-            "-p:IntermediateOutputPath=$stage\obj\" `
-            "-p:ResumeBuildDir=$stage\native" `
+            "-p:IntermediateOutputPath=$stage/obj/" `
+            "-p:ResumeBuildDir=$stage/native" `
             "-p:CMakeExe=$cmake" `
             "-p:SuiteVersion=$version" `
             "-p:HostMsi=$hostMsi" `
             "-p:ClientMsi=$clientMsi" `
             "-p:RustHost=0" `
             -p:NuGetAudit=false
+          if ($LASTEXITCODE -ne 0) { throw "PiuLink.Windows.wixproj build failed with exit code $LASTEXITCODE" }
           $suiteExe = (Get-ChildItem dist/windows-suite -Filter '*.exe' | Select-Object -First 1).FullName
+          if (-not $suiteExe) { throw "No suite EXE found in dist/windows-suite" }
           Copy-Item $suiteExe dist/windows-release/PiuLink-Setup.exe
           Copy-Item $hostMsi dist/windows-release/PiuLink-Host-win-x64.msi
           Copy-Item $clientMsi dist/windows-release/PiuLink-Client-win-x64.msi
