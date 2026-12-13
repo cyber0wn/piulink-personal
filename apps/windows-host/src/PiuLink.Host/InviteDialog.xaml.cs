@@ -81,7 +81,7 @@ public partial class InviteDialog : Window
         ServiceAddress.IsReadOnly = _locked || official;
         ServiceAddress.Text = official ? HostInvite.Base : _customDraft;
         if (!_locked) ServiceHint.Text = official ? "客户端会自动使用官方服务。" :
-            "填写自己的 HTTPS 域名，可带端口，例如 https://connect.example.org。";
+            "填写自己的服务器地址（支持纯 IP），例如 http://1.2.3.4:5086/piulink/。";
     }
 
     private void ServiceEdited(object sender, TextChangedEventArgs e)

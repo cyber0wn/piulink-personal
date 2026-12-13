@@ -95,6 +95,11 @@ pub(crate) struct LocalHostSummary {
     pub companion_listening: bool,
     pub file_transfer_listening: bool,
     pub file_inbox: String,
+    pub device_id: Option<String>,
+    pub temp_password: String,
+    pub fixed_password: String,
+    pub server_url: String,
+    pub relay_enabled: bool,
 }
 
 impl LocalHostSummary {
@@ -140,6 +145,11 @@ impl LocalHostSummary {
             companion_listening: state.companion_listening,
             file_transfer_listening: state.file_transfer_listening,
             file_inbox: state.file_inbox,
+            device_id: state.device_id,
+            temp_password: state.temp_password,
+            fixed_password: state.fixed_password,
+            server_url: state.server_url,
+            relay_enabled: state.relay_enabled,
         }
     }
 }
@@ -258,6 +268,53 @@ pub(crate) fn disable_local_invite(
         .ok_or_else(|| "这台电脑没有安装 PiuLink 本机接收组件。".to_owned())?;
     target
         .request(access::Command::Disable, stop)
+        .map(LocalHostSummary::from_state)
+}
+
+/// 同步更新后台 Host 的自建服务器地址并立即触发重新注册 9 位设备 ID
+/// 参数：executable - 当前控制端可执行路径；server_url - 服务器地址（支持纯 IP）；stop - 取消标志
+/// 返回：更新后的本机 Host 状态摘要
+pub(crate) fn set_local_server_url(
+    executable: &Path,
+    server_url: &str,
+    stop: &AtomicBool,
+) -> Result<LocalHostSummary, String> {
+    let target = access::Target::beside(executable)
+        .filter(|t| t.is_installed())
+        .ok_or_else(|| "这台电脑没有安装 PiuLink 本机接收组件。".to_owned())?;
+    target
+        .request(access::Command::SetServerUrl(server_url.to_owned()), stop)
+        .map(LocalHostSummary::from_state)
+}
+
+/// 同步设置后台 Host 的固定密码（无人值守）并立即刷新服务端密码摘要
+/// 参数：executable - 当前控制端可执行路径；fixed_password - 新固定密码（留空表示关闭）；stop - 取消标志
+/// 返回：更新后的本机 Host 状态摘要
+pub(crate) fn set_local_fixed_password(
+    executable: &Path,
+    fixed_password: &str,
+    stop: &AtomicBool,
+) -> Result<LocalHostSummary, String> {
+    let target = access::Target::beside(executable)
+        .filter(|t| t.is_installed())
+        .ok_or_else(|| "这台电脑没有安装 PiuLink 本机接收组件。".to_owned())?;
+    target
+        .request(access::Command::SetFixedPassword(fixed_password.to_owned()), stop)
+        .map(LocalHostSummary::from_state)
+}
+
+/// 刷新后台 Host 的 6 位随机临时密码并同步到自建服务器
+/// 参数：executable - 当前控制端可执行路径；stop - 取消标志
+/// 返回：更新后的本机 Host 状态摘要
+pub(crate) fn refresh_local_temp_password(
+    executable: &Path,
+    stop: &AtomicBool,
+) -> Result<LocalHostSummary, String> {
+    let target = access::Target::beside(executable)
+        .filter(|t| t.is_installed())
+        .ok_or_else(|| "这台电脑没有安装 PiuLink 本机接收组件。".to_owned())?;
+    target
+        .request(access::Command::RefreshTempPassword, stop)
         .map(LocalHostSummary::from_state)
 }
 

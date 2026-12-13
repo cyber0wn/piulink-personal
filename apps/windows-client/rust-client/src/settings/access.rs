@@ -116,6 +116,9 @@ pub(super) enum Command {
         action: String,
         password: Option<Zeroizing<String>>,
     },
+    SetServerUrl(String),
+    SetFixedPassword(String),
+    RefreshTempPassword,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -225,6 +228,11 @@ pub(super) struct State {
     pub companion_listening: bool,
     pub file_transfer_listening: bool,
     pub file_inbox: String,
+    pub device_id: Option<String>,
+    pub temp_password: String,
+    pub fixed_password: String,
+    pub server_url: String,
+    pub relay_enabled: bool,
 }
 
 #[derive(Deserialize)]
@@ -325,6 +333,16 @@ struct WireState {
     file_transfer_listening: bool,
     #[serde(default, rename = "fileInbox")]
     file_inbox: String,
+    #[serde(default, rename = "deviceId")]
+    device_id: Option<String>,
+    #[serde(default, rename = "tempPassword")]
+    temp_password: String,
+    #[serde(default, rename = "fixedPassword")]
+    fixed_password: String,
+    #[serde(default, rename = "serverUrl")]
+    server_url: String,
+    #[serde(default, rename = "relayEnabled")]
+    relay_enabled: bool,
 }
 
 fn decode(response: &[u8]) -> Result<State, String> {
@@ -424,6 +442,11 @@ fn decode(response: &[u8]) -> Result<State, String> {
         companion_listening: state.companion_listening,
         file_transfer_listening: state.file_transfer_listening,
         file_inbox: state.file_inbox,
+        device_id: state.device_id,
+        temp_password: state.temp_password,
+        fixed_password: state.fixed_password,
+        server_url: state.server_url,
+        relay_enabled: state.relay_enabled,
     })
 }
 
@@ -453,6 +476,8 @@ struct WireRequest<'a> {
     pref_value: Option<bool>,
     #[serde(rename = "actionName", skip_serializing_if = "Option::is_none")]
     action_name: Option<&'a str>,
+    #[serde(rename = "serverUrl", skip_serializing_if = "Option::is_none")]
+    server_url: Option<&'a str>,
 }
 
 fn language_code(code: &str) -> bool {
@@ -477,6 +502,7 @@ fn encode(command: &Command) -> Result<Zeroizing<Vec<u8>>, String> {
         pref_name: None,
         pref_value: None,
         action_name: None,
+        server_url: None,
     };
     request.command = match command {
         Command::Status => "status",
@@ -533,6 +559,15 @@ fn encode(command: &Command) -> Result<Zeroizing<Vec<u8>>, String> {
             request.password = password.as_ref().map(|p| p.as_str()).filter(|p| !p.is_empty());
             "hostAction"
         }
+        Command::SetServerUrl(url) => {
+            request.server_url = Some(url.as_str());
+            "setServerUrl"
+        }
+        Command::SetFixedPassword(pwd) => {
+            request.new_password = Some(pwd.as_str());
+            "setFixedPassword"
+        }
+        Command::RefreshTempPassword => "refreshTempPassword",
         Command::SetLanguage(code) if language_code(code) => {
             request.language_code = Some(code);
             "setLanguage"

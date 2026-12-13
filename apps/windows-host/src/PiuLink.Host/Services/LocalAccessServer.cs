@@ -26,7 +26,7 @@ internal sealed class LocalAccessServer : IDisposable
     private sealed record Request(int Version, string Command, string? Approval,
         string? LanguageCode, string? DeviceFingerprint, string? Password = null, string? NewPassword = null,
         bool? PublicEnabled = null, int? HostPort = null, string? PrefName = null, bool? PrefValue = null,
-        string? ActionName = null);
+        string? ActionName = null, string? ServerUrl = null);
     private sealed record Approval(Guid Id, string Label);
     private sealed record Languages(string Selected, IReadOnlyList<LanguageOption> Options);
     private sealed record Device(string Fingerprint, string Name, bool Trusted, DateTimeOffset LastConnected);
@@ -40,7 +40,8 @@ internal sealed class LocalAccessServer : IDisposable
         bool? TailscaleReady = null, string? TailscaleIp = null,
         bool? SshRunning = null, string? SshStatus = null, string? SshUsername = null, int? SshPort = null,
         int? ActiveStreamCount = null, bool? CompanionListening = null, bool? FileTransferListening = null,
-        string? FileInbox = null);
+        string? FileInbox = null, string? DeviceId = null, string? TempPassword = null,
+        string? FixedPassword = null, string? ServerUrl = null, bool? RelayEnabled = null);
     private sealed record Reply(int Version, State? State, string? Error);
 
     private readonly MainWindow _window;
@@ -258,6 +259,15 @@ internal sealed class LocalAccessServer : IDisposable
                 case "hostAction" when request.ActionName is { Length: > 0 } actionName:
                     await _window.ExecuteNativeHostActionAsync(actionName, request.Password, stop);
                     break;
+                case "setServerUrl":
+                    await _window.ApplyServerUrlFromClientAsync(request.ServerUrl ?? "", stop);
+                    break;
+                case "setFixedPassword":
+                    await _window.ApplyFixedPasswordFromClientAsync(request.NewPassword ?? "", stop);
+                    break;
+                case "refreshTempPassword":
+                    await _window.RefreshTempPasswordFromClientAsync(stop);
+                    break;
                 case "approve" when Guid.TryParseExact(request.Approval, "D", out Guid approval) &&
                     _window.ApproveNativeNetworkRequest(approval):
                     break;
@@ -268,6 +278,7 @@ internal sealed class LocalAccessServer : IDisposable
             }
             var (ready, enabled, link, id, label, presentations) = _window.NativeAccessState();
             var settingsSnapshot = _window.ReadNativeHostSettingsSnapshot();
+            var deviceInfo = _window.CurrentDeviceIdInfo();
             return new(1, new(ready, enabled, link, id is { } pending && label is { Length: > 0 }
                 ? new(pending, label.Length <= 140 ? label : label[..140]) : null, presentations,
                 HasPassword: settingsSnapshot.HasPassword, PublicEnabled: settingsSnapshot.PublicEnabled,
@@ -285,7 +296,12 @@ internal sealed class LocalAccessServer : IDisposable
                 ActiveStreamCount: settingsSnapshot.ActiveStreamCount,
                 CompanionListening: settingsSnapshot.CompanionListening,
                 FileTransferListening: settingsSnapshot.FileTransferListening,
-                FileInbox: settingsSnapshot.FileInbox), null);
+                FileInbox: settingsSnapshot.FileInbox,
+                DeviceId: deviceInfo.DeviceId,
+                TempPassword: deviceInfo.TempPassword,
+                FixedPassword: deviceInfo.FixedPassword,
+                ServerUrl: deviceInfo.ServerUrl,
+                RelayEnabled: deviceInfo.RelayEnabled), null);
         }
         catch (OperationCanceledException) { throw; }
         catch (InvalidOperationException error)

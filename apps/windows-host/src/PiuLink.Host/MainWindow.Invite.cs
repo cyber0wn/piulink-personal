@@ -553,6 +553,74 @@ public partial class MainWindow
     }
 
     /// <summary>
+    /// 返回供主界面一体化展示的 9 位设备 ID、临时密码、固定密码、当前服务器地址及中继状态
+    /// </summary>
+    internal (string? DeviceId, string TempPassword, string FixedPassword, string ServerUrl, bool RelayEnabled) CurrentDeviceIdInfo()
+    {
+        var id = _currentDeviceId;
+        if (string.IsNullOrEmpty(id) && _publishedInvite is { } inv)
+        {
+            var stored = new WindowsCredentialStore().Read(InviteCredential);
+            if (stored is not null && stored.Secret.Length == 64)
+                id = DeviceIdProtocol.DeriveDeviceId(stored.Secret, inv.HostId);
+        }
+        return (id, InvitePreferences.TempPassword, InvitePreferences.FixedPassword, InvitePreferences.Service, _relayEnabled);
+    }
+
+    /// <summary>
+    /// 响应主界面修改自建服务器地址：持久化保存并立即切换邀请会话重新向新服务端注册 9 位设备 ID
+    /// </summary>
+    /// <param name="rawUrl">主界面输入的服务器地址（支持纯 IP）</param>
+    /// <param name="token">取消令牌</param>
+    internal async Task ApplyServerUrlFromClientAsync(string rawUrl, CancellationToken token)
+    {
+        // 1. 规范化并保存新服务器地址（为空时恢复默认地址）
+        var target = string.IsNullOrWhiteSpace(rawUrl) ? HostInvite.Base : HostInvite.NormalizeService(rawUrl);
+        InvitePreferences.Service = target;
+        _currentDeviceId = null;
+        _relayEnabled = false;
+
+        // 2. 停止旧会话并使用原持有者凭据立即重连新服务器
+        var stored = new WindowsCredentialStore().Read(InviteCredential);
+        var owner = stored is not null && stored.Secret.Length == 64 ? stored.Secret : InvitePublisher.NewOwner();
+        _inviteSession?.Cancel();
+        _inviteSession = null;
+        _publishedInvite = null;
+        new WindowsCredentialStore().Write(InviteCredential, new(target == HostInvite.Base ? "enabled" : target, owner));
+        _ = MaintainInviteAsync(owner, target, persistCredential: true);
+
+        // 3. 短暂等待新会话完成首次 9 位 ID 注册以便主界面立刻刷新
+        for (var i = 0; i < 20 && !token.IsCancellationRequested; i++)
+        {
+            if (!string.IsNullOrEmpty(_currentDeviceId)) break;
+            await Task.Delay(150, token).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// 响应主界面设置固定密码并立即同步摘要到自建服务器
+    /// </summary>
+    /// <param name="fixedPassword">新固定密码（留空表示关闭固定密码）</param>
+    /// <param name="token">取消令牌</param>
+    internal async Task ApplyFixedPasswordFromClientAsync(string fixedPassword, CancellationToken token)
+    {
+        InvitePreferences.FixedPassword = fixedPassword;
+        if (_publishedInvite is { } inv)
+            await RegisterCurrentDeviceIdAsync(inv, token).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 响应主界面刷新 6 位临时密码并立即同步摘要到自建服务器
+    /// </summary>
+    /// <param name="token">取消令牌</param>
+    internal async Task RefreshTempPasswordFromClientAsync(CancellationToken token)
+    {
+        InvitePreferences.RefreshTempPassword();
+        if (_publishedInvite is { } inv)
+            await RegisterCurrentDeviceIdAsync(inv, token).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// 在固定密码或临时密码修改后立即将最新摘要同步到自建信令服务
     /// </summary>
     /// <param name="invite">当前已发布的邀请上下文</param>
@@ -563,8 +631,9 @@ public partial class MainWindow
         {
             var stored = new WindowsCredentialStore().Read(InviteCredential);
             if (stored is null || string.IsNullOrWhiteSpace(stored.Secret)) return;
+            var serviceUrl = InvitePreferences.Service;
             var reg = await DeviceIdProtocol.RegisterAsync(
-                invite.ServiceBase,
+                serviceUrl,
                 stored.Secret,
                 _currentDeviceId,
                 invite.HostId,
